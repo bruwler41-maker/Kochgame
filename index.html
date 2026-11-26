@@ -216,6 +216,26 @@
     .skin-effect-pizza   { filter: contrast(1.06); }
     .skin-effect-cottage { filter: contrast(1.1) brightness(1.05); }
 
+    /* Анимация открытия кейсов */
+    @keyframes caseShake {
+      0%, 100% { transform: translateX(0) rotate(0deg); }
+      20%      { transform: translateX(-6px) rotate(-3deg); }
+      40%      { transform: translateX(6px) rotate(3deg); }
+      60%      { transform: translateX(-4px) rotate(-2deg); }
+      80%      { transform: translateX(4px) rotate(2deg); }
+    }
+    .anim-case-shake {
+      animation: caseShake 0.45s ease-in-out infinite;
+    }
+
+    @keyframes caseReveal {
+      0%   { opacity: 0; transform: scale(0.86) translateY(10px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .anim-case-reveal {
+      animation: caseReveal 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
     /* Аккуратный тёмный скроллбар */
     ::-webkit-scrollbar {
       width: 4px;
@@ -387,27 +407,27 @@
     <input type="file" id="custom-skin-upload" accept="image/*" class="sr-only" />
     <input type="file" id="batch-char-upload" accept="image/*" multiple class="sr-only" />
 
-    <!-- СКРЫТЫЙ КОНТЕЙНЕР ДЛЯ ВОСПРОИЗВЕДЕНИЯ ЗВУКА ПЕРСОНАЖЕЙ (.MOV / MP4 / MP3) -->
-    <div id="char-voice-players" class="fixed -left-[9999px] top-0 w-px h-px opacity-0 pointer-events-none overflow-hidden" aria-hidden="true"></div>
+    <!-- СКРЫТЫЙ КОНТЕЙНЕР ДЛЯ ВОСПРОИЗВЕДЕНИЯ ТОЛЬКО ЗВУКА ПЕРСОНАЖЕЙ (AUDIO) -->
+    <div id="char-voice-players" class="hidden" aria-hidden="true"></div>
   </div>
 
   <script>
     // ============================================================================
-    // ДАННЫЕ ИГРЫ: 7 РЕДКОСТЕЙ, 5 ПЕРСОНАЖЕЙ, БИЗНЕСЫ, СКИНЫ, СОБЫТИЯ И ЗАДАНИЯ
+    // ДАННЫЕ ИГРЫ: 7 РЕДКОСТЕЙ, 5 ПЕРСОНАЖЕЙ, 13 БИЗНЕСОВ, КЕЙСЫ, ПРЕДМЕТЫ, СКИНЫ
     // ============================================================================
 
-    // 1. 7 УРОВНЕЙ РЕДКОСТЕЙ (строго монохромная шкала)
+    // 1. 7 УРОВНЕЙ РЕДКОСТЕЙ (строго монохромная шкала, сбалансированные множители)
     const RARITIES = [
       { id: 0, name: 'Обычный',     color: '#A0A0A0', bg: 'bg-[#1B1B1B]', border: 'rarity-common',    mult: 1.0 },
-      { id: 1, name: 'Необычный',   color: '#B8B8B8', bg: 'bg-[#1B1B1B]', border: 'rarity-uncommon',  mult: 1.25 },
-      { id: 2, name: 'Редкий',      color: '#CFCFCF', bg: 'bg-[#2C2C2C]', border: 'rarity-rare',      mult: 1.6 },
-      { id: 3, name: 'Эпический',   color: '#E0E0E0', bg: 'bg-[#353535]', border: 'rarity-epic',      mult: 2.1 },
-      { id: 4, name: 'Легендарный', color: '#F0F0F0', bg: 'bg-[#353535]', border: 'rarity-legendary', mult: 2.8 },
-      { id: 5, name: 'Мифический',  color: '#FFFFFF', bg: 'bg-[#3D3D3D]', border: 'rarity-mythic',    mult: 3.8 },
-      { id: 6, name: 'Секретный',   color: '#111111', bg: 'bg-white',     border: 'rarity-secret',    mult: 5.2 }
+      { id: 1, name: 'Необычный',   color: '#B8B8B8', bg: 'bg-[#1B1B1B]', border: 'rarity-uncommon',  mult: 1.15 },
+      { id: 2, name: 'Редкий',      color: '#CFCFCF', bg: 'bg-[#2C2C2C]', border: 'rarity-rare',      mult: 1.35 },
+      { id: 3, name: 'Эпический',   color: '#E0E0E0', bg: 'bg-[#353535]', border: 'rarity-epic',      mult: 1.60 },
+      { id: 4, name: 'Легендарный', color: '#F0F0F0', bg: 'bg-[#353535]', border: 'rarity-legendary', mult: 1.90 },
+      { id: 5, name: 'Мифический',  color: '#FFFFFF', bg: 'bg-[#3D3D3D]', border: 'rarity-mythic',    mult: 2.30 },
+      { id: 6, name: 'Секретный',   color: '#111111', bg: 'bg-white',     border: 'rarity-secret',    mult: 2.80 }
     ];
 
-    // 2. ПЯТЬ ЛЕГЕНДАРНЫХ ПЕРСОНАЖЕЙ ОДИНЦОВО
+    // 2. ПЯТЬ ЛЕГЕНДАРНЫХ ПЕРСОНАЖЕЙ ОДИНЦОВО (перебалансированный доход и рост цен)
     const CHARACTERS_DATA = [
       {
         id: 'koch',
@@ -416,17 +436,17 @@
         voiceUrl: 'https://files.catbox.moe/3sl2gl.mov',
         baseRarity: 1,
         baseCost: 100,
-        baseIncome: 2,
-        costGrowth: 1.62,
-        incomeGrowth: 1.24,
+        baseIncome: 1.2,
+        costGrowth: 1.48,
+        incomeGrowth: 1.18,
         dreamTitle: '🧖‍♂️ Любит баньку и берёзовый пар',
         dreamDesc: 'Ценитель дубовых веников и жаркой парилки Одинцово.',
         themeGradient: 'from-emerald-950/75 via-[#17122e] to-teal-950/65',
         animClass: 'anim-koch',
         skillName: 'Поддать парку!',
-        skillCooldown: 25,
+        skillCooldown: 40,
         skillDuration: 15,
-        skillMult: 1.8,
+        skillBonus: 0.25,
         skillResource: { key: 'venik', amount: 1, label: '+1 Берёзовый веник 🌿' },
         soundType: 'banya'
       },
@@ -437,17 +457,17 @@
         voiceUrl: 'https://files.catbox.moe/6q032s.mov',
         baseRarity: 2,
         baseCost: 2500,
-        baseIncome: 14,
-        costGrowth: 1.68,
-        incomeGrowth: 1.25,
+        baseIncome: 12,
+        costGrowth: 1.50,
+        incomeGrowth: 1.19,
         dreamTitle: '🪙 Главная мечта — получить ГОЛДУ',
         dreamDesc: 'Носит в школьном рюкзаке слитки голды и ищет новые тайники.',
         themeGradient: 'from-amber-950/75 via-[#17122e] to-yellow-950/65',
         animClass: 'anim-kabel',
         skillName: 'Рывок за Голдой!',
-        skillCooldown: 30,
+        skillCooldown: 45,
         skillDuration: 15,
-        skillMult: 2.0,
+        skillBonus: 0.30,
         skillResource: { key: 'gold', amount: 1, label: '+1 Слиток Голды 🪙' },
         soundType: 'gold'
       },
@@ -457,18 +477,18 @@
         photo: 'https://i.ibb.co/bgS1dz50/IMG-0645.png',
         voiceUrl: 'https://files.catbox.moe/1qx394.mov',
         baseRarity: 3,
-        baseCost: 35000,
-        baseIncome: 85,
-        costGrowth: 1.72,
-        incomeGrowth: 1.26,
+        baseCost: 45000,
+        baseIncome: 95,
+        costGrowth: 1.52,
+        incomeGrowth: 1.20,
         dreamTitle: '🥈 Главная мечта — получить СЕРЕБРО',
         dreamDesc: 'В тактическом жилете и с телефоном наготове охотится за серебром.',
         themeGradient: 'from-slate-800/80 via-[#17122e] to-indigo-950/75',
         animClass: 'anim-tymofey',
         skillName: 'Тактическое селфи',
-        skillCooldown: 32,
+        skillCooldown: 50,
         skillDuration: 15,
-        skillMult: 2.2,
+        skillBonus: 0.35,
         skillResource: { key: 'silver', amount: 1, label: '+1 Слиток Серебра 🥈' },
         soundType: 'silver'
       },
@@ -478,18 +498,18 @@
         photo: 'https://i.ibb.co/fYfphzZR/IMG-0644.png',
         voiceUrl: 'https://files.catbox.moe/tsim15.mov',
         baseRarity: 4,
-        baseCost: 450000,
-        baseIncome: 520,
-        costGrowth: 1.78,
-        incomeGrowth: 1.27,
+        baseCost: 750000,
+        baseIncome: 720,
+        costGrowth: 1.55,
+        incomeGrowth: 1.21,
         dreamTitle: '🍕 Мечта — сырная пицца за $20',
         dreamDesc: 'Всегда на телефоне: заказывает горячую сырную пиццу ровно за 20 долларов.',
         themeGradient: 'from-orange-950/75 via-[#17122e] to-red-950/65',
         animClass: 'anim-ronnie',
         skillName: 'Заказ пиццы $20!',
-        skillCooldown: 35,
+        skillCooldown: 55,
         skillDuration: 15,
-        skillMult: 2.4,
+        skillBonus: 0.40,
         skillResource: { key: 'pizza', amount: 1, label: '+1 Сырная пицца ($20) 🍕' },
         soundType: 'pizza'
       },
@@ -499,40 +519,61 @@
         photo: 'https://files.catbox.moe/90ko9r.png',
         voiceUrl: 'https://files.catbox.moe/r75sdy.mov',
         baseRarity: 5,
-        baseCost: 5000000,
-        baseIncome: 3100,
-        costGrowth: 1.85,
-        incomeGrowth: 1.28,
+        baseCost: 12000000,
+        baseIncome: 5400,
+        costGrowth: 1.58,
+        incomeGrowth: 1.22,
         dreamTitle: '🏡 Мечта — собственный коттедж',
         dreamDesc: 'Коронная фраза: «ТАНЦУЙ, ПАНТЕРА!» — зажигает танцем и ускоряет всю империю!',
         themeGradient: 'from-fuchsia-950/75 via-[#17122e] to-pink-950/65',
         animClass: 'anim-panther-idle',
         skillName: 'ТАНЦУЙ, ПАНТЕРА!',
-        skillCooldown: 40,
+        skillCooldown: 60,
         skillDuration: 18,
-        skillMult: 2.8,
+        skillBonus: 0.50,
         skillResource: { key: 'cottage', amount: 1, label: '+1 Ключ от коттеджа 🏡' },
         soundType: 'panther'
       }
     ];
 
-    // 3. ПРЕДПРИЯТИЯ БИЗНЕС-ИМПЕРИИ ОДИНЦОВО
+    // 3. ПРЕДПРИЯТИЯ БИЗНЕС-ИМПЕРИИ ОДИНЦОВО (13 БИЗНЕСОВ С ВИЗУАЛЬНЫМИ ЭТАПАМИ РАЗВИТИЯ)
+    const BUSINESS_STAGE_LEVELS = [1, 5, 15, 30];
+
     const BUSINESSES_DATA = [
+      {
+        id: 'school',
+        name: 'Школа Одинцово',
+        ownerId: 'kabel',
+        icon: '🏫',
+        desc: 'Знаменитая школа Одинцово: буфет, перемены и первые сделки на голду.',
+        baseCost: 80,
+        baseIncome: 1.5,
+        costGrowth: 1.32,
+        resourceDrop: 'gold',
+        resourceIcon: '🪙',
+        stages: ['Старый корпус', 'Ремонт и буфет', 'Гимназия Одинцово', 'Академия Мемов'],
+        upgrades: [
+          { id: 'sch_u1', name: 'Пирожки с картошкой в буфете', cost: 420, mult: 1.35, desc: 'Доход школы x1.35' },
+          { id: 'sch_u2', name: 'Интерактивные доски', cost: 2600, mult: 1.50, desc: 'Доход школы x1.50' },
+          { id: 'sch_u3', name: 'Стипендия «Юный Магнат»', cost: 16500, mult: 1.75, desc: 'Доход школы x1.75' }
+        ]
+      },
       {
         id: 'banya',
         name: 'Банька Коча Братана',
         ownerId: 'koch',
         icon: '🧖‍♂️',
-        desc: 'Парилка на дубовых дровах с квасом и целебными вениками.',
-        baseCost: 60,
-        baseIncome: 5,
-        costGrowth: 1.35,
+        desc: 'Парилка на дубовых дровах с квасом и целебными берёзовыми вениками.',
+        baseCost: 220,
+        baseIncome: 3.8,
+        costGrowth: 1.34,
         resourceDrop: 'venik',
         resourceIcon: '🌿',
+        stages: ['Сруб у станции', 'Дубовая парилка', 'Банный двор', 'Царь-парилка'],
         upgrades: [
-          { id: 'banya_u1', name: 'Берёзовые веники Люкс', cost: 250, mult: 1.5, desc: 'Доход баньки x1.5' },
-          { id: 'banya_u2', name: 'Каменка «Одинцовский Жар»', cost: 1400, mult: 2.0, desc: 'Доход баньки x2.0' },
-          { id: 'banya_u3', name: 'VIP-бассейн с лимонадом', cost: 9500, mult: 2.5, desc: 'Доход баньки x2.5' }
+          { id: 'banya_u1', name: 'Берёзовые веники Люкс', cost: 1100, mult: 1.35, desc: 'Доход баньки x1.35' },
+          { id: 'banya_u2', name: 'Каменка «Одинцовский Жар»', cost: 6800, mult: 1.50, desc: 'Доход баньки x1.50' },
+          { id: 'banya_u3', name: 'VIP-купель с квасом', cost: 42000, mult: 1.75, desc: 'Доход баньки x1.75' }
         ]
       },
       {
@@ -541,15 +582,16 @@
         ownerId: 'kabel',
         icon: '🪙',
         desc: 'Скупка и обмен самой блестящей голды прямо после уроков.',
-        baseCost: 420,
-        baseIncome: 32,
-        costGrowth: 1.37,
+        baseCost: 1400,
+        baseIncome: 18,
+        costGrowth: 1.35,
         resourceDrop: 'gold',
         resourceIcon: '🪙',
+        stages: ['Лавка за углом', 'Витрина голды', 'Бутик Кабэля', 'Золотой салон'],
         upgrades: [
-          { id: 'gold_u1', name: 'Бездонный школьный рюкзак', cost: 1600, mult: 1.5, desc: 'Доход магазина x1.5' },
-          { id: 'gold_u2', name: 'Сканер чистой голды', cost: 8800, mult: 2.0, desc: 'Доход магазина x2.0' },
-          { id: 'gold_u3', name: 'Золотое хранилище Одинцово', cost: 52000, mult: 2.5, desc: 'Доход магазина x2.5' }
+          { id: 'gold_u1', name: 'Бездонный школьный рюкзак', cost: 7200, mult: 1.35, desc: 'Доход магазина x1.35' },
+          { id: 'gold_u2', name: 'Сканер чистой голды', cost: 44000, mult: 1.50, desc: 'Доход магазина x1.50' },
+          { id: 'gold_u3', name: 'Сейф-хранилище Одинцово', cost: 260000, mult: 1.75, desc: 'Доход магазина x1.75' }
         ]
       },
       {
@@ -558,15 +600,16 @@
         ownerId: 'tymofey',
         icon: '🥈',
         desc: 'Тактическая переплавка и полировка редкого серебра под вспышки селфи.',
-        baseCost: 2800,
-        baseIncome: 195,
-        costGrowth: 1.39,
+        baseCost: 9500,
+        baseIncome: 88,
+        costGrowth: 1.36,
         resourceDrop: 'silver',
         resourceIcon: '🥈',
+        stages: ['Гаражный цех', 'Студия полировки', 'Лаборатория серебра', 'Центр чеканки'],
         upgrades: [
-          { id: 'silv_u1', name: 'Тактический разгрузочный пояс', cost: 11000, mult: 1.5, desc: 'Доход мастерской x1.5' },
-          { id: 'silv_u2', name: 'Кольцевая селфи-лампа Pro', cost: 58000, mult: 2.0, desc: 'Доход мастерской x2.0' },
-          { id: 'silv_u3', name: 'Серебряный монетный двор', cost: 310000, mult: 2.5, desc: 'Доход мастерской x2.5' }
+          { id: 'silv_u1', name: 'Тактический разгрузочный пояс', cost: 48000, mult: 1.35, desc: 'Доход мастерской x1.35' },
+          { id: 'silv_u2', name: 'Кольцевая селфи-лампа Pro', cost: 280000, mult: 1.50, desc: 'Доход мастерской x1.50' },
+          { id: 'silv_u3', name: 'Серебряный монетный двор', cost: 1650000, mult: 1.75, desc: 'Доход мастерской x1.75' }
         ]
       },
       {
@@ -575,15 +618,70 @@
         ownerId: 'ronnie',
         icon: '🍕',
         desc: 'Легендарная сырная пицца за 20 долларов с доставкой за 15 минут.',
-        baseCost: 17500,
-        baseIncome: 1150,
-        costGrowth: 1.41,
+        baseCost: 55000,
+        baseIncome: 390,
+        costGrowth: 1.37,
         resourceDrop: 'pizza',
         resourceIcon: '🍕',
+        stages: ['Окно выдачи $20', 'Уютная траттория', 'Сырная пекарня', 'Флагман Ронни'],
         upgrades: [
-          { id: 'piz_u1', name: 'Двойной тянущийся сыр', cost: 68000, mult: 1.5, desc: 'Доход пиццерии x1.5' },
-          { id: 'piz_u2', name: 'Прямой телефон Ронни', cost: 340000, mult: 2.0, desc: 'Доход пиццерии x2.0' },
-          { id: 'piz_u3', name: 'Сеть пиццерий «Макаронни-20$»', cost: 1850000, mult: 2.5, desc: 'Доход пиццерии x2.5' }
+          { id: 'piz_u1', name: 'Двойной тянущийся сыр', cost: 280000, mult: 1.35, desc: 'Доход пиццерии x1.35' },
+          { id: 'piz_u2', name: 'Прямой телефон Ронни', cost: 1600000, mult: 1.50, desc: 'Доход пиццерии x1.50' },
+          { id: 'piz_u3', name: 'Сверхбыстрые курьеры Можайки', cost: 9200000, mult: 1.75, desc: 'Доход пиццерии x1.75' }
+        ]
+      },
+      {
+        id: 'banya_chain',
+        name: 'Сеть бань Коча Братана',
+        ownerId: 'koch',
+        icon: '🪵',
+        desc: 'Масштабная франшиза банных комплексов по всему Одинцовскому округу.',
+        baseCost: 260000,
+        baseIncome: 1450,
+        costGrowth: 1.38,
+        resourceDrop: 'venik',
+        resourceIcon: '🌿',
+        stages: ['3 филиала', 'Окружная сеть', 'СПА-термы Коча', 'Империя Пара'],
+        upgrades: [
+          { id: 'bch_u1', name: 'Плантация элитных берёз', cost: 1300000, mult: 1.35, desc: 'Доход сети бань x1.35' },
+          { id: 'bch_u2', name: 'Банный абонемент на год', cost: 7400000, mult: 1.50, desc: 'Доход сети бань x1.50' },
+          { id: 'bch_u3', name: 'Термальный курорт Одинцово', cost: 42000000, mult: 1.75, desc: 'Доход сети бань x1.75' }
+        ]
+      },
+      {
+        id: 'gold_exchange',
+        name: 'Золотая биржа Кабэля',
+        ownerId: 'kabel',
+        icon: '📈',
+        desc: 'Котировки голды в реальном времени и фьючерсы на золотые слитки.',
+        baseCost: 1250000,
+        baseIncome: 5400,
+        costGrowth: 1.39,
+        resourceDrop: 'gold',
+        resourceIcon: '🪙',
+        stages: ['Торговый зал', 'Электронная биржа', 'Банк Голды', 'Мировой резерв'],
+        upgrades: [
+          { id: 'gex_u1', name: 'Алгоритмы скупки голды', cost: 6200000, mult: 1.35, desc: 'Доход биржи x1.35' },
+          { id: 'gex_u2', name: 'Золотой индекс ODIN-500', cost: 35000000, mult: 1.50, desc: 'Доход биржи x1.50' },
+          { id: 'gex_u3', name: 'Бронированные фуры Кабэля', cost: 195000000, mult: 1.75, desc: 'Доход биржи x1.75' }
+        ]
+      },
+      {
+        id: 'silver_factory',
+        name: 'Серебряный завод Тымофэя',
+        ownerId: 'tymofey',
+        icon: '🏭',
+        desc: 'Промышленное производство чистого серебра и фирменных тактических аксессуаров.',
+        baseCost: 6200000,
+        baseIncome: 21000,
+        costGrowth: 1.40,
+        resourceDrop: 'silver',
+        resourceIcon: '🥈',
+        stages: ['Первая линия', 'Автоматический цех', 'Металлургический гигант', 'Серебряная корпорация'],
+        upgrades: [
+          { id: 'sfac_u1', name: 'Плавильные печи 999 пробы', cost: 31000000, mult: 1.35, desc: 'Доход завода x1.35' },
+          { id: 'sfac_u2', name: 'Экспорт серебра по области', cost: 175000000, mult: 1.50, desc: 'Доход завода x1.50' },
+          { id: 'sfac_u3', name: 'Роботизированный конвейер', cost: 980000000, mult: 1.75, desc: 'Доход завода x1.75' }
         ]
       },
       {
@@ -591,66 +689,409 @@
         name: 'Агентство коттеджей Пантеры',
         ownerId: 'panther',
         icon: '🏡',
-        desc: 'Элитные загородные коттеджи с собственным танцполом и охраной.',
-        baseCost: 110000,
-        baseIncome: 7200,
-        costGrowth: 1.43,
+        desc: 'Подбор и продажа элитных загородных коттеджей с личным танцполом.',
+        baseCost: 28000000,
+        baseIncome: 78000,
+        costGrowth: 1.41,
         resourceDrop: 'cottage',
         resourceIcon: '🏡',
+        stages: ['Офис продаж', 'Каталог вилл', 'Элитный брокер', 'Премиум-девелопер'],
         upgrades: [
-          { id: 'cot_u1', name: 'Неоновый танцпол во дворе', cost: 420000, mult: 1.5, desc: 'Доход агентства x1.5' },
-          { id: 'cot_u2', name: 'Коттеджный посёлок «Пантера»', cost: 2100000, mult: 2.0, desc: 'Доход агентства x2.0' },
-          { id: 'cot_u3', name: 'Дворец-коттедж с вертолётом', cost: 11500000, mult: 2.5, desc: 'Доход агентства x2.5' }
+          { id: 'cot_u1', name: 'Танцпол во дворе каждого дома', cost: 140000000, mult: 1.35, desc: 'Доход агентства x1.35' },
+          { id: 'cot_u2', name: 'Закрытые VIP-показы', cost: 780000000, mult: 1.50, desc: 'Доход агентства x1.50' },
+          { id: 'cot_u3', name: 'Вертолётная доставка ключей', cost: 4300000000, mult: 1.75, desc: 'Доход агентства x1.75' }
+        ]
+      },
+      {
+        id: 'pizza_empire',
+        name: 'Пиццерная империя Ронни',
+        ownerId: 'ronnie',
+        icon: '👑',
+        desc: 'Сотни пиццерий «Макаронни-20$», собственные сыроварни и культ сырной корочки.',
+        baseCost: 130000000,
+        baseIncome: 295000,
+        costGrowth: 1.42,
+        resourceDrop: 'pizza',
+        resourceIcon: '🍕',
+        stages: ['Региональная сеть', 'Сырные заводы', 'Федеральный бренд', 'Мировая пицца-монополия'],
+        upgrades: [
+          { id: 'pemp_u1', name: 'Собственная сыроварня Одинцово', cost: 650000000, mult: 1.35, desc: 'Доход империи x1.35' },
+          { id: 'pemp_u2', name: 'Дроны доставки за 5 минут', cost: 3600000000, mult: 1.50, desc: 'Доход империи x1.50' },
+          { id: 'pemp_u3', name: 'Сырный стандарт $20 навсегда', cost: 20000000000, mult: 1.75, desc: 'Доход империи x1.75' }
+        ]
+      },
+      {
+        id: 'ronnie_mansion',
+        name: 'Особняк Ронни Макаронни',
+        ownerId: 'ronnie',
+        icon: '🏛️',
+        desc: 'Роскошная резиденция с мраморной кухней, сырной комнатой и закрытым клубом.',
+        baseCost: 650000000,
+        baseIncome: 1150000,
+        costGrowth: 1.43,
+        resourceDrop: 'pizza',
+        resourceIcon: '🍕',
+        stages: ['Загородная усадьба', 'Мраморная вилла', 'Дворец Макаронни', 'Резиденция Легенды'],
+        upgrades: [
+          { id: 'rmns_u1', name: 'Фонтан из расплавленного сыра', cost: 3250000000, mult: 1.35, desc: 'Доход особняка x1.35' },
+          { id: 'rmns_u2', name: 'Золотая телефонная линия', cost: 18000000000, mult: 1.50, desc: 'Доход особняка x1.50' },
+          { id: 'rmns_u3', name: 'Закрытые банкеты миллионеров', cost: 98000000000, mult: 1.75, desc: 'Доход особняка x1.75' }
+        ]
+      },
+      {
+        id: 'panther_empire',
+        name: 'Империя коттеджей Пантеры',
+        ownerId: 'panther',
+        icon: '🏰',
+        desc: 'Строительство и аренда целых элитных посёлков с концертными танцполами.',
+        baseCost: 3200000000,
+        baseIncome: 4600000,
+        costGrowth: 1.44,
+        resourceDrop: 'cottage',
+        resourceIcon: '🏡',
+        stages: ['Коттеджный квартал', 'Посёлок «Пантера»', 'Город-сад Одинцово', 'Королевство Коттеджей'],
+        upgrades: [
+          { id: 'phem_u1', name: 'Панорамные террасы', cost: 16000000000, mult: 1.35, desc: 'Доход империи x1.35' },
+          { id: 'phem_u2', name: 'Собственная охрана и парки', cost: 88000000000, mult: 1.50, desc: 'Доход империи x1.50' },
+          { id: 'phem_u3', name: 'Фестиваль «Танцуй, Пантера!»', cost: 480000000000, mult: 1.75, desc: 'Доход империи x1.75' }
+        ]
+      },
+      {
+        id: 'odintsovo_space',
+        name: 'Мем-космодром Одинцово',
+        ownerId: 'panther',
+        icon: '🚀',
+        desc: 'Финальный мегапроект: отправка сырной пиццы, веников и голды на орбиту.',
+        baseCost: 18000000000,
+        baseIncome: 19500000,
+        costGrowth: 1.46,
+        resourceDrop: 'cottage',
+        resourceIcon: '🏡',
+        stages: ['Стартовая площадка', 'Орбитальный центр', 'Лунная база', 'Галактика Одинцово'],
+        upgrades: [
+          { id: 'osp_u1', name: 'Ракета «Можайка-1»', cost: 90000000000, mult: 1.35, desc: 'Доход космодрома x1.35' },
+          { id: 'osp_u2', name: 'Орбитальная баня Коча', cost: 490000000000, mult: 1.50, desc: 'Доход космодрома x1.50' },
+          { id: 'osp_u3', name: 'Межзвёздная доставка $20', cost: 2600000000000, mult: 1.75, desc: 'Доход космодрома x1.75' }
         ]
       }
     ];
 
-    // 4. РАСШИРЯЕМАЯ СИСТЕМА СКИНОВ
+    // 4. СБАЛАНСИРОВАННЫЙ КАТАЛОГ ПРЕДМЕТОВ И УСИЛИТЕЛЕЙ (АДДИТИВНЫЕ МНОЖИТЕЛИ)
+    const ITEMS_CATALOG = [
+      {
+        id: 'item_birch_leaf',
+        name: 'Берёзовый амулет Коча',
+        icon: '🌿',
+        rarity: 0,
+        type: 'passive',
+        buyable: true,
+        price: 650,
+        sellPrice: 260,
+        incomeBonus: 0.03,
+        source: 'Магазин / Обычный кейс',
+        desc: 'Даёт постоянный бонус +3% к доходу всей империи.'
+      },
+      {
+        id: 'item_school_badge',
+        name: 'Значок школы Одинцово',
+        icon: '🎓',
+        rarity: 0,
+        type: 'passive',
+        buyable: true,
+        price: 2200,
+        sellPrice: 880,
+        incomeBonus: 0.04,
+        source: 'Магазин / Обычный кейс',
+        desc: 'Памятный значок выпускника: +4% к общему доходу.'
+      },
+      {
+        id: 'item_gold_coin',
+        name: 'Счастливая монета Кабэля',
+        icon: '🪙',
+        rarity: 1,
+        type: 'passive',
+        buyable: true,
+        price: 12000,
+        sellPrice: 4800,
+        incomeBonus: 0.06,
+        source: 'Магазин / Обычный и Редкий кейсы',
+        desc: 'Притягивает мелкую голду: +6% к общему доходу.'
+      },
+      {
+        id: 'item_silver_ring',
+        name: 'Серебряный перстень Тымофэя',
+        icon: '💍',
+        rarity: 2,
+        type: 'passive',
+        buyable: true,
+        price: 65000,
+        sellPrice: 26000,
+        incomeBonus: 0.08,
+        source: 'Магазин / Редкий и Эпический кейсы',
+        desc: 'Чистое серебро 925 пробы: +8% к общему доходу.'
+      },
+      {
+        id: 'item_cheese_box',
+        name: 'Термосумка «Пицца $20»',
+        icon: '🍕',
+        rarity: 2,
+        type: 'passive',
+        buyable: true,
+        price: 320000,
+        sellPrice: 128000,
+        incomeBonus: 0.10,
+        source: 'Магазин / Редкий и Эпический кейсы',
+        desc: 'Сохраняет сыр горячим: +10% к общему доходу.'
+      },
+      {
+        id: 'item_tactical_vest',
+        name: 'Тактический жилет Pro',
+        icon: '🦺',
+        rarity: 3,
+        type: 'passive',
+        buyable: true,
+        price: 1600000,
+        sellPrice: 640000,
+        incomeBonus: 0.13,
+        source: 'Магазин / Эпический кейс',
+        desc: 'Фирменная экипировка Тымофэя: +13% к общему доходу.'
+      },
+      {
+        id: 'item_banya_hat',
+        name: 'Шапка Банного Императора',
+        icon: '🎩',
+        rarity: 3,
+        type: 'passive',
+        buyable: true,
+        price: 8500000,
+        sellPrice: 3400000,
+        incomeBonus: 0.16,
+        source: 'Магазин / Эпический и Легендарный кейсы',
+        desc: 'Защищает от жара парилки: +16% к общему доходу.'
+      },
+      {
+        id: 'item_gold_ingot',
+        name: 'Слиток Биржи Одинцово',
+        icon: '🧈',
+        rarity: 4,
+        type: 'passive',
+        buyable: true,
+        price: 45000000,
+        sellPrice: 18000000,
+        incomeBonus: 0.20,
+        source: 'Магазин / Легендарный кейс',
+        desc: 'Номерной слиток высшей пробы: +20% к общему доходу.'
+      },
+      {
+        id: 'item_panther_glasses',
+        name: 'Клубные очки Пантеры',
+        icon: '🕶️',
+        rarity: 5,
+        type: 'collectible',
+        buyable: false,
+        price: 180000000,
+        sellPrice: 45000000,
+        incomeBonus: 0.25,
+        source: 'Только Легендарный и Секретный кейсы',
+        desc: 'Редчайший коллекционный артефакт: +25% к общему доходу.'
+      },
+      {
+        id: 'item_odintsovo_crown',
+        name: 'Корона Нью-Одинцово',
+        icon: '👑',
+        rarity: 6,
+        type: 'collectible',
+        buyable: false,
+        price: 600000000,
+        sellPrice: 120000000,
+        incomeBonus: 0.35,
+        source: 'Только Секретный кейс',
+        desc: 'Секретная реликвия основателя империи: +35% к общему доходу.'
+      },
+      {
+        id: 'boost_kvass',
+        name: 'Банный квас (+25% / 2 мин)',
+        icon: '🍺',
+        rarity: 1,
+        type: 'consumable',
+        buyable: true,
+        price: 2800,
+        sellPrice: 900,
+        incomeBonus: 0,
+        boostBonus: 0.25,
+        boostDuration: 120,
+        source: 'Магазин / Кейсы',
+        desc: 'При активации увеличивает доход на +25% на 2 минуты.'
+      },
+      {
+        id: 'boost_cheese_rush',
+        name: 'Сырный заряд (+45% / 3 мин)',
+        icon: '🧀',
+        rarity: 3,
+        type: 'consumable',
+        buyable: true,
+        price: 55000,
+        sellPrice: 18000,
+        incomeBonus: 0,
+        boostBonus: 0.45,
+        boostDuration: 180,
+        source: 'Магазин / Кейсы',
+        desc: 'При активации увеличивает доход на +45% на 3 минуты.'
+      },
+      {
+        id: 'boost_vip_party',
+        name: 'Танцпол Пантеры (+75% / 4 мин)',
+        icon: '💃',
+        rarity: 4,
+        type: 'consumable',
+        buyable: false,
+        price: 1200000,
+        sellPrice: 350000,
+        incomeBonus: 0,
+        boostBonus: 0.75,
+        boostDuration: 240,
+        source: 'Эпический, Легендарный и Секретный кейсы',
+        desc: 'При активации увеличивает доход на +75% на 4 минуты.'
+      }
+    ];
+
+    // 5. СИСТЕМА КЕЙСОВ (5 ТИПОВ, ЧЕСТНЫЕ ШАНСЫ, БЕЗ БЕСКОНЕЧНОГО ФАРМА ДЕНЕГ)
+    const CASES_CATALOG = [
+      {
+        id: 'case_common',
+        name: 'Обычный кейс',
+        icon: '📦',
+        rarity: 0,
+        price: 1200,
+        desc: 'Базовый кейс Одинцово: мелкий кэшбек, ресурсы, бустеры и стартовые предметы.',
+        rewards: [
+          { id: 'c_cash_s',  type: 'money',     min: 220, max: 420, weight: 44, rarity: 0, label: 'Денежный бонус ($220–$420)', icon: '💵' },
+          { id: 'c_res_v',   type: 'resource',  key: 'venik', amount: 2, weight: 20, rarity: 0, label: '2 Берёзовых веника', icon: '🌿' },
+          { id: 'c_item_1',  type: 'item',      itemId: 'item_birch_leaf', weight: 14, rarity: 0, label: 'Берёзовый амулет Коча (+3%)', icon: '🌿' },
+          { id: 'c_boost_1', type: 'item',      itemId: 'boost_kvass', weight: 12, rarity: 1, label: 'Банный квас (+25% / 2м)', icon: '🍺' },
+          { id: 'c_item_2',  type: 'item',      itemId: 'item_school_badge', weight: 8, rarity: 1, label: 'Значок школы Одинцово (+4%)', icon: '🎓' },
+          { id: 'c_perm_1',  type: 'permBonus', amount: 0.01, weight: 2, rarity: 2, label: 'Постоянный бонус +1% дохода', icon: '✨' }
+        ]
+      },
+      {
+        id: 'case_rare',
+        name: 'Редкий кейс',
+        icon: '💼',
+        rarity: 2,
+        price: 18000,
+        desc: 'Шанс получить монету Кабэля, перстень Тымофэя, бустеры и скины.',
+        rewards: [
+          { id: 'r_cash_s',  type: 'money',     min: 3500, max: 7200, weight: 42, rarity: 1, label: 'Денежный бонус ($3.5K–$7.2K)', icon: '💵' },
+          { id: 'r_res_g',   type: 'resource',  key: 'gold', amount: 3, weight: 18, rarity: 1, label: '3 Слитка Голды', icon: '🪙' },
+          { id: 'r_item_1',  type: 'item',      itemId: 'item_gold_coin', weight: 15, rarity: 1, label: 'Счастливая монета Кабэля (+6%)', icon: '🪙' },
+          { id: 'r_boost_1', type: 'item',      itemId: 'boost_kvass', weight: 11, rarity: 2, label: 'Банный квас (+25% / 2м)', icon: '🍺' },
+          { id: 'r_item_2',  type: 'item',      itemId: 'item_silver_ring', weight: 8, rarity: 2, label: 'Серебряный перстень (+8%)', icon: '💍' },
+          { id: 'r_skin_1',  type: 'skin',      skinId: 'koch_banya_king', weight: 4, rarity: 3, label: 'Скин: Банный Император', icon: '👕' },
+          { id: 'r_perm_1',  type: 'permBonus', amount: 0.02, weight: 2, rarity: 3, label: 'Постоянный бонус +2% дохода', icon: '✨' }
+        ]
+      },
+      {
+        id: 'case_epic',
+        name: 'Эпический кейс',
+        icon: '🧰',
+        rarity: 3,
+        price: 240000,
+        desc: 'Эпические предметы, мощные бустеры и редкие образы персонажей.',
+        rewards: [
+          { id: 'e_cash_s',  type: 'money',     min: 45000, max: 95000, weight: 42, rarity: 2, label: 'Денежный бонус ($45K–$95K)', icon: '💵' },
+          { id: 'e_res_s',   type: 'resource',  key: 'silver', amount: 4, weight: 17, rarity: 2, label: '4 Слитка Серебра', icon: '🥈' },
+          { id: 'e_boost_1', type: 'item',      itemId: 'boost_cheese_rush', weight: 15, rarity: 3, label: 'Сырный заряд (+45% / 3м)', icon: '🧀' },
+          { id: 'e_item_1',  type: 'item',      itemId: 'item_cheese_box', weight: 11, rarity: 2, label: 'Термосумка «Пицца $20» (+10%)', icon: '🍕' },
+          { id: 'e_item_2',  type: 'item',      itemId: 'item_tactical_vest', weight: 8, rarity: 3, label: 'Тактический жилет Pro (+13%)', icon: '🦺' },
+          { id: 'e_skin_1',  type: 'skin',      skinId: 'kabel_gold_lord', weight: 4, rarity: 4, label: 'Скин: Золотой Магнат Кабэль', icon: '👕' },
+          { id: 'e_boost_2', type: 'item',      itemId: 'boost_vip_party', weight: 2, rarity: 4, label: 'Танцпол Пантеры (+75% / 4м)', icon: '💃' },
+          { id: 'e_perm_1',  type: 'permBonus', amount: 0.03, weight: 1, rarity: 4, label: 'Постоянный бонус +3% дохода', icon: '✨' }
+        ]
+      },
+      {
+        id: 'case_legendary',
+        name: 'Легендарный кейс',
+        icon: '👑',
+        rarity: 4,
+        price: 3800000,
+        desc: 'Легендарные артефакты Одинцово, редкие скины и шанс на очки Пантеры.',
+        rewards: [
+          { id: 'l_cash_s',  type: 'money',     min: 700000, max: 1500000, weight: 43, rarity: 3, label: 'Денежный бонус ($700K–$1.5M)', icon: '💵' },
+          { id: 'l_res_p',   type: 'resource',  key: 'pizza', amount: 5, weight: 16, rarity: 3, label: '5 Сырных пицц ($20)', icon: '🍕' },
+          { id: 'l_boost_1', type: 'item',      itemId: 'boost_vip_party', weight: 15, rarity: 4, label: 'Танцпол Пантеры (+75% / 4м)', icon: '💃' },
+          { id: 'l_item_1',  type: 'item',      itemId: 'item_banya_hat', weight: 11, rarity: 3, label: 'Шапка Банного Императора (+16%)', icon: '🎩' },
+          { id: 'l_item_2',  type: 'item',      itemId: 'item_gold_ingot', weight: 7, rarity: 4, label: 'Слиток Биржи Одинцово (+20%)', icon: '🧈' },
+          { id: 'l_skin_1',  type: 'skin',      skinId: 'ronnie_cheese20', weight: 4.5, rarity: 5, label: 'Скин: Дон Сырной Пиццы $20', icon: '👕' },
+          { id: 'l_perm_1',  type: 'permBonus', amount: 0.05, weight: 2.5, rarity: 5, label: 'Постоянный бонус +5% дохода', icon: '✨' },
+          { id: 'l_item_3',  type: 'item',      itemId: 'item_panther_glasses', weight: 1, rarity: 5, label: 'Клубные очки Пантеры (+25%)', icon: '🕶️' }
+        ]
+      },
+      {
+        id: 'case_secret',
+        name: 'Секретный кейс',
+        icon: '🕶️',
+        rarity: 6,
+        price: 50000000,
+        desc: 'Элитный закрытый кейс. Единственный источник Короны Нью-Одинцово.',
+        rewards: [
+          { id: 's_cash_s',  type: 'money',     min: 9000000, max: 20000000, weight: 44, rarity: 4, label: 'Денежный бонус ($9M–$20M)', icon: '💵' },
+          { id: 's_res_c',   type: 'resource',  key: 'cottage', amount: 4, weight: 17, rarity: 4, label: '4 Ключа от коттеджа', icon: '🏡' },
+          { id: 's_boost_1', type: 'item',      itemId: 'boost_vip_party', weight: 15, rarity: 4, label: 'Танцпол Пантеры (+75% / 4м)', icon: '💃' },
+          { id: 's_item_1',  type: 'item',      itemId: 'item_gold_ingot', weight: 10, rarity: 4, label: 'Слиток Биржи Одинцово (+20%)', icon: '🧈' },
+          { id: 's_skin_1',  type: 'skin',      skinId: 'panther_vip_club', weight: 5, rarity: 6, label: 'Скин: Королева Коттеджа VIP', icon: '👑' },
+          { id: 's_perm_1',  type: 'permBonus', amount: 0.08, weight: 4.5, rarity: 5, label: 'Постоянный бонус +8% дохода', icon: '✨' },
+          { id: 's_item_2',  type: 'item',      itemId: 'item_panther_glasses', weight: 3.5, rarity: 5, label: 'Клубные очки Пантеры (+25%)', icon: '🕶️' },
+          { id: 's_item_3',  type: 'item',      itemId: 'item_odintsovo_crown', weight: 1, rarity: 6, label: 'Корона Нью-Одинцово (+35%)', icon: '👑' }
+        ]
+      }
+    ];
+
+    // 6. РАСШИРЯЕМАЯ СИСТЕМА СКИНОВ (СБАЛАНСИРОВАННЫЕ ЦЕНЫ И БОНУСЫ)
     const SKINS_CATALOG = [
-      { id: 'koch_base',    charId: 'koch',    name: 'Оригинал: Коч Братан',    rarity: 1, price: 0,      multBonus: 0,    effectClass: '', badge: 'Свитер и джинсы', desc: 'Классический образ Коча Братана из Одинцово.' },
-      { id: 'kabel_base',   charId: 'kabel',   name: 'Оригинал: Кабэль',        rarity: 2, price: 0,      multBonus: 0,    effectClass: '', badge: 'Школьный стиль', desc: 'Базовый образ Кабэля с рюкзаком для голды.' },
-      { id: 'tymofey_base', charId: 'tymofey', name: 'Оригинал: Тымофэй',       rarity: 3, price: 0,      multBonus: 0,    effectClass: '', badge: 'Тактический жилет', desc: 'Фирменное селфи Тымофэя в тактическом жилете.' },
-      { id: 'ronnie_base',  charId: 'ronnie',  name: 'Оригинал: Ронни Макаронни', rarity: 4, price: 0,    multBonus: 0,    effectClass: '', badge: 'На связи 24/7', desc: 'Ронни заказывает сырную пиццу по телефону.' },
-      { id: 'panther_base', charId: 'panther', name: 'Оригинал: Пантера',       rarity: 5, price: 0,      multBonus: 0,    effectClass: '', badge: 'Камуфляж стиль', desc: 'Оригинальный образ Пантеры перед танцем.' },
+      { id: 'koch_base',    charId: 'koch',    name: 'Оригинал: Коч Братан',    rarity: 1, price: 0,        multBonus: 0,    effectClass: '', badge: 'Свитер и джинсы', desc: 'Классический образ Коча Братана из Одинцово.' },
+      { id: 'kabel_base',   charId: 'kabel',   name: 'Оригинал: Кабэль',        rarity: 2, price: 0,        multBonus: 0,    effectClass: '', badge: 'Школьный стиль', desc: 'Базовый образ Кабэля с рюкзаком для голды.' },
+      { id: 'tymofey_base', charId: 'tymofey', name: 'Оригинал: Тымофэй',       rarity: 3, price: 0,        multBonus: 0,    effectClass: '', badge: 'Тактический жилет', desc: 'Фирменное селфи Тымофэя в тактическом жилете.' },
+      { id: 'ronnie_base',  charId: 'ronnie',  name: 'Оригинал: Ронни Макаронни', rarity: 4, price: 0,      multBonus: 0,    effectClass: '', badge: 'На связи 24/7', desc: 'Ронни заказывает сырную пиццу по телефону.' },
+      { id: 'panther_base', charId: 'panther', name: 'Оригинал: Пантера',       rarity: 5, price: 0,        multBonus: 0,    effectClass: '', badge: 'Камуфляж стиль', desc: 'Оригинальный образ Пантеры перед танцем.' },
 
-      { id: 'koch_banya_king',  charId: 'koch',    name: 'Банный Император',        rarity: 3, price: 1200,   multBonus: 0.25, effectClass: 'skin-effect-banya',   badge: '🌿 +25% доход', desc: 'Окутан целебным берёзовым паром и аурой веников.' },
-      { id: 'kabel_gold_lord',  charId: 'kabel',   name: 'Золотой Магнат Кабэль',   rarity: 4, price: 6500,   multBonus: 0.35, effectClass: 'skin-effect-gold',    badge: '🪙 +35% доход', desc: 'Светится чистой голдой 999 пробы!' },
-      { id: 'tymofey_cyber',    charId: 'tymofey', name: 'Серебряный Спецназ',      rarity: 5, price: 28000,  multBonus: 0.45, effectClass: 'skin-effect-silver',  badge: '🥈 +45% доход', desc: 'Тактическое серебряное сияние и прокачанная камера.' },
-      { id: 'ronnie_cheese20',  charId: 'ronnie',  name: 'Дон Сырной Пиццы $20',    rarity: 5, price: 95000,  multBonus: 0.55, effectClass: 'skin-effect-pizza',   badge: '🍕 +55% доход', desc: 'Горячая сырная аура пиццы за 20 долларов!' },
-      { id: 'panther_vip_club', charId: 'panther', name: 'Королева Коттеджа VIP',   rarity: 6, price: 350000, multBonus: 0.80, effectClass: 'skin-effect-cottage', badge: '👑 +80% доход', desc: 'Секретный клубный режим: «ТАНЦУЙ, ПАНТЕРА!» на максимум!' }
+      { id: 'koch_banya_king',  charId: 'koch',    name: 'Банный Император',        rarity: 3, price: 15000,    multBonus: 0.15, effectClass: 'skin-effect-banya',   badge: '🌿 +15% доход героя', desc: 'Окутан целебным берёзовым паром и аурой веников.' },
+      { id: 'kabel_gold_lord',  charId: 'kabel',   name: 'Золотой Магнат Кабэль',   rarity: 4, price: 180000,   multBonus: 0.20, effectClass: 'skin-effect-gold',    badge: '🪙 +20% доход героя', desc: 'Светится чистой голдой 999 пробы!' },
+      { id: 'tymofey_cyber',    charId: 'tymofey', name: 'Серебряный Спецназ',      rarity: 5, price: 1400000,  multBonus: 0.25, effectClass: 'skin-effect-silver',  badge: '🥈 +25% доход героя', desc: 'Тактическое серебряное сияние и прокачанная камера.' },
+      { id: 'ronnie_cheese20',  charId: 'ronnie',  name: 'Дон Сырной Пиццы $20',    rarity: 5, price: 12000000, multBonus: 0.30, effectClass: 'skin-effect-pizza',   badge: '🍕 +30% доход героя', desc: 'Горячая сырная аура пиццы за 20 долларов!' },
+      { id: 'panther_vip_club', charId: 'panther', name: 'Королева Коттеджа VIP',   rarity: 6, price: 85000000, multBonus: 0.40, effectClass: 'skin-effect-cottage', badge: '👑 +40% доход героя', desc: 'Секретный клубный режим: «ТАНЦУЙ, ПАНТЕРА!» на максимум!' }
     ];
 
-    // 5. ТЕРРИТОРИИ РАЗВИТИЯ ОДИНЦОВО (8 ЭТАПОВ)
+    // 7. ТЕРРИТОРИИ РАЗВИТИЯ ОДИНЦОВО (8 ЭТАПОВ ПОД НОВУЮ ЭКОНОМИКУ)
     const TERRITORIES = [
-      { level: 1, name: 'Платформа станции Одинцово', reqIncome: 0,     desc: 'Стартовая точка: ларёк у электрички и первые планы.', sky: 'from-slate-900 via-purple-950/50 to-slate-950', landmarks: ['🚉 Станция', '🌭 Ларёк'] },
-      { level: 2, name: 'Привокзальная площадь',       reqIncome: 15,    desc: 'Появляются первые клиенты баньки и искатели голды.', sky: 'from-indigo-950 via-purple-900/50 to-slate-950', landmarks: ['🚉 Станция', '🧖‍♂️ Банька', '🚌 Площадь'] },
-      { level: 3, name: 'Бульвар Любы Новосёловой',   reqIncome: 90,    desc: 'Уютный бульвар с неоновыми вывесками и лавкой Кабэля.', sky: 'from-purple-950 via-fuchsia-950/50 to-slate-950', landmarks: ['🌳 Бульвар', '🪙 Голд-Лавка', '🧖‍♂️ Банька'] },
-      { level: 4, name: 'Центральный парк Одинцово',   reqIncome: 500,   desc: 'Тымофэй делает тактические селфи у пруда с серебром.', sky: 'from-blue-950 via-indigo-900/50 to-slate-950', landmarks: ['⛲ Фонтан', '🥈 Серебро', '🍕 Пицца-точка'] },
-      { level: 5, name: 'Можайское шоссе — Бизнес-линия', reqIncome: 2800, desc: 'Курьеры Ронни Макаронни мчат с пиццей за $20 без пробок!', sky: 'from-amber-950/70 via-purple-950 to-slate-950', landmarks: ['🛣️ Можайка', '🍕 Пиццерия 20$', '🪙 Банк Голды'] },
-      { level: 6, name: 'Неоновый квартал Трёхгорка',  reqIncome: 15000, desc: 'Высотки светятся фиолетовым и золотым неоном империи.', sky: 'from-fuchsia-950 via-purple-900/60 to-indigo-950', landmarks: ['🏙️ Небоскрёбы', '🥈 Цех Серебра', '🧖‍♂️ Царь-Баня'] },
-      { level: 7, name: 'Посёлок «Одинцовские Коттеджи»', reqIncome: 75000, desc: 'Пантера открыла свой элитный коттедж с танцполом!', sky: 'from-pink-950 via-purple-900/70 to-amber-950/60', landmarks: ['🏡 Коттедж Пантеры', '💃 Танцпол', '🚁 Площадка'] },
-      { level: 8, name: 'Мемная Столица Нью-Одинцово', reqIncome: 300000, desc: 'Абсолютный триумф! Одинцово — центр мемной вселенной!', sky: 'from-amber-900/70 via-fuchsia-900/70 to-indigo-950', landmarks: ['👑 Дворец Империи', '🏡 Вилла Пантеры', '🍕 Небоскрёб Пиццы'] }
+      { level: 1, name: 'Платформа станции Одинцово', reqIncome: 0,       desc: 'Стартовая точка: ларёк у электрички и первые планы.', sky: 'from-slate-900 via-purple-950/50 to-slate-950', landmarks: ['🚉 Станция', '🏫 Школа'] },
+      { level: 2, name: 'Привокзальная площадь',       reqIncome: 12,      desc: 'Появляются первые клиенты баньки и искатели голды.', sky: 'from-indigo-950 via-purple-900/50 to-slate-950', landmarks: ['🚉 Станция', '🧖‍♂️ Банька', '🚌 Площадь'] },
+      { level: 3, name: 'Бульвар Любы Новосёловой',   reqIncome: 120,     desc: 'Уютный бульвар с вывесками и лавкой Кабэля.', sky: 'from-purple-950 via-fuchsia-950/50 to-slate-950', landmarks: ['🌳 Бульвар', '🪙 Голд-Лавка', '🧖‍♂️ Банька'] },
+      { level: 4, name: 'Центральный парк Одинцово',   reqIncome: 1200,    desc: 'Тымофэй делает тактические селфи у пруда с серебром.', sky: 'from-blue-950 via-indigo-900/50 to-slate-950', landmarks: ['⛲ Фонтан', '🥈 Серебро', '🍕 Пицца-точка'] },
+      { level: 5, name: 'Можайское шоссе — Бизнес-линия', reqIncome: 14000, desc: 'Курьеры Ронни Макаронни мчат с пиццей за $20 без пробок!', sky: 'from-amber-950/70 via-purple-950 to-slate-950', landmarks: ['🛣️ Можайка', '🍕 Пиццерия 20$', '📈 Биржа Голды'] },
+      { level: 6, name: 'Промышленный квартал Трёхгорка', reqIncome: 150000, desc: 'Завод Тымофэя и сеть бань Коча работают на полную мощность.', sky: 'from-fuchsia-950 via-purple-900/60 to-indigo-950', landmarks: ['🏭 Завод Серебра', '🪵 Сеть бань', '🏙️ Высотки'] },
+      { level: 7, name: 'Посёлок «Одинцовские Коттеджи»', reqIncome: 1800000, desc: 'Пантера открыла свой элитный коттеджный посёлок и особняки!', sky: 'from-pink-950 via-purple-900/70 to-amber-950/60', landmarks: ['🏰 Империя Пантеры', '🏛️ Особняк Ронни', '💃 Танцпол'] },
+      { level: 8, name: 'Мемная Столица Нью-Одинцово', reqIncome: 25000000, desc: 'Абсолютный триумф! Одинцово — центр мемной вселенной!', sky: 'from-amber-900/70 via-fuchsia-900/70 to-indigo-950', landmarks: ['🚀 Космодром', '👑 Дворец Империи', '🏰 Вилла Пантеры'] }
     ];
 
-    // 6. СЛУЧАЙНЫЕ АБСУРДНЫЕ СОБЫТИЯ ОДИНЦОВО
+    // 8. СЛУЧАЙНЫЕ АБСУРДНЫЕ СОБЫТИЯ ОДИНЦОВО (СБАЛАНСИРОВАННЫЕ ВРЕМЕННЫЕ БОНУСЫ)
     const RANDOM_EVENTS = [
       {
         id: 'gold_takeover',
         icon: '🪙',
         title: 'ГОЛДА ЗАХВАТИЛА ОДИНЦОВО!',
-        desc: 'Курс голды улетел в космос! Общий доход x2.2 на 25с + 2 Голды!',
+        desc: 'Курс голды вырос! Общий доход +40% на 25с + 1 Голда!',
         duration: 25,
-        mult: 2.2,
-        instantResource: { key: 'gold', amount: 2 },
+        bonus: 0.40,
+        instantResource: { key: 'gold', amount: 1 },
         soundType: 'gold'
       },
       {
         id: 'cheese_inflation',
         icon: '🧀',
         title: 'СЫРНАЯ ИНФЛЯЦИЯ!',
-        desc: 'Сырная пицца дороже нефти! Доход x2.0 на 25с + 1 Сырная пицца!',
+        desc: 'Сырная пицца в тренде! Доход +35% на 25с + 1 Сырная пицца!',
         duration: 25,
-        mult: 2.0,
+        bonus: 0.35,
         instantResource: { key: 'pizza', amount: 1 },
         soundType: 'pizza'
       },
@@ -658,9 +1099,9 @@
         id: 'panther_cottage',
         icon: '💃',
         title: 'ПАНТЕРА ТРЕБУЕТ КОТТЕДЖ!',
-        desc: '«ТАНЦУЙ, ПАНТЕРА!» Общий доход x2.5 на 20с + 1 Ключ коттеджа!',
+        desc: '«ТАНЦУЙ, ПАНТЕРА!» Общий доход +50% на 20с + 1 Ключ коттеджа!',
         duration: 20,
-        mult: 2.5,
+        bonus: 0.50,
         instantResource: { key: 'cottage', amount: 1 },
         soundType: 'panther'
       },
@@ -668,46 +1109,46 @@
         id: 'tymofey_silver',
         icon: '🥈',
         title: 'ТЫМОФЭЙ ИЩЕТ СЕРЕБРО!',
-        desc: 'Тактический рейд по району! Доход x1.8 на 25с + 3 Серебра!',
+        desc: 'Тактический рейд по району! Доход +30% на 25с + 2 Серебра!',
         duration: 25,
-        mult: 1.8,
-        instantResource: { key: 'silver', amount: 3 },
+        bonus: 0.30,
+        instantResource: { key: 'silver', amount: 2 },
         soundType: 'silver'
       },
       {
         id: 'ronnie_pizza_20',
         icon: '📞',
         title: 'РОННИ ЗАКАЗАЛ ПИЦЦУ ЗА $20!',
-        desc: 'Горячая доставка! Доход x2.1 на 25с + 2 Сырные пиццы ($20)!',
+        desc: 'Горячая доставка! Доход +35% на 25с + 1 Сырная пицца ($20)!',
         duration: 25,
-        mult: 2.1,
-        instantResource: { key: 'pizza', amount: 2 },
+        bonus: 0.35,
+        instantResource: { key: 'pizza', amount: 1 },
         soundType: 'pizza'
       },
       {
         id: 'koch_new_banya',
         icon: '🧖‍♂️',
-        title: 'КОЧ БРАТАН ОТКРЫЛ НОВУЮ БАНЮ!',
-        desc: 'Целебный пар накрыл город! Доход x2.0 на 25с + 3 Берёзовых веника!',
+        title: 'КОЧ БРАТАН ПОДДАЛ ПАРКУ!',
+        desc: 'Целебный пар накрыл город! Доход +35% на 25с + 2 Берёзовых веника!',
         duration: 25,
-        mult: 2.0,
-        instantResource: { key: 'venik', amount: 3 },
+        bonus: 0.35,
+        instantResource: { key: 'venik', amount: 2 },
         soundType: 'banya'
       },
       {
         id: 'kabel_gold_bar',
         icon: '🎒',
-        title: 'КАБЭЛЬ НАШЁЛ ЗОЛОТОЙ СЛИТОК!',
-        desc: 'Прямо в портфеле! Мгновенный бонус +20с дохода и +3 Голды!',
+        title: 'КАБЭЛЬ НАШЁЛ СЛИТОК В ШКОЛЕ!',
+        desc: 'Удачная перемена! Бонус +10с дохода и +2 Голды!',
         duration: 15,
-        mult: 1.5,
-        instantMoneySeconds: 20,
-        instantResource: { key: 'gold', amount: 3 },
+        bonus: 0.25,
+        instantMoneySeconds: 10,
+        instantResource: { key: 'gold', amount: 2 },
         soundType: 'gold'
       }
     ];
 
-    // 7. ИНДИВИДУАЛЬНЫЕ И ОБЩИЕ ЗАДАНИЯ
+    // 9. ИНДИВИДУАЛЬНЫЕ И ОБЩИЕ ЗАДАНИЯ (СБАЛАНСИРОВАННЫЕ НАГРАДЫ)
     const QUESTS_DATA = [
       {
         id: 'q_koch_banya',
@@ -717,8 +1158,8 @@
         desc: 'Найми Коча Братана, открой Баньку (ур. 3) и собери 5 Берёзовых веников.',
         check: (s) => s.chars.koch.level >= 1 && s.businesses.banya.level >= 3 && s.resources.venik >= 5,
         progressText: (s) => `Коч: ${s.chars.koch.level}/1 | Банька: ${s.businesses.banya.level}/3 | Веники: ${s.resources.venik}/5`,
-        rewardMoney: 650,
-        rewardXp: 120,
+        rewardMoney: 900,
+        rewardXp: 100,
         unlockSkinId: 'koch_banya_king'
       },
       {
@@ -726,11 +1167,11 @@
         type: 'personal',
         charId: 'kabel',
         title: 'Найти голду для Кабэля',
-        desc: 'Найми Кабэля, прокачай его до ур. 3 и собери 8 слитков Голды.',
-        check: (s) => s.chars.kabel.level >= 3 && s.resources.gold >= 8,
-        progressText: (s) => `Кабэль ур.: ${s.chars.kabel.level}/3 | Голда: ${s.resources.gold}/8`,
-        rewardMoney: 3800,
-        rewardXp: 250,
+        desc: 'Найми Кабэля, прокачай Школу Одинцово до ур. 5 и собери 8 Голды.',
+        check: (s) => s.chars.kabel.level >= 1 && s.businesses.school.level >= 5 && s.resources.gold >= 8,
+        progressText: (s) => `Кабэль: ${s.chars.kabel.level}/1 | Школа: ${s.businesses.school.level}/5 | Голда: ${s.resources.gold}/8`,
+        rewardMoney: 6500,
+        rewardXp: 220,
         unlockSkinId: 'kabel_gold_lord'
       },
       {
@@ -738,11 +1179,11 @@
         type: 'personal',
         charId: 'tymofey',
         title: 'Найти серебро для Тымофэя',
-        desc: 'Найми Тымофэя, открой Серебряную мастерскую (ур. 2) и собери 10 Серебра.',
-        check: (s) => s.chars.tymofey.level >= 1 && s.businesses.silverlab.level >= 2 && s.resources.silver >= 10,
-        progressText: (s) => `Тымофэй: ${s.chars.tymofey.level}/1 | Мастерская: ${s.businesses.silverlab.level}/2 | Серебро: ${s.resources.silver}/10`,
-        rewardMoney: 22000,
-        rewardXp: 450,
+        desc: 'Найми Тымофэя, открой Серебряную мастерскую (ур. 3) и собери 10 Серебра.',
+        check: (s) => s.chars.tymofey.level >= 1 && s.businesses.silverlab.level >= 3 && s.resources.silver >= 10,
+        progressText: (s) => `Тымофэй: ${s.chars.tymofey.level}/1 | Мастерская: ${s.businesses.silverlab.level}/3 | Серебро: ${s.resources.silver}/10`,
+        rewardMoney: 48000,
+        rewardXp: 420,
         unlockSkinId: 'tymofey_cyber'
       },
       {
@@ -750,11 +1191,11 @@
         type: 'personal',
         charId: 'ronnie',
         title: 'Купить сырную пиццу за $20 для Ронни',
-        desc: 'Найми Ронни Макаронни и добудь 5 Сырных пицц за $20 (в Магазине или Пиццерии).',
-        check: (s) => s.chars.ronnie.level >= 1 && s.resources.pizza >= 5,
-        progressText: (s) => `Ронни: ${s.chars.ronnie.level}/1 | Сырные пиццы ($20): ${s.resources.pizza}/5`,
-        rewardMoney: 115000,
-        rewardXp: 800,
+        desc: 'Найми Ронни Макаронни, открой Пиццерию (ур. 3) и собери 5 Сырных пицц.',
+        check: (s) => s.chars.ronnie.level >= 1 && s.businesses.pizzeria.level >= 3 && s.resources.pizza >= 5,
+        progressText: (s) => `Ронни: ${s.chars.ronnie.level}/1 | Пиццерия: ${s.businesses.pizzeria.level}/3 | Пиццы: ${s.resources.pizza}/5`,
+        rewardMoney: 420000,
+        rewardXp: 750,
         unlockSkinId: 'ronnie_cheese20'
       },
       {
@@ -765,20 +1206,31 @@
         desc: 'Найми Пантеру, открой Агентство коттеджей и собери 5 Ключей от коттеджа!',
         check: (s) => s.chars.panther.level >= 1 && s.businesses.cottageagency.level >= 1 && s.resources.cottage >= 5,
         progressText: (s) => `Пантера: ${s.chars.panther.level}/1 | Агентство: ${s.businesses.cottageagency.level}/1 | Ключи: ${s.resources.cottage}/5`,
-        rewardMoney: 550000,
-        rewardXp: 1500,
+        rewardMoney: 6500000,
+        rewardXp: 1400,
         unlockSkinId: 'panther_vip_club'
       },
       {
         id: 'q_emp_1',
         type: 'empire',
-        icon: '🚀',
+        icon: '🏫',
         title: 'Первые шаги в Одинцово',
-        desc: 'Достигни пассивного дохода $25/сек.',
-        check: () => getTotalIncomePerSec() >= 25,
-        progressText: () => `Доход: $${formatNum(getTotalIncomePerSec())}/$25 в сек`,
-        rewardMoney: 400,
+        desc: 'Открой Школу Одинцово и достигни пассивного дохода $15/сек.',
+        check: (s) => s.businesses.school.level >= 1 && getTotalIncomePerSec() >= 15,
+        progressText: (s) => `Школа: ${s.businesses.school.level}/1 | Доход: $${formatNum(getTotalIncomePerSec())}/$15`,
+        rewardMoney: 450,
         rewardXp: 80
+      },
+      {
+        id: 'q_emp_cases',
+        type: 'empire',
+        icon: '📦',
+        title: 'Коллекционер кейсов',
+        desc: 'Открой 3 любых кейса в Магазине.',
+        check: (s) => (s.stats?.casesOpened || 0) >= 3,
+        progressText: (s) => `Открыто кейсов: ${s.stats?.casesOpened || 0}/3`,
+        rewardMoney: 1800,
+        rewardXp: 150
       },
       {
         id: 'q_emp_2',
@@ -788,57 +1240,73 @@
         desc: 'Найми всех 5 легендарных персонажей Одинцово.',
         check: (s) => CHARACTERS_DATA.every(c => s.chars[c.id].level >= 1),
         progressText: (s) => `Персонажи: ${CHARACTERS_DATA.filter(c => s.chars[c.id].level >= 1).length}/5`,
-        rewardMoney: 150000,
+        rewardMoney: 4500000,
         rewardXp: 1000
       },
       {
         id: 'q_emp_3',
         type: 'empire',
-        icon: '🏢',
-        title: 'Бизнес-магнат Можайки',
-        desc: 'Открой все 5 предприятий Одинцово хотя бы 1 уровня.',
-        check: (s) => BUSINESSES_DATA.every(b => s.businesses[b.id].level >= 1),
-        progressText: (s) => `Предприятия: ${BUSINESSES_DATA.filter(b => s.businesses[b.id].level >= 1).length}/5`,
-        rewardMoney: 250000,
-        rewardXp: 1200
+        icon: '📈',
+        title: 'Финансовый центр Одинцово',
+        desc: 'Открой Золотую биржу Кабэля и Серебряный завод Тымофэя.',
+        check: (s) => s.businesses.gold_exchange.level >= 1 && s.businesses.silver_factory.level >= 1,
+        progressText: (s) => `Биржа: ${s.businesses.gold_exchange.level}/1 | Завод: ${s.businesses.silver_factory.level}/1`,
+        rewardMoney: 2800000,
+        rewardXp: 900
       },
       {
         id: 'q_emp_4',
         type: 'empire',
-        icon: '👑',
-        title: 'Модный приговор Одинцово',
-        desc: 'Разблокируй 7 любых скинов в коллекции.',
-        check: (s) => s.unlockedSkins.length >= 7,
-        progressText: (s) => `Скины: ${s.unlockedSkins.length}/7`,
-        rewardMoney: 85000,
-        rewardXp: 650
+        icon: '🏛️',
+        title: 'Элита Одинцово',
+        desc: 'Открой Особняк Ронни Макаронни и Империю коттеджей Пантеры.',
+        check: (s) => s.businesses.ronnie_mansion.level >= 1 && s.businesses.panther_empire.level >= 1,
+        progressText: (s) => `Особняк: ${s.businesses.ronnie_mansion.level}/1 | Империя: ${s.businesses.panther_empire.level}/1`,
+        rewardMoney: 450000000,
+        rewardXp: 2000
       }
     ];
 
-    // 8. ЕЖЕДНЕВНЫЕ НАГРАДЫ (7 ДНЕЙ)
+    // 10. ДОСТИЖЕНИЯ (ДАЮТ НЕБОЛЬШИЕ ПОСТОЯННЫЕ БОНУСЫ)
+    const ACHIEVEMENTS_DATA = [
+      { id: 'ach_first_biz',  icon: '🏢', title: 'Юный предприниматель', desc: 'Открой 3 разных бизнеса', check: (s) => BUSINESSES_DATA.filter(b => s.businesses[b.id].level > 0).length >= 3, bonus: 0.02 },
+      { id: 'ach_biz_master', icon: '🌆', title: 'Владелец Одинцово',    desc: 'Открой 8 разных бизнесов', check: (s) => BUSINESSES_DATA.filter(b => s.businesses[b.id].level > 0).length >= 8, bonus: 0.04 },
+      { id: 'ach_all_biz',    icon: '🚀', title: 'Абсолютная монополия', desc: 'Открой все 13 бизнесов', check: (s) => BUSINESSES_DATA.every(b => s.businesses[b.id].level > 0), bonus: 0.08 },
+      { id: 'ach_cases_10',   icon: '🎁', title: 'Охотник за лутом',     desc: 'Открой 10 кейсов', check: (s) => (s.stats?.casesOpened || 0) >= 10, bonus: 0.03 },
+      { id: 'ach_items_5',    icon: '🎒', title: 'Коллекционер',         desc: 'Собери 5 уникальных пассивных предметов', check: (s) => getUniquePassiveItemsCount(s) >= 5, bonus: 0.05 },
+      { id: 'ach_million',    icon: '💰', title: 'Первый миллион',       desc: 'Заработай всего $1,000,000', check: (s) => (s.totalEarned || 0) >= 1000000, bonus: 0.04 }
+    ];
+
+    // 11. ЕЖЕДНЕВНЫЕ НАГРАДЫ (7 ДНЕЙ, СБАЛАНСИРОВАННЫЕ)
     const DAILY_REWARDS = [
-      { day: 1, label: '$350 + 2 Веника', money: 350, res: { key: 'venik', amount: 2 }, icon: '🌿' },
-      { day: 2, label: '$1,500 + 3 Голды', money: 1500, res: { key: 'gold', amount: 3 }, icon: '🪙' },
-      { day: 3, label: '$6,000 + 3 Серебра', money: 6000, res: { key: 'silver', amount: 3 }, icon: '🥈' },
-      { day: 4, label: '$20,000 + Пицца $20', money: 20000, res: { key: 'pizza', amount: 2 }, icon: '🍕' },
-      { day: 5, label: '$75,000 + 2 Ключа', money: 75000, res: { key: 'cottage', amount: 2 }, icon: '🏡' },
-      { day: 6, label: '$250,000 + 5 Голды', money: 250000, res: { key: 'gold', amount: 5 }, icon: '💎' },
-      { day: 7, label: '$1,000,000 ДЖЕКПОТ!', money: 1000000, res: { key: 'cottage', amount: 5 }, icon: '👑' }
+      { day: 1, label: '$250 + 2 Веника',         money: 250,    res: { key: 'venik', amount: 2 },   icon: '🌿' },
+      { day: 2, label: '$900 + 2 Голды',          money: 900,    res: { key: 'gold', amount: 2 },    icon: '🪙' },
+      { day: 3, label: '$3,200 + 2 Серебра',      money: 3200,   res: { key: 'silver', amount: 2 },  icon: '🥈' },
+      { day: 4, label: '$9,500 + 2 Пиццы $20',    money: 9500,   res: { key: 'pizza', amount: 2 },   icon: '🍕' },
+      { day: 5, label: '$28,000 + 1 Ключ',        money: 28000,  res: { key: 'cottage', amount: 1 }, icon: '🏡' },
+      { day: 6, label: '$85,000 + Квас (+25%)',   money: 85000,  itemId: 'boost_kvass',              icon: '🍺' },
+      { day: 7, label: '$250,000 + Сырный заряд', money: 250000, itemId: 'boost_cheese_rush',        icon: '👑' }
     ];
 
     // ============================================================================
-    // СОСТОЯНИЕ ИГРЫ, СОХРАНЕНИЕ (LOCALSTORAGE) И ХРАНИЛИЩЕ ФОТО (INDEXEDDB)
+    // СОСТОЯНИЕ ИГРЫ, ВЕРСИОНИРОВАННОЕ СОХРАНЕНИЕ (LOCALSTORAGE) И ФОТО (INDEXEDDB)
     // ============================================================================
     const SAVE_KEY = 'odintsovo_empire_save_v1';
+    const SAVE_BACKUP_KEY = 'odintsovo_empire_save_backup_v2';
+    const CURRENT_SAVE_VERSION = 2;
+    const OFFLINE_MAX_SECONDS = 8 * 3600;
+    const OFFLINE_MIN_SECONDS = 30;
     const PHOTO_DB_NAME = 'odintsovo_photos_db';
     const PHOTO_STORE_NAME = 'char_photos';
 
     let state = null;
     let currentTab = 'home';
     let questSubTab = 'personal';
-    let shopSubTab = 'items';
+    let shopSubTab = 'cases';
     let selectedSkinCharFilter = 'all';
     let pendingUploadCharId = null;
+    let isOpeningCase = false;
+    let pendingOfflineSummary = null;
 
     const charBlobUrls = {};
     const resolvedPhotoUrls = {};
@@ -852,7 +1320,7 @@
           rarity: c.baseRarity,
           skillReadyAt: 0,
           buffUntil: 0,
-          buffMult: 1
+          buffBonus: 0
         };
       });
 
@@ -871,16 +1339,19 @@
       });
 
       return {
+        saveVersion: CURRENT_SAVE_VERSION,
         money: 120,
         totalEarned: 120,
         playerLevel: 1,
         playerXp: 0,
-        permMultiplier: 1.0,
+        permBonus: 0,
         soundEnabled: true,
         dailyDay: 1,
         lastDailyClaimDate: null,
         lastSavedAt: Date.now(),
+        lastOfflineClaimAt: Date.now(),
         activeEvent: null,
+        activeBoosters: [],
         pantherDanceUntil: 0,
         resources: {
           venik: 0,
@@ -889,77 +1360,197 @@
           pizza: 0,
           cottage: 0
         },
+        inventory: {},
         chars,
         businesses,
         completedQuests: [],
+        achievements: [],
+        caseHistory: [],
         unlockedSkins: SKINS_CATALOG.filter(s => s.price === 0).map(s => s.id),
         equippedSkins,
-        customSkinImages: {}
+        customSkinImages: {},
+        stats: {
+          casesOpened: 0,
+          itemsSold: 0,
+          offlineEarnedTotal: 0,
+          startedAt: Date.now()
+        }
       };
     }
 
     function saveState() {
       if (!state) return;
       try {
+        state.saveVersion = CURRENT_SAVE_VERSION;
         state.lastSavedAt = Date.now();
-        localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+        const serialized = JSON.stringify(state);
+        localStorage.setItem(SAVE_KEY, serialized);
+        localStorage.setItem(SAVE_BACKUP_KEY, serialized);
       } catch (e) {}
     }
 
-    function loadState() {
+    function sanitizeLoadedState(parsed) {
       const def = createDefaultState();
-      try {
-        const raw = localStorage.getItem(SAVE_KEY);
-        if (!raw) {
-          state = def;
-          return;
+      if (!parsed || typeof parsed !== 'object') return def;
+
+      let migratedPermBonus = typeof parsed.permBonus === 'number' && isFinite(parsed.permBonus)
+        ? Math.max(0, Math.min(5.0, parsed.permBonus))
+        : 0;
+      if (!parsed.saveVersion && typeof parsed.permMultiplier === 'number' && parsed.permMultiplier > 1) {
+        migratedPermBonus = Math.min(1.5, +(parsed.permMultiplier - 1).toFixed(2));
+      }
+
+      const merged = {
+        ...def,
+        saveVersion: CURRENT_SAVE_VERSION,
+        money: Number.isFinite(parsed.money) && parsed.money >= 0 ? parsed.money : def.money,
+        totalEarned: Number.isFinite(parsed.totalEarned) && parsed.totalEarned >= 0 ? parsed.totalEarned : def.totalEarned,
+        playerLevel: Number.isInteger(parsed.playerLevel) && parsed.playerLevel >= 1 ? parsed.playerLevel : 1,
+        playerXp: Number.isFinite(parsed.playerXp) && parsed.playerXp >= 0 ? parsed.playerXp : 0,
+        permBonus: migratedPermBonus,
+        soundEnabled: typeof parsed.soundEnabled === 'boolean' ? parsed.soundEnabled : true,
+        dailyDay: Number.isInteger(parsed.dailyDay) && parsed.dailyDay >= 1 && parsed.dailyDay <= 7 ? parsed.dailyDay : 1,
+        lastDailyClaimDate: typeof parsed.lastDailyClaimDate === 'string' ? parsed.lastDailyClaimDate : null,
+        lastSavedAt: Number.isFinite(parsed.lastSavedAt) && parsed.lastSavedAt > 0 ? parsed.lastSavedAt : Date.now(),
+        lastOfflineClaimAt: Number.isFinite(parsed.lastOfflineClaimAt) && parsed.lastOfflineClaimAt > 0 ? parsed.lastOfflineClaimAt : 0,
+        activeEvent: parsed.activeEvent && parsed.activeEvent.endsAt > Date.now() ? parsed.activeEvent : null,
+        activeBoosters: Array.isArray(parsed.activeBoosters)
+          ? parsed.activeBoosters.filter(b => b && b.endsAt > Date.now() && Number.isFinite(b.bonus))
+          : [],
+        pantherDanceUntil: Number.isFinite(parsed.pantherDanceUntil) ? parsed.pantherDanceUntil : 0,
+        resources: { ...def.resources },
+        inventory: {},
+        chars: {},
+        businesses: {},
+        completedQuests: Array.isArray(parsed.completedQuests) ? Array.from(new Set(parsed.completedQuests)) : [],
+        achievements: Array.isArray(parsed.achievements) ? Array.from(new Set(parsed.achievements)) : [],
+        caseHistory: Array.isArray(parsed.caseHistory) ? parsed.caseHistory.slice(0, 20) : [],
+        unlockedSkins: Array.isArray(parsed.unlockedSkins)
+          ? Array.from(new Set([...def.unlockedSkins, ...parsed.unlockedSkins]))
+          : def.unlockedSkins,
+        equippedSkins: { ...def.equippedSkins, ...(parsed.equippedSkins || {}) },
+        customSkinImages: { ...(parsed.customSkinImages || {}) },
+        stats: {
+          ...def.stats,
+          ...(parsed.stats || {})
         }
-        const parsed = JSON.parse(raw);
-        state = {
-          ...def,
-          ...parsed,
-          resources: { ...def.resources, ...(parsed.resources || {}) },
-          equippedSkins: { ...def.equippedSkins, ...(parsed.equippedSkins || {}) },
-          customSkinImages: { ...(parsed.customSkinImages || {}) },
-          completedQuests: Array.isArray(parsed.completedQuests) ? parsed.completedQuests : [],
-          unlockedSkins: Array.isArray(parsed.unlockedSkins)
-            ? Array.from(new Set([...def.unlockedSkins, ...parsed.unlockedSkins]))
-            : def.unlockedSkins,
-          chars: {},
-          businesses: {}
+      };
+
+      Object.keys(def.resources).forEach(k => {
+        const val = parsed.resources && parsed.resources[k];
+        merged.resources[k] = Number.isFinite(val) && val >= 0 ? Math.floor(val) : 0;
+      });
+
+      if (parsed.inventory && typeof parsed.inventory === 'object') {
+        ITEMS_CATALOG.forEach(it => {
+          const cnt = parsed.inventory[it.id];
+          if (Number.isInteger(cnt) && cnt > 0) merged.inventory[it.id] = cnt;
+        });
+      }
+
+      CHARACTERS_DATA.forEach(c => {
+        const sc = (parsed.chars && parsed.chars[c.id]) || {};
+        merged.chars[c.id] = {
+          level: Number.isInteger(sc.level) && sc.level >= 0 ? sc.level : 0,
+          xp: Number.isFinite(sc.xp) && sc.xp >= 0 ? sc.xp : 0,
+          rarity: Number.isInteger(sc.rarity) && sc.rarity >= c.baseRarity && sc.rarity < RARITIES.length ? sc.rarity : c.baseRarity,
+          skillReadyAt: Number.isFinite(sc.skillReadyAt) ? sc.skillReadyAt : 0,
+          buffUntil: Number.isFinite(sc.buffUntil) ? sc.buffUntil : 0,
+          buffBonus: Number.isFinite(sc.buffBonus) ? sc.buffBonus : 0
         };
+      });
 
-        CHARACTERS_DATA.forEach(c => {
-          state.chars[c.id] = { ...def.chars[c.id], ...((parsed.chars && parsed.chars[c.id]) || {}) };
-        });
+      BUSINESSES_DATA.forEach(b => {
+        const sb = (parsed.businesses && parsed.businesses[b.id]) || {};
+        const validUpgrades = Array.isArray(sb.upgrades)
+          ? sb.upgrades.filter(uid => b.upgrades.some(u => u.id === uid))
+          : [];
+        merged.businesses[b.id] = {
+          level: Number.isInteger(sb.level) && sb.level >= 0 ? sb.level : 0,
+          prodProgress: Number.isFinite(sb.prodProgress) && sb.prodProgress >= 0 ? Math.min(99, sb.prodProgress) : 0,
+          upgrades: Array.from(new Set(validUpgrades))
+        };
+      });
 
-        BUSINESSES_DATA.forEach(b => {
-          const savedBiz = (parsed.businesses && parsed.businesses[b.id]) || {};
-          state.businesses[b.id] = {
-            ...def.businesses[b.id],
-            ...savedBiz,
-            upgrades: Array.isArray(savedBiz.upgrades) ? savedBiz.upgrades : []
-          };
-        });
+      return merged;
+    }
 
-        // Расчёт оффлайн-дохода при возвращении в игру
-        if (parsed.lastSavedAt) {
-          const elapsedSec = Math.min(8 * 3600, Math.floor((Date.now() - parsed.lastSavedAt) / 1000));
-          if (elapsedSec >= 15) {
-            const inc = getTotalIncomePerSec();
-            const offlineEarned = Math.floor(inc * elapsedSec * 0.6);
+    function loadState() {
+      let raw = null;
+      try {
+        raw = localStorage.getItem(SAVE_KEY) || localStorage.getItem(SAVE_BACKUP_KEY);
+      } catch (e) {}
+
+      if (!raw) {
+        state = createDefaultState();
+        saveState();
+        return;
+      }
+
+      try {
+        const parsed = JSON.parse(raw);
+        state = sanitizeLoadedState(parsed);
+
+        const now = Date.now();
+        const referenceTs = Math.max(state.lastSavedAt || 0, state.lastOfflineClaimAt || 0);
+        if (referenceTs > 0 && now > referenceTs) {
+          const rawElapsed = Math.floor((now - referenceTs) / 1000);
+          const cappedElapsed = Math.min(OFFLINE_MAX_SECONDS, rawElapsed);
+          if (cappedElapsed >= OFFLINE_MIN_SECONDS) {
+            const passiveRate = getPassiveIncomePerSec();
+            const offlineEarned = Math.floor(passiveRate * cappedElapsed * 0.5);
             if (offlineEarned > 0) {
               state.money += offlineEarned;
               state.totalEarned += offlineEarned;
-              setTimeout(() => {
-                showToast(`Пока тебя не было (${formatDuration(elapsedSec)}): +$${formatNum(offlineEarned)}`, 'gold');
-              }, 600);
+              state.stats.offlineEarnedTotal = (state.stats.offlineEarnedTotal || 0) + offlineEarned;
+              state.lastOfflineClaimAt = now;
+              state.lastSavedAt = now;
+              saveState();
+
+              pendingOfflineSummary = {
+                elapsedSec: cappedElapsed,
+                wasCapped: rawElapsed > OFFLINE_MAX_SECONDS,
+                passiveRate,
+                earned: offlineEarned
+              };
             }
           }
         }
       } catch (e) {
-        state = def;
+        state = createDefaultState();
       }
+    }
+
+    function showOfflineIncomeModalIfNeeded() {
+      if (!pendingOfflineSummary) return;
+      const info = pendingOfflineSummary;
+      pendingOfflineSummary = null;
+
+      showModal(`
+        <div class="text-center space-y-4">
+          <div class="w-14 h-14 mx-auto rounded-2xl bg-[#242424] border border-[#383838] text-2xl flex items-center justify-center">🌙</div>
+          <div>
+            <div class="text-[10px] font-bold uppercase tracking-widest text-[#9A9A9A]">Офлайн-доход</div>
+            <h3 class="text-xl font-extrabold text-white mt-1">С возвращением в Одинцово!</h3>
+            <p class="text-xs text-[#9A9A9A] mt-1">
+              Пока тебя не было (${formatDuration(info.elapsedSec)}${info.wasCapped ? ', лимит 8 ч' : ''}), твои бизнесы продолжали работать.
+            </p>
+          </div>
+          <div class="bg-[#222222] border border-[#333333] rounded-2xl p-4 space-y-2 text-xs">
+            <div class="flex justify-between">
+              <span class="text-[#9A9A9A]">Пассивный доход (50%)</span>
+              <span class="font-bold text-white tabular-nums">$${formatNum(info.passiveRate * 0.5)} / сек</span>
+            </div>
+            <div class="flex justify-between items-baseline pt-2 border-t border-[#303030]">
+              <span class="text-[#9A9A9A] font-semibold">Заработано</span>
+              <span class="text-xl font-black text-white tabular-nums">+$${formatNum(info.earned)}</span>
+            </div>
+          </div>
+          <button onclick="closeModal(); playSound('gold');" class="w-full py-3.5 rounded-2xl btn-primary font-extrabold text-sm">
+            Отлично, забрать
+          </button>
+        </div>
+      `);
     }
 
     function openPhotoDB() {
@@ -1050,287 +1641,7 @@
     }
 
     // ============================================================================
-    // ЗВУКОВОЙ ДВИЖОК (TONE.JS + ГОЛОСОВЫЕ ФРАГМЕНТЫ ПЕРСОНАЖЕЙ)
-    // ============================================================================
-    let synth = null;
-    let audioUnlocked = false;
-    const charVoiceElements = {};
-
-    // ============================================================================
-    // ФОНОВАЯ МУЗЫКА SOUNDCLOUD (С АВТОЗАЦИКЛИВАНИЕМ ПЛЕЙЛИСТА)
-    // ============================================================================
-    const SC_PLAYLIST_URL = 'https://on.soundcloud.com/wtdtaeb7uWCMa2f2Uo';
-    let scWidget = null;
-    let scReady = false;
-    let bgmPlaying = false;
-    let scDrawerOpen = false;
-
-    function buildSoundCloudWidgetSrc(url) {
-      return `https://w.soundcloud.com/player/?url=${encodeURIComponent(url)}&color=%23666666&auto_play=false&hide_related=true&show_comments=false&show_user=false&show_reposts=false&show_teaser=false`;
-    }
-
-    function bindSoundCloudWidget() {
-      const iframe = document.getElementById('sc-bgm-iframe');
-      if (!iframe || !window.SC || !window.SC.Widget) return;
-
-      try {
-        scWidget = window.SC.Widget(iframe);
-        scWidget.bind(window.SC.Widget.Events.READY, () => {
-          scReady = true;
-          scWidget.setVolume(45);
-        });
-
-        scWidget.bind(window.SC.Widget.Events.PLAY, () => {
-          bgmPlaying = true;
-          updateBgmButtonUI();
-        });
-
-        scWidget.bind(window.SC.Widget.Events.PAUSE, () => {
-          bgmPlaying = false;
-          updateBgmButtonUI();
-        });
-
-        // Если плейлист дошёл до конца последнего трека — запускаем заново с 1-го трека
-        scWidget.bind(window.SC.Widget.Events.FINISH, () => {
-          if (!scWidget || !state.soundEnabled) return;
-          try {
-            scWidget.getCurrentSoundIndex((currentIdx) => {
-              scWidget.getSounds((sounds) => {
-                const total = Array.isArray(sounds) ? sounds.length : 0;
-                if (total <= 1 || currentIdx >= total - 1) {
-                  scWidget.skip(0);
-                  setTimeout(() => {
-                    try {
-                      scWidget.seekTo(0);
-                      scWidget.play();
-                    } catch (e) {}
-                  }, 250);
-                }
-              });
-            });
-          } catch (e) {}
-        });
-      } catch (e) {}
-    }
-
-    async function initBgMusic() {
-      const iframe = document.getElementById('sc-bgm-iframe');
-      if (!iframe) return;
-
-      // Пробуем получить каноническую ссылку плейлиста через официальный oEmbed SoundCloud
-      try {
-        const resp = await fetch(`https://soundcloud.com/oembed?format=json&url=${encodeURIComponent(SC_PLAYLIST_URL)}`);
-        if (resp.ok) {
-          const data = await resp.json();
-          const match = data && data.html && data.html.match(/url=([^&"]+)/);
-          if (match && match[1]) {
-            const resolvedUrl = decodeURIComponent(match[1]);
-            iframe.src = buildSoundCloudWidgetSrc(resolvedUrl);
-          }
-        }
-      } catch (e) {}
-
-      // Подключаем SoundCloud Widget API после загрузки iframe
-      iframe.addEventListener('load', () => {
-        bindSoundCloudWidget();
-      }, { once: true });
-      bindSoundCloudWidget();
-      updateBgmButtonUI();
-    }
-
-    function updateBgmButtonUI() {
-      const btn = document.getElementById('btn-bgm-toggle');
-      const dot = document.getElementById('bgm-active-dot');
-      const playPauseBtn = document.getElementById('btn-sc-playpause');
-
-      if (btn) {
-        if (bgmPlaying) {
-          btn.classList.add('text-white', 'border-white/50');
-          btn.classList.remove('text-[#A0A0A0]', 'border-[#2F2F2F]');
-        } else {
-          btn.classList.remove('text-white', 'border-white/50');
-          btn.classList.add('text-[#A0A0A0]', 'border-[#2F2F2F]');
-        }
-      }
-      if (dot) dot.classList.toggle('hidden', !bgmPlaying);
-      if (playPauseBtn) playPauseBtn.textContent = bgmPlaying ? 'Пауза' : 'Играть';
-    }
-
-    function toggleBgMusicDrawer(forceState) {
-      const drawer = document.getElementById('sc-player-drawer');
-      if (!drawer) return;
-      scDrawerOpen = typeof forceState === 'boolean' ? forceState : !scDrawerOpen;
-      if (scDrawerOpen) {
-        drawer.classList.remove('max-h-0', 'opacity-0', 'pointer-events-none');
-        drawer.classList.add('max-h-56', 'opacity-100');
-      } else {
-        drawer.classList.add('max-h-0', 'opacity-0', 'pointer-events-none');
-        drawer.classList.remove('max-h-56', 'opacity-100');
-      }
-    }
-
-    function toggleBgMusicPlayback() {
-      if (!state.soundEnabled) {
-        state.soundEnabled = true;
-        saveState();
-      }
-      if (!scWidget) bindSoundCloudWidget();
-      if (!scWidget) return;
-
-      if (bgmPlaying) {
-        scWidget.pause();
-      } else {
-        scWidget.setVolume(45);
-        scWidget.play();
-      }
-    }
-
-    function toggleBgMusic() {
-      unlockAudio();
-      // Открываем компактный плеер и пробуем сразу включить музыку
-      toggleBgMusicDrawer(!scDrawerOpen);
-      if (!bgmPlaying && state.soundEnabled && scWidget && scReady) {
-        try {
-          scWidget.setVolume(45);
-          scWidget.play();
-        } catch (e) {}
-      }
-    }
-
-    function pauseBgMusic() {
-      if (scWidget && bgmPlaying) {
-        try {
-          scWidget.pause();
-        } catch (e) {}
-      }
-    }
-
-    function initCharacterVoicePlayers() {
-      const container = document.getElementById('char-voice-players');
-      if (!container) return;
-
-      CHARACTERS_DATA.forEach(c => {
-        if (!c.voiceUrl || charVoiceElements[c.id]) return;
-        const audio = document.createElement('audio');
-        audio.src = c.voiceUrl;
-        audio.preload = 'auto';
-        audio.muted = false;
-        audio.volume = 1.0;
-        container.appendChild(audio);
-        charVoiceElements[c.id] = audio;
-      });
-    }
-
-    function stopAllCharacterVoices() {
-      Object.values(charVoiceElements).forEach(el => {
-        try {
-          el.pause();
-          el.currentTime = 0;
-        } catch (e) {}
-      });
-    }
-
-    function playCharacterVoice(charId) {
-      if (!state.soundEnabled) return;
-      unlockAudio();
-      initCharacterVoicePlayers();
-
-      const cfg = CHARACTERS_DATA.find(c => c.id === charId);
-      const player = charVoiceElements[charId];
-      if (!cfg || !cfg.voiceUrl || !player) return;
-
-      stopAllCharacterVoices();
-
-      try {
-        player.muted = false;
-        player.volume = 1.0;
-        player.currentTime = 0;
-        const playPromise = player.play();
-        if (playPromise && typeof playPromise.catch === 'function') {
-          playPromise.catch(() => {
-            // Повторная попытка загрузки при медленном соединении
-            player.load();
-            player.play().catch(() => {});
-          });
-        }
-      } catch (e) {}
-    }
-
-    function unlockAudio() {
-      if (audioUnlocked) return;
-      try {
-        if (window.Tone && Tone.context.state !== 'running') {
-          Tone.start();
-        }
-        if (window.Tone && !synth) {
-          synth = new Tone.PolySynth(Tone.Synth, {
-            oscillator: { type: 'triangle' },
-            envelope: { attack: 0.02, decay: 0.12, sustain: 0.1, release: 0.25 }
-          }).toDestination();
-          synth.volume.value = -10;
-        }
-        audioUnlocked = true;
-      } catch (e) {}
-    }
-
-    function playSound(type) {
-      if (!state.soundEnabled) return;
-      unlockAudio();
-      try {
-        if (!synth) return;
-        const now = Tone.now();
-        if (type === 'click') {
-          synth.triggerAttackRelease('C5', '32n', now);
-        } else if (type === 'buy') {
-          synth.triggerAttackRelease(['E5', 'G5', 'C6'], '16n', now);
-        } else if (type === 'gold') {
-          synth.triggerAttackRelease(['B5', 'E6', 'G#6'], '16n', now);
-        } else if (type === 'silver') {
-          synth.triggerAttackRelease(['A5', 'C#6', 'E6'], '16n', now);
-        } else if (type === 'pizza') {
-          synth.triggerAttackRelease(['G4', 'B4', 'D5', 'G5'], '8n', now);
-        } else if (type === 'banya') {
-          synth.triggerAttackRelease(['D4', 'F#4', 'A4'], '8n', now);
-        } else if (type === 'event') {
-          synth.triggerAttackRelease(['C5', 'G5', 'A#5', 'D6'], '8n', now);
-        } else if (type === 'panther') {
-          synth.triggerAttackRelease(['E4', 'G4', 'B4'], '16n', now);
-          synth.triggerAttackRelease(['G4', 'B4', 'D5'], '16n', now + 0.14);
-          synth.triggerAttackRelease(['A4', 'C#5', 'E5'], '8n', now + 0.28);
-          speakPantherPhrase();
-        }
-      } catch (e) {}
-    }
-
-    function speakPantherPhrase() {
-      if (!state.soundEnabled) return;
-      try {
-        if ('speechSynthesis' in window) {
-          window.speechSynthesis.cancel();
-          const utter = new SpeechSynthesisUtterance('Танцуй, Пантера!');
-          utter.lang = 'ru-RU';
-          utter.rate = 1.12;
-          utter.pitch = 1.25;
-          window.speechSynthesis.speak(utter);
-        }
-      } catch (e) {}
-    }
-
-    function toggleSound() {
-      state.soundEnabled = !state.soundEnabled;
-      const btn = document.getElementById('btn-sound-toggle');
-      if (btn) btn.textContent = state.soundEnabled ? 'Звук: Включён' : 'Звук: Выключен';
-      if (state.soundEnabled) {
-        playSound('click');
-      } else {
-        stopAllCharacterVoices();
-        pauseBgMusic();
-      }
-      saveState();
-    }
-
-    // ============================================================================
-    // ЭКОНОМИЧЕСКИЕ РАСЧЁТЫ И ФОРМУЛЫ
+    // ЭКОНОМИЧЕСКИЕ РАСЧЁТЫ И ФОРМУЛЫ (СБАЛАНСИРОВАННЫЕ, БЕЗ ЭКСПОНЕНЦИАЛЬНОГО ВЗРЫВА)
     // ============================================================================
     function getCharacterCost(charId) {
       const cfg = CHARACTERS_DATA.find(c => c.id === charId);
@@ -1354,6 +1665,15 @@
       return Math.floor(cfg.baseCost * Math.pow(cfg.costGrowth, lvl));
     }
 
+    function getBusinessStageIndex(level) {
+      if (level <= 0) return -1;
+      let idx = 0;
+      for (let i = 0; i < BUSINESS_STAGE_LEVELS.length; i++) {
+        if (level >= BUSINESS_STAGE_LEVELS[i]) idx = i;
+      }
+      return idx;
+    }
+
     function getBusinessIncome(bizId) {
       const cfg = BUSINESSES_DATA.find(b => b.id === bizId);
       const bs = state.businesses[bizId];
@@ -1363,31 +1683,75 @@
         if (bs.upgrades.includes(u.id)) mult *= u.mult;
       });
       if (state.chars[cfg.ownerId]?.level >= 1) {
-        mult *= 1.5;
+        mult *= 1.25;
+      }
+      const stageIdx = getBusinessStageIndex(bs.level);
+      if (stageIdx > 0) {
+        mult *= (1 + stageIdx * 0.10);
       }
       return cfg.baseIncome * bs.level * mult;
     }
 
-    function getGlobalMultiplier() {
+    function getUniquePassiveItemsCount(s = state) {
+      if (!s || !s.inventory) return 0;
+      return ITEMS_CATALOG.filter(it => (it.type === 'passive' || it.type === 'collectible') && (s.inventory[it.id] || 0) > 0).length;
+    }
+
+    function getItemsIncomeBonus() {
+      let bonus = 0;
+      ITEMS_CATALOG.forEach(it => {
+        if ((it.type === 'passive' || it.type === 'collectible') && (state.inventory[it.id] || 0) > 0) {
+          bonus += it.incomeBonus;
+        }
+      });
+      return bonus;
+    }
+
+    function getAchievementsIncomeBonus() {
+      let bonus = 0;
+      ACHIEVEMENTS_DATA.forEach(a => {
+        if (state.achievements.includes(a.id)) bonus += a.bonus;
+      });
+      return bonus;
+    }
+
+    function getPermanentMultiplier() {
+      const lvlBonus = (state.playerLevel - 1) * 0.02;
+      const permBonus = state.permBonus || 0;
+      const itemsBonus = getItemsIncomeBonus();
+      const achBonus = getAchievementsIncomeBonus();
+      return 1 + lvlBonus + permBonus + itemsBonus + achBonus;
+    }
+
+    function getTemporaryMultiplier() {
       const now = Date.now();
-      let mult = state.permMultiplier || 1.0;
-      mult *= (1 + (state.playerLevel - 1) * 0.04);
+      let tempBonus = 0;
 
       CHARACTERS_DATA.forEach(c => {
         const cs = state.chars[c.id];
         if (cs.buffUntil > now) {
-          mult *= cs.buffMult;
+          tempBonus += (cs.buffBonus || c.skillBonus || 0.25);
         }
       });
 
       if (state.activeEvent && state.activeEvent.endsAt > now) {
-        mult *= state.activeEvent.mult;
+        tempBonus += (state.activeEvent.bonus || 0.30);
       }
 
-      return mult;
+      if (Array.isArray(state.activeBoosters)) {
+        state.activeBoosters.forEach(b => {
+          if (b.endsAt > now) tempBonus += b.bonus;
+        });
+      }
+
+      return 1 + Math.min(2.5, tempBonus);
     }
 
-    function getTotalIncomePerSec() {
+    function getGlobalMultiplier() {
+      return getPermanentMultiplier() * getTemporaryMultiplier();
+    }
+
+    function getBaseRawIncomePerSec() {
       let baseSum = 0;
       CHARACTERS_DATA.forEach(c => {
         baseSum += getCharacterIncome(c.id);
@@ -1395,7 +1759,15 @@
       BUSINESSES_DATA.forEach(b => {
         baseSum += getBusinessIncome(b.id);
       });
-      return baseSum * getGlobalMultiplier();
+      return baseSum;
+    }
+
+    function getPassiveIncomePerSec() {
+      return getBaseRawIncomePerSec() * getPermanentMultiplier();
+    }
+
+    function getTotalIncomePerSec() {
+      return getBaseRawIncomePerSec() * getGlobalMultiplier();
     }
 
     function getCurrentTerritory() {
@@ -1409,18 +1781,31 @@
 
     function addPlayerXp(amount) {
       state.playerXp += amount;
-      let req = state.playerLevel * 100;
+      let req = Math.floor(100 * Math.pow(1.22, state.playerLevel - 1));
       while (state.playerXp >= req) {
         state.playerXp -= req;
         state.playerLevel += 1;
-        req = state.playerLevel * 100;
-        showToast(`🎉 НОВЫЙ УРОВЕНЬ ИМПЕРИИ: ${state.playerLevel}! (+4% к доходу)`, 'gold');
+        req = Math.floor(100 * Math.pow(1.22, state.playerLevel - 1));
+        showToast(`🎉 Новый уровень империи: ${state.playerLevel} (+2% к доходу)`, 'gold');
         playSound('gold');
       }
     }
 
+    function checkAchievements() {
+      let unlockedAny = false;
+      ACHIEVEMENTS_DATA.forEach(ach => {
+        if (!state.achievements.includes(ach.id) && ach.check(state)) {
+          state.achievements.push(ach.id);
+          unlockedAny = true;
+          showToast(`🏅 Достижение: «${ach.title}» (+${Math.round(ach.bonus * 100)}% дохода)`, 'gold');
+          playSound('gold');
+        }
+      });
+      if (unlockedAny) saveState();
+    }
+
     // ============================================================================
-    // ИГРОВЫЕ ДЕЙСТВИЯ: ПЕРСОНАЖИ, БИЗНЕС, МАГАЗИН, ЗАДАНИЯ, СКИНЫ, СОБЫТИЯ
+    // ИГРОВЫЕ ДЕЙСТВИЯ: ПЕРСОНАЖИ, БИЗНЕС, КЕЙСЫ, ПРЕДМЕТЫ, ЗАДАНИЯ, СКИНЫ
     // ============================================================================
     function buyOrUpgradeCharacter(charId, ev) {
       unlockAudio();
@@ -1438,19 +1823,17 @@
       cs.level += 1;
       cs.xp += 25;
 
-      // Повышение редкости каждые 5 уровней (вплоть до Секретного 6)
       if (cs.level % 5 === 0 && cs.rarity < RARITIES.length - 1) {
         cs.rarity += 1;
         showToast(`✨ ${cfg.name} повысил редкость до «${RARITIES[cs.rarity].name}»!`, 'gold');
       }
 
-      addPlayerXp(20 + cs.level * 5);
+      addPlayerXp(18 + cs.level * 4);
 
       if (ev) {
         spawnFloatingText(ev, wasUnhired ? `${cfg.name} в деле` : `Уровень ${cs.level}`, '#FFFFFF');
       }
 
-      // При первом появлении Пантеры — коронная фраза и танцевальный режим!
       if (charId === 'panther' && wasUnhired) {
         state.pantherDanceUntil = Date.now() + 9000;
         playSound('panther');
@@ -1463,6 +1846,7 @@
         );
       }
 
+      checkAchievements();
       saveState();
       updateHUD();
       renderCurrentTab();
@@ -1487,26 +1871,27 @@
 
       cs.skillReadyAt = now + cfg.skillCooldown * 1000;
       cs.buffUntil = now + cfg.skillDuration * 1000;
-      cs.buffMult = cfg.skillMult;
+      cs.buffBonus = cfg.skillBonus;
 
       if (cfg.skillResource) {
         state.resources[cfg.skillResource.key] = (state.resources[cfg.skillResource.key] || 0) + cfg.skillResource.amount;
       }
 
+      const pctText = `+${Math.round(cfg.skillBonus * 100)}%`;
       if (charId === 'panther') {
         state.pantherDanceUntil = now + cfg.skillDuration * 1000;
         playSound('panther');
-        showToast(`💃 «ТАНЦУЙ, ПАНТЕРА!» Доход x${cfg.skillMult} и ${cfg.skillResource.label}!`, 'panther');
+        showToast(`💃 «ТАНЦУЙ, ПАНТЕРА!» Доход ${pctText} и ${cfg.skillResource.label}!`, 'panther');
       } else {
         playSound(cfg.soundType);
-        showToast(`🔥 ${cfg.name}: «${cfg.skillName}»! Доход x${cfg.skillMult} и ${cfg.skillResource.label}`, 'gold');
+        showToast(`🔥 ${cfg.name}: «${cfg.skillName}»! Доход ${pctText} и ${cfg.skillResource.label}`, 'gold');
       }
 
       if (ev) {
-        spawnFloatingText(ev, `x${cfg.skillMult}`, '#FFFFFF');
+        spawnFloatingText(ev, pctText, '#FFFFFF');
       }
 
-      addPlayerXp(15);
+      addPlayerXp(12);
       saveState();
       updateHUD();
       renderCurrentTab();
@@ -1523,17 +1908,25 @@
         return;
       }
 
+      const prevStage = getBusinessStageIndex(bs.level);
       const isNew = bs.level === 0;
       state.money -= cost;
       bs.level += 1;
+      const newStage = getBusinessStageIndex(bs.level);
 
-      addPlayerXp(30 + bs.level * 6);
+      addPlayerXp(25 + bs.level * 5);
       playSound('buy');
-      showToast(
-        isNew ? `🏢 Открыто: ${cfg.name}!` : `📈 ${cfg.name} — уровень ${bs.level}!`,
-        'gold'
-      );
 
+      if (!isNew && newStage > prevStage && cfg.stages && cfg.stages[newStage]) {
+        showToast(`🏗️ ${cfg.name}: новый этап «${cfg.stages[newStage]}» (+10% дохода)!`, 'gold');
+      } else {
+        showToast(
+          isNew ? `🏢 Открыто: ${cfg.name}!` : `📈 ${cfg.name} — уровень ${bs.level}!`,
+          'gold'
+        );
+      }
+
+      checkAchievements();
       saveState();
       updateHUD();
       renderCurrentTab();
@@ -1553,7 +1946,7 @@
 
       state.money -= upg.cost;
       bs.upgrades.push(upgId);
-      addPlayerXp(45);
+      addPlayerXp(40);
       playSound('gold');
       showToast(`⚡ Улучшение «${upg.name}» куплено!`, 'gold');
 
@@ -1562,84 +1955,295 @@
       renderCurrentTab();
     }
 
-    function buyShopItem(itemId) {
+    function buyShopResource(itemId) {
       unlockAudio();
-      if (itemId === 'pizza_20') {
-        if (state.money < 20) return;
-        state.money -= 20;
-        state.resources.pizza += 1;
-        addPlayerXp(12);
-        playSound('pizza');
-        showToast('🍕 Куплена сырная пицца за $20 для Ронни Макаронни!', 'gold');
-      } else if (itemId === 'venik_pack') {
-        if (state.money < 150) return;
-        state.money -= 150;
-        state.resources.venik += 2;
-        addPlayerXp(15);
-        playSound('banya');
-        showToast('🌿 Куплено +2 Берёзовых веника для Коча Братана!', 'gold');
-      } else if (itemId === 'gold_pack') {
-        if (state.money < 800) return;
-        state.money -= 800;
-        state.resources.gold += 2;
-        addPlayerXp(25);
-        playSound('gold');
-        showToast('🪙 Куплено +2 Слитка Голды для Кабэля!', 'gold');
-      } else if (itemId === 'silver_pack') {
-        if (state.money < 3500) return;
-        state.money -= 3500;
-        state.resources.silver += 2;
-        addPlayerXp(35);
-        playSound('silver');
-        showToast('🥈 Куплено +2 Слитка Серебра для Тымофэя!', 'gold');
-      } else if (itemId === 'cottage_key') {
-        if (state.money < 25000) return;
-        state.money -= 25000;
-        state.resources.cottage += 1;
-        addPlayerXp(60);
-        playSound('panther');
-        showToast('🏡 Куплен Ключ от коттеджа для Пантеры!', 'panther');
-      } else if (itemId === 'meme_chest') {
-        if (state.money < 5000) return;
-        state.money -= 5000;
-        state.permMultiplier = +(state.permMultiplier + 0.15).toFixed(2);
-        const bonusCash = Math.floor(2500 + getTotalIncomePerSec() * 15);
-        state.money += bonusCash;
-        state.totalEarned += bonusCash;
-        state.resources.gold += 2;
-        state.resources.silver += 2;
-        state.resources.pizza += 1;
-        addPlayerXp(100);
-        playSound('gold');
-        showModal(`
-          <div class="text-center space-y-4">
-            <div class="w-14 h-14 mx-auto rounded-2xl bg-[#242424] border border-[#333333] text-2xl flex items-center justify-center">📦</div>
-            <div>
-              <h3 class="text-lg font-bold text-white">Мемный кейс открыт</h3>
-              <p class="text-xs text-[#A0A0A0] mt-1">Постоянное усиление и ресурсы Одинцово</p>
-            </div>
-            <div class="bg-[#242424] border border-[#333333] rounded-xl p-3.5 text-sm space-y-2 text-left">
-              <div class="flex justify-between">
-                <span class="text-[#A0A0A0]">Множитель дохода</span>
-                <span class="font-bold text-white">+0.15x (x${state.permMultiplier.toFixed(2)})</span>
-              </div>
-              <div class="flex justify-between">
-                <span class="text-[#A0A0A0]">Денежный бонус</span>
-                <span class="font-bold text-white">+$${formatNum(bonusCash)}</span>
-              </div>
-              <div class="flex justify-between">
-                <span class="text-[#A0A0A0]">Ресурсы</span>
-                <span class="font-bold text-white">+2 🪙 · +2 🥈 · +1 🍕</span>
-              </div>
-            </div>
-            <button onclick="closeModal()" class="w-full py-3.5 rounded-xl btn-primary font-bold text-sm">Отлично</button>
-          </div>
-        `);
-      }
+      const map = {
+        venik_pack:  { cost: 250,     key: 'venik',   amount: 2, sound: 'banya',   msg: '🌿 Куплено +2 Берёзовых веника!' },
+        gold_pack:   { cost: 1400,    key: 'gold',    amount: 2, sound: 'gold',    msg: '🪙 Куплено +2 Слитка Голды!' },
+        silver_pack: { cost: 8500,    key: 'silver',  amount: 2, sound: 'silver',  msg: '🥈 Куплено +2 Слитка Серебра!' },
+        pizza_20:    { cost: 60000,   key: 'pizza',   amount: 1, sound: 'pizza',   msg: '🍕 Куплена сырная пицца за $20 с VIP-доставкой для Ронни!' },
+        cottage_key: { cost: 1100000, key: 'cottage', amount: 1, sound: 'panther', msg: '🏡 Куплен Ключ от коттеджа для Пантеры!' }
+      };
+      const cfg = map[itemId];
+      if (!cfg || state.money < cfg.cost) return;
 
+      state.money -= cfg.cost;
+      state.resources[cfg.key] = (state.resources[cfg.key] || 0) + cfg.amount;
+      playSound(cfg.sound);
+      showToast(cfg.msg, itemId === 'cottage_key' ? 'panther' : 'gold');
       saveState();
       updateHUD();
       renderCurrentTab();
+    }
+
+    function buyCatalogItem(itemId) {
+      unlockAudio();
+      const item = ITEMS_CATALOG.find(i => i.id === itemId);
+      if (!item || !item.buyable) return;
+      if (state.money < item.price) {
+        showToast(`Нужно $${formatNum(item.price)}!`, 'error');
+        return;
+      }
+      if (item.type === 'passive' && (state.inventory[itemId] || 0) >= 1) {
+        showToast('Этот предмет уже есть в твоём инвентаре', 'info');
+        return;
+      }
+
+      state.money -= item.price;
+      state.inventory[itemId] = (state.inventory[itemId] || 0) + 1;
+      addPlayerXp(25);
+      playSound('buy');
+      showToast(`${item.icon} Куплен предмет: ${item.name}`, 'gold');
+
+      checkAchievements();
+      saveState();
+      updateHUD();
+      renderCurrentTab();
+    }
+
+    function useInventoryBooster(itemId) {
+      unlockAudio();
+      const item = ITEMS_CATALOG.find(i => i.id === itemId);
+      if (!item || item.type !== 'consumable' || !(state.inventory[itemId] > 0)) return;
+
+      const now = Date.now();
+      state.inventory[itemId] -= 1;
+      if (state.inventory[itemId] <= 0) delete state.inventory[itemId];
+
+      const existing = state.activeBoosters.find(b => b.itemId === itemId && b.endsAt > now);
+      if (existing) {
+        existing.endsAt += item.boostDuration * 1000;
+      } else {
+        state.activeBoosters.push({
+          itemId: item.id,
+          name: item.name,
+          icon: item.icon,
+          bonus: item.boostBonus,
+          endsAt: now + item.boostDuration * 1000
+        });
+      }
+
+      playSound('gold');
+      showToast(`⚡ Активирован усилитель: ${item.name}`, 'gold');
+      saveState();
+      updateHUD();
+      renderCurrentTab();
+    }
+
+    function sellInventoryItem(itemId) {
+      unlockAudio();
+      const item = ITEMS_CATALOG.find(i => i.id === itemId);
+      if (!item || !(state.inventory[itemId] > 0)) return;
+
+      state.inventory[itemId] -= 1;
+      if (state.inventory[itemId] <= 0) delete state.inventory[itemId];
+
+      state.money += item.sellPrice;
+      state.totalEarned += item.sellPrice;
+      state.stats.itemsSold = (state.stats.itemsSold || 0) + 1;
+
+      playSound('click');
+      showToast(`Продан предмет «${item.name}» за $${formatNum(item.sellPrice)}`, 'info');
+      saveState();
+      updateHUD();
+      renderCurrentTab();
+    }
+
+    // ============================================================================
+    // СИСТЕМА КЕЙСОВ: ПРОСМОТР СОДЕРЖИМОГО, ЧЕСТНЫЙ РОЛЛ И АНИМАЦИЯ ОТКРЫТИЯ
+    // ============================================================================
+    function openCasePreviewModal(caseId) {
+      const box = CASES_CATALOG.find(c => c.id === caseId);
+      if (!box) return;
+      const totalWeight = box.rewards.reduce((sum, r) => sum + r.weight, 0);
+      const rarity = RARITIES[box.rarity];
+
+      showModal(`
+        <div class="space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-10 h-10 rounded-xl bg-[#242424] border border-[#383838] flex items-center justify-center text-xl shrink-0">${box.icon}</span>
+              <div class="min-w-0">
+                <h3 class="text-base font-extrabold text-white truncate">${box.name}</h3>
+                <span class="text-[10px] font-semibold" style="color:${rarity.color}">${rarity.name} • $${formatNum(box.price)}</span>
+              </div>
+            </div>
+            <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-[#242424] border border-[#333333] text-[#A0A0A0] flex items-center justify-center text-sm font-bold shrink-0">✕</button>
+          </div>
+
+          <p class="text-xs text-[#9A9A9A]">Честные шансы выпадения каждой награды:</p>
+
+          <div class="space-y-1.5 max-h-[48vh] overflow-y-auto pr-0.5">
+            ${box.rewards.map(r => {
+              const pct = ((r.weight / totalWeight) * 100).toFixed(1).replace(/\.0$/, '');
+              const rr = RARITIES[r.rarity];
+              return `
+                <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#222222] border border-[#323232]">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="text-base shrink-0">${r.icon}</span>
+                    <div class="min-w-0">
+                      <div class="text-xs font-bold text-white truncate">${r.label}</div>
+                      <div class="text-[10px] font-semibold" style="color:${rr.color}">${rr.name}</div>
+                    </div>
+                  </div>
+                  <span class="px-2 py-1 rounded-lg bg-[#181818] border border-[#303030] text-[11px] font-bold text-white tabular-nums shrink-0">${pct}%</span>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <button
+            onclick="openCase('${box.id}')"
+            ${state.money < box.price ? 'disabled' : ''}
+            class="w-full py-3.5 rounded-2xl btn-primary font-extrabold text-sm flex items-center justify-between px-4"
+          >
+            <span>Открыть кейс</span>
+            <span class="tabular-nums">$${formatNum(box.price)}</span>
+          </button>
+        </div>
+      `);
+    }
+
+    function rollCaseReward(box) {
+      const totalWeight = box.rewards.reduce((sum, r) => sum + r.weight, 0);
+      let roll = Math.random() * totalWeight;
+      for (const reward of box.rewards) {
+        roll -= reward.weight;
+        if (roll <= 0) return reward;
+      }
+      return box.rewards[0];
+    }
+
+    function applyCaseReward(box, reward) {
+      let resultTitle = reward.label;
+      let resultSub = '';
+
+      if (reward.type === 'money') {
+        const amt = Math.floor(reward.min + Math.random() * (reward.max - reward.min + 1));
+        state.money += amt;
+        state.totalEarned += amt;
+        resultTitle = `+$${formatNum(amt)}`;
+        resultSub = 'Денежная награда зачислена на баланс';
+      } else if (reward.type === 'resource') {
+        state.resources[reward.key] = (state.resources[reward.key] || 0) + reward.amount;
+        resultSub = 'Ресурс добавлен для выполнения заданий';
+      } else if (reward.type === 'permBonus') {
+        state.permBonus = +(state.permBonus + reward.amount).toFixed(3);
+        resultSub = `Постоянный бонус империи теперь +${Math.round(state.permBonus * 100)}%`;
+      } else if (reward.type === 'item') {
+        const item = ITEMS_CATALOG.find(i => i.id === reward.itemId);
+        if (item) {
+          const alreadyOwned = (state.inventory[item.id] || 0) > 0;
+          state.inventory[item.id] = (state.inventory[item.id] || 0) + 1;
+          resultTitle = item.name;
+          resultSub = item.type === 'consumable'
+            ? 'Усилитель добавлен в Инвентарь — активируй в любой момент'
+            : alreadyOwned
+              ? `Дубликат добавлен в Инвентарь (можно продать за $${formatNum(item.sellPrice)})`
+              : `Уникальный предмет! Постоянный бонус +${Math.round(item.incomeBonus * 100)}% к доходу`;
+        }
+      } else if (reward.type === 'skin') {
+        const sk = SKINS_CATALOG.find(s => s.id === reward.skinId);
+        if (sk) {
+          if (!state.unlockedSkins.includes(sk.id)) {
+            state.unlockedSkins.push(sk.id);
+            state.equippedSkins[sk.charId] = sk.id;
+            resultTitle = `Скин: ${sk.name}`;
+            resultSub = 'Образ разблокирован и автоматически надет!';
+          } else {
+            const comp = Math.floor(box.price * 0.4);
+            state.money += comp;
+            state.totalEarned += comp;
+            resultTitle = `Компенсация: +$${formatNum(comp)}`;
+            resultSub = `Скин «${sk.name}» уже открыт (возврат 40% стоимости кейса)`;
+          }
+        }
+      }
+
+      state.caseHistory.unshift({
+        caseName: box.name,
+        icon: reward.icon,
+        title: resultTitle,
+        rarity: reward.rarity,
+        at: Date.now()
+      });
+      if (state.caseHistory.length > 20) state.caseHistory.length = 20;
+
+      state.stats.casesOpened = (state.stats.casesOpened || 0) + 1;
+      addPlayerXp(20 + box.rarity * 15);
+      checkAchievements();
+      saveState();
+      updateHUD();
+
+      return { resultTitle, resultSub };
+    }
+
+    function openCase(caseId) {
+      unlockAudio();
+      if (isOpeningCase) return;
+      const box = CASES_CATALOG.find(c => c.id === caseId);
+      if (!box) return;
+
+      if (state.money < box.price) {
+        showToast(`Не хватает $${formatNum(box.price - state.money)}!`, 'error');
+        return;
+      }
+
+      isOpeningCase = true;
+      state.money -= box.price;
+      const rolled = rollCaseReward(box);
+      const outcome = applyCaseReward(box, rolled);
+      renderCurrentTab();
+
+      playSound('click');
+
+      showModal(`
+        <div class="text-center py-6 space-y-4">
+          <div class="w-20 h-20 mx-auto rounded-3xl bg-[#242424] border border-[#444444] text-4xl flex items-center justify-center anim-case-shake">
+            ${box.icon}
+          </div>
+          <div>
+            <div class="text-xs font-bold uppercase tracking-widest text-[#9A9A9A]">Открываем...</div>
+            <div class="text-lg font-extrabold text-white mt-1">${box.name}</div>
+          </div>
+        </div>
+      `);
+
+      setTimeout(() => {
+        isOpeningCase = false;
+        const rr = RARITIES[rolled.rarity];
+        playSound(rolled.rarity >= 3 ? 'gold' : 'buy');
+
+        showModal(`
+          <div class="text-center space-y-4 anim-case-reveal">
+            <div class="inline-block px-3 py-1 rounded-lg text-[11px] font-bold border border-[#404040] ${rr.bg}" style="color:${rr.color}">
+              ${rr.name}
+            </div>
+
+            <div class="w-20 h-20 mx-auto rounded-3xl portrait-stage border ${rr.border} text-4xl flex items-center justify-center">
+              ${rolled.icon}
+            </div>
+
+            <div>
+              <h3 class="text-lg font-extrabold text-white leading-snug">${outcome.resultTitle}</h3>
+              <p class="text-xs text-[#9A9A9A] mt-1 leading-relaxed">${outcome.resultSub}</p>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <button onclick="closeModal(); renderCurrentTab();" class="py-3 rounded-xl btn-soft font-bold text-xs">
+                Закрыть
+              </button>
+              <button
+                onclick="openCase('${box.id}')"
+                ${state.money < box.price ? 'disabled' : ''}
+                class="py-3 rounded-xl btn-primary font-extrabold text-xs"
+              >
+                Ещё ($${formatNum(box.price)})
+              </button>
+            </div>
+          </div>
+        `);
+      }, 950);
     }
 
     function claimQuest(questId) {
@@ -1669,6 +2273,7 @@
       playSound(q.charId === 'panther' ? 'panther' : 'gold');
       showToast(`🏆 Задание выполнено! +$${formatNum(q.rewardMoney)}${extraMsg}`, 'gold');
 
+      checkAchievements();
       saveState();
       updateHUD();
       renderCurrentTab();
@@ -1691,7 +2296,7 @@
         state.money -= sk.price;
         state.unlockedSkins.push(skinId);
         state.equippedSkins[sk.charId] = skinId;
-        addPlayerXp(50);
+        addPlayerXp(40);
         playSound(sk.charId === 'panther' ? 'panther' : 'gold');
         showToast(`👑 Куплен и надет скин: ${sk.name}!`, 'gold');
       }
@@ -1720,7 +2325,7 @@
       }
 
       if (ev.instantMoneySeconds) {
-        const bonus = Math.max(50, Math.floor(getTotalIncomePerSec() * ev.instantMoneySeconds));
+        const bonus = Math.max(40, Math.floor(getPassiveIncomePerSec() * ev.instantMoneySeconds));
         state.money += bonus;
         state.totalEarned += bonus;
       }
@@ -1737,7 +2342,6 @@
       if (currentTab === 'home') renderCurrentTab();
     }
 
-    // Умное основное действие на Главном экране (одна понятная кнопка)
     function handleHomePrimaryAction(ev) {
       unlockAudio();
       const hiredChars = CHARACTERS_DATA.filter(c => state.chars[c.id].level > 0);
@@ -1769,7 +2373,7 @@
         return;
       }
 
-      switchTab('characters');
+      switchTab('business');
     }
 
     // ============================================================================
@@ -1832,16 +2436,211 @@
       if (reward.res) {
         state.resources[reward.res.key] = (state.resources[reward.res.key] || 0) + reward.res.amount;
       }
+      if (reward.itemId) {
+        state.inventory[reward.itemId] = (state.inventory[reward.itemId] || 0) + 1;
+      }
 
       state.lastDailyClaimDate = today;
       state.dailyDay = currentDayIdx >= 7 ? 1 : currentDayIdx + 1;
 
-      addPlayerXp(60);
+      addPlayerXp(50);
       playSound('gold');
       saveState();
       updateHUD();
       closeModal();
       showToast(`🎁 Получена награда Дня ${currentDayIdx}: ${reward.label}!`, 'gold');
+    }
+
+    // ============================================================================
+    // ЗВУКОВОЙ ДВИЖОК (TONE.JS), ОЗВУЧКА ПЕРСОНАЖЕЙ (ТОЛЬКО AUDIO) И SOUNDCLOUD
+    // ============================================================================
+    let audioUnlocked = false;
+    let synth = null;
+    const voicePlayers = {};
+    let scWidget = null;
+    let scWidgetReady = false;
+    let scIsPlaying = false;
+    let scDrawerOpen = false;
+
+    function initCharacterVoicePlayers() {
+      const holder = document.getElementById('char-voice-players');
+      if (!holder) return;
+      CHARACTERS_DATA.forEach(c => {
+        if (!c.voiceUrl || voicePlayers[c.id]) return;
+        const aud = document.createElement('audio');
+        aud.src = c.voiceUrl;
+        aud.preload = 'auto';
+        aud.controls = false;
+        holder.appendChild(aud);
+        voicePlayers[c.id] = aud;
+      });
+    }
+
+    function playCharacterVoice(charId) {
+      unlockAudio();
+      if (!state || !state.soundEnabled) return;
+      const player = voicePlayers[charId];
+      if (!player) return;
+
+      Object.entries(voicePlayers).forEach(([id, el]) => {
+        if (id !== charId) {
+          try { el.pause(); el.currentTime = 0; } catch (e) {}
+        }
+      });
+
+      try {
+        player.currentTime = 0;
+        const p = player.play();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } catch (e) {}
+    }
+
+    function unlockAudio() {
+      if (audioUnlocked) return;
+      audioUnlocked = true;
+      try {
+        if (window.Tone && Tone.context && Tone.context.state !== 'running') {
+          Tone.start().catch(() => {});
+        }
+        if (window.Tone && !synth) {
+          synth = new Tone.PolySynth(Tone.Synth, {
+            oscillator: { type: 'triangle' },
+            envelope: { attack: 0.01, decay: 0.14, sustain: 0.05, release: 0.25 }
+          }).toDestination();
+          synth.volume.value = -10;
+        }
+      } catch (e) {}
+    }
+
+    function playSound(type) {
+      if (!state || !state.soundEnabled) return;
+      unlockAudio();
+      if (!synth) return;
+      try {
+        const now = Tone.now();
+        if (type === 'click') {
+          synth.triggerAttackRelease('C5', '32n', now);
+        } else if (type === 'buy') {
+          synth.triggerAttackRelease('E5', '16n', now);
+          synth.triggerAttackRelease('G5', '16n', now + 0.06);
+        } else if (type === 'gold') {
+          synth.triggerAttackRelease('G5', '16n', now);
+          synth.triggerAttackRelease('B5', '16n', now + 0.07);
+          synth.triggerAttackRelease('D6', '8n', now + 0.14);
+        } else if (type === 'banya') {
+          synth.triggerAttackRelease('D4', '16n', now);
+          synth.triggerAttackRelease('A4', '8n', now + 0.08);
+        } else if (type === 'silver') {
+          synth.triggerAttackRelease('A5', '32n', now);
+          synth.triggerAttackRelease('E6', '16n', now + 0.06);
+        } else if (type === 'pizza') {
+          synth.triggerAttackRelease('C5', '16n', now);
+          synth.triggerAttackRelease('E5', '16n', now + 0.07);
+          synth.triggerAttackRelease('G5', '16n', now + 0.14);
+        } else if (type === 'panther') {
+          synth.triggerAttackRelease(['C5', 'E5'], '16n', now);
+          synth.triggerAttackRelease(['G5', 'B5'], '16n', now + 0.09);
+          synth.triggerAttackRelease(['C6', 'E6'], '8n', now + 0.18);
+        } else if (type === 'event') {
+          synth.triggerAttackRelease('F5', '16n', now);
+          synth.triggerAttackRelease('C6', '8n', now + 0.08);
+        }
+      } catch (e) {}
+    }
+
+    function toggleSound() {
+      state.soundEnabled = !state.soundEnabled;
+      if (!state.soundEnabled && scWidget && scIsPlaying) {
+        try { scWidget.pause(); } catch (e) {}
+      }
+      saveState();
+      const btn = document.getElementById('btn-sound-toggle');
+      if (btn) btn.textContent = state.soundEnabled ? 'Звук: Включён' : 'Звук: Выключен';
+      showToast(state.soundEnabled ? '🔊 Звук включён' : '🔇 Звук выключен', 'info');
+    }
+
+    function updateBgMusicUI() {
+      const btn = document.getElementById('btn-bgm-toggle');
+      const dot = document.getElementById('bgm-active-dot');
+      const ppBtn = document.getElementById('btn-sc-playpause');
+      if (dot) dot.classList.toggle('hidden', !scIsPlaying);
+      if (btn) {
+        btn.classList.toggle('text-white', scIsPlaying || scDrawerOpen);
+        btn.classList.toggle('border-white/50', scIsPlaying);
+      }
+      if (ppBtn) ppBtn.textContent = scIsPlaying ? 'Пауза' : 'Играть';
+    }
+
+    function initBgMusic() {
+      const iframe = document.getElementById('sc-bgm-iframe');
+      if (!iframe || !window.SC || !window.SC.Widget) return;
+      try {
+        scWidget = window.SC.Widget(iframe);
+        scWidget.bind(window.SC.Widget.Events.READY, () => {
+          scWidgetReady = true;
+          try { scWidget.setVolume(45); } catch (e) {}
+        });
+        scWidget.bind(window.SC.Widget.Events.PLAY, () => {
+          scIsPlaying = true;
+          updateBgMusicUI();
+        });
+        scWidget.bind(window.SC.Widget.Events.PAUSE, () => {
+          scIsPlaying = false;
+          updateBgMusicUI();
+        });
+        scWidget.bind(window.SC.Widget.Events.FINISH, () => {
+          // Автоматическое зацикливание плейлиста с начала после последнего трека
+          try {
+            scWidget.getSounds((sounds) => {
+              scWidget.getCurrentSoundIndex((idx) => {
+                if (Array.isArray(sounds) && sounds.length > 0 && idx >= sounds.length - 1) {
+                  scWidget.skip(0);
+                  scWidget.play();
+                } else {
+                  scWidget.next();
+                  scWidget.play();
+                }
+              });
+            });
+          } catch (e) {
+            try { scWidget.skip(0); scWidget.play(); } catch (err) {}
+          }
+        });
+      } catch (e) {}
+    }
+
+    function toggleBgMusicDrawer(forceState) {
+      const drawer = document.getElementById('sc-player-drawer');
+      if (!drawer) return;
+      scDrawerOpen = typeof forceState === 'boolean' ? forceState : !scDrawerOpen;
+      if (scDrawerOpen) {
+        drawer.style.maxHeight = '210px';
+        drawer.style.opacity = '1';
+        drawer.style.pointerEvents = 'auto';
+      } else {
+        drawer.style.maxHeight = '0px';
+        drawer.style.opacity = '0';
+        drawer.style.pointerEvents = 'none';
+      }
+      updateBgMusicUI();
+    }
+
+    function toggleBgMusic() {
+      toggleBgMusicDrawer();
+      if (scDrawerOpen && scWidget && scWidgetReady && !scIsPlaying && state.soundEnabled) {
+        try { scWidget.play(); } catch (e) {}
+      }
+    }
+
+    function toggleBgMusicPlayback() {
+      if (!scWidget) return;
+      try {
+        if (scIsPlaying) {
+          scWidget.pause();
+        } else {
+          scWidget.play();
+        }
+      } catch (e) {}
     }
 
     // ============================================================================
@@ -2011,6 +2810,54 @@
       `;
     }
 
+    async function processSingleCharacterFile(charId, file) {
+      if (!file) return;
+      const blob = await removeWhiteBackgroundToBlob(file);
+      await savePhotoBlob(charId, blob);
+      state.customSkinImages[charId] = true;
+      saveState();
+      renderCurrentTab();
+      showToast('Фото персонажа обновлено', 'gold');
+    }
+
+    async function handleDirectCharFileSelect(charId, inputEl) {
+      const file = inputEl && inputEl.files && inputEl.files[0];
+      if (!file) return;
+      await processSingleCharacterFile(charId, file);
+      inputEl.value = '';
+      closeModal();
+    }
+
+    async function handleBatchFilesList(fileList) {
+      const files = Array.from(fileList || []);
+      if (files.length === 0) return;
+      const count = Math.min(files.length, CHARACTERS_DATA.length);
+      for (let i = 0; i < count; i++) {
+        await processSingleCharacterFile(CHARACTERS_DATA[i].id, files[i]);
+      }
+      closeModal();
+      showToast(`Обновлено фото: ${count}`, 'gold');
+    }
+
+    function triggerCustomSkinUpload(charId) {
+      pendingUploadCharId = charId;
+      const el = document.getElementById('custom-skin-upload');
+      if (el) el.click();
+    }
+
+    function triggerBatchPhotoUpload() {
+      const el = document.getElementById('batch-char-upload');
+      if (el) el.click();
+    }
+
+    async function resetCustomSkinImage(charId) {
+      await deletePhotoBlob(charId);
+      delete state.customSkinImages[charId];
+      saveState();
+      renderCurrentTab();
+      showToast('Возвращено стандартное фото', 'info');
+    }
+
     // Карточка подробностей персонажа (навык, мечта, звук, загрузка фото)
     function openCharacterDetailModal(charId) {
       playCharacterVoice(charId);
@@ -2052,7 +2899,7 @@
               ${cs.level === 0 || skillLeft > 0 ? 'disabled' : ''}
               class="w-full py-3.5 rounded-xl btn-primary font-bold text-sm"
             >
-              ${buffLeft > 0 ? `Навык активен (${buffLeft} сек)` : cs.level === 0 ? 'Наймите персонажа для навыка' : skillLeft > 0 ? `${cfg.skillName} (${skillLeft} сек)` : `${cfg.skillName} (x${cfg.skillMult})`}
+              ${buffLeft > 0 ? `Навык активен (${buffLeft} сек)` : cs.level === 0 ? 'Наймите персонажа для навыка' : skillLeft > 0 ? `${cfg.skillName} (${skillLeft} сек)` : `${cfg.skillName} (+${Math.round(cfg.skillBonus * 100)}%)`}
             </button>
 
             <label class="w-full py-3 rounded-xl btn-soft font-semibold text-xs flex items-center justify-center cursor-pointer">
@@ -2073,7 +2920,6 @@
       `);
     }
 
-    // Удобный менеджер фото для всех 5 персонажей (нативные label-кнопки работают на iOS и Android)
     function openPhotoManagerModal() {
       showModal(`
         <div class="space-y-4">
@@ -2107,12 +2953,12 @@
                     </div>
                   </div>
                   <div class="flex items-center gap-1.5 shrink-0">
-                    <label class="px-3 py-2 rounded-lg bg-[#353535] border border-[#444444] text-white text-xs font-semibold cursor-pointer active:scale-95 transition">
-                      <span>Выбрать</span>
+                    <label class="px-3 py-1.5 rounded-lg btn-soft text-[11px] font-semibold cursor-pointer">
+                      <span>Фото</span>
                       <input type="file" accept="image/*" class="sr-only" onchange="handleDirectCharFileSelect('${c.id}', this)" />
                     </label>
                     ${hasCustom ? `
-                      <button onclick="resetCustomSkinImage('${c.id}'); openPhotoManagerModal();" title="Сбросить" class="w-8 h-8 rounded-lg bg-[#1B1B1B] text-[#A0A0A0] border border-[#333333] text-xs font-bold flex items-center justify-center">↺</button>
+                      <button onclick="resetCustomSkinImage('${c.id}'); openPhotoManagerModal();" class="w-7 h-7 rounded-lg bg-[#1B1B1B] border border-[#333333] text-xs text-[#A0A0A0]" title="Сбросить">↺</button>
                     ` : ''}
                   </div>
                 </div>
@@ -2123,345 +2969,241 @@
       `);
     }
 
-    // Загрузка одного фото для конкретного персонажа
-    async function processSingleCharacterFile(charId, file) {
-      if (!file) return;
-      const cfg = CHARACTERS_DATA.find(c => c.id === charId);
-      try {
-        showToast(`Обработка фото для ${cfg ? cfg.name : ''}...`, 'info');
-        const processedBlob = await removeWhiteBackgroundToBlob(file);
-        await savePhotoBlob(charId, processedBlob);
-        state.customSkinImages[charId] = true;
-        saveState();
-        renderCurrentTab();
-        showToast(`📷 Фото для ${cfg ? cfg.name : 'персонажа'} загружено!`, 'gold');
-        playSound('buy');
-      } catch (e) {
-        showToast('Не удалось загрузить фото. Попробуй другой файл.', 'error');
-      }
-    }
-
-    async function handleDirectCharFileSelect(charId, inputEl) {
-      const file = inputEl && inputEl.files && inputEl.files[0];
-      if (!file) return;
-      await processSingleCharacterFile(charId, file);
-      inputEl.value = '';
-      // Если открыто окно менеджера фото — обновим его, чтобы сразу показать превью
-      const overlay = document.getElementById('modal-overlay');
-      if (overlay && !overlay.classList.contains('hidden')) {
-        openPhotoManagerModal();
-      }
-    }
-
-    // Автоматическое сопоставление при выборе сразу нескольких фотографий
-    function detectCharIdByFilename(filename) {
-      const name = (filename || '').toLowerCase();
-      if (name.includes('79488eb5') || name.includes('8877bdad') || name.includes('koch') || name.includes('коч')) return 'koch';
-      if (name.includes('8160c330') || name.includes('df8fe8f4') || name.includes('kabel') || name.includes('каб')) return 'kabel';
-      if (name.includes('01b161da') || name.includes('7219c992') || name.includes('tymofey') || name.includes('тым') || name.includes('тим')) return 'tymofey';
-      if (name.includes('265bd0ac') || name.includes('879dee39') || name.includes('ronnie') || name.includes('рон')) return 'ronnie';
-      if (name.includes('bffaa91f') || name.includes('1aa67faa') || name.includes('panther') || name.includes('пант')) return 'panther';
-      return null;
-    }
-
-    async function handleBatchFilesList(fileList) {
-      const files = Array.from(fileList || []);
-      if (!files.length) return;
-
-      const assigned = {};
-      const unmatched = [];
-
-      files.forEach(file => {
-        const detected = detectCharIdByFilename(file.name);
-        if (detected && !assigned[detected]) {
-          assigned[detected] = file;
-        } else {
-          unmatched.push(file);
-        }
-      });
-
-      const emptyCharIds = CHARACTERS_DATA.map(c => c.id).filter(id => !assigned[id]);
-      unmatched.forEach((file, idx) => {
-        if (emptyCharIds[idx]) {
-          assigned[emptyCharIds[idx]] = file;
-        }
-      });
-
-      const entries = Object.entries(assigned);
-      for (const [charId, file] of entries) {
-        const processedBlob = await removeWhiteBackgroundToBlob(file);
-        await savePhotoBlob(charId, processedBlob);
-        state.customSkinImages[charId] = true;
-      }
-
-      saveState();
-      renderCurrentTab();
-      playSound('gold');
-      showToast(`📷 Загружено фотографий: ${entries.length}`, 'gold');
-
-      const overlay = document.getElementById('modal-overlay');
-      if (overlay && !overlay.classList.contains('hidden')) {
-        openPhotoManagerModal();
-      }
-    }
-
-    function triggerCustomSkinUpload(charId) {
-      pendingUploadCharId = charId;
-      const input = document.getElementById('custom-skin-upload');
-      if (input) {
-        input.value = '';
-        input.click();
-      } else {
-        openPhotoManagerModal();
-      }
-    }
-
-    function triggerBatchPhotoUpload() {
-      openPhotoManagerModal();
-    }
-
-    async function resetCustomSkinImage(charId) {
-      await deletePhotoBlob(charId);
-      delete state.customSkinImages[charId];
-      saveState();
-      renderCurrentTab();
-      showToast('Фото персонажа сброшено', 'info');
-    }
-
     // ============================================================================
-    // РЕНДЕРИНГ ЭКРАНОВ (5 ЧИСТЫХ РАЗДЕЛОВ В ЧЁРНО-СЕРОЙ ПАЛИТРЕ)
+    // НАВИГАЦИЯ И ОТРИСОВКА 5 РАЗДЕЛОВ ИГРЫ
     // ============================================================================
     function switchTab(tab) {
-      unlockAudio();
       currentTab = tab;
-      playSound('click');
-
       document.querySelectorAll('.nav-btn').forEach(btn => {
         const isActive = btn.dataset.tab === tab;
-        btn.className = `nav-btn relative flex flex-col items-center justify-center py-2 rounded-2xl transition ${
-          isActive
-            ? 'text-white bg-[#262626] border border-[#383838]'
-            : 'text-[#737373] hover:text-[#B0B0B0] border border-transparent'
-        }`;
+        btn.classList.toggle('text-white', isActive);
+        btn.classList.toggle('bg-[#242424]', isActive);
+        btn.classList.toggle('text-[#7E7E7E]', !isActive);
       });
-
       renderCurrentTab();
     }
 
     function renderCurrentTab() {
       const container = document.getElementById('main-content');
       if (!container) return;
-
       let html = '';
-      if (currentTab === 'home') {
-        html = renderHomeScreen();
-      } else if (currentTab === 'characters') {
-        html = renderCharactersScreen();
-      } else if (currentTab === 'business') {
-        html = renderBusinessScreen();
-      } else if (currentTab === 'quests') {
-        html = renderQuestsScreen();
-      } else if (currentTab === 'shop') {
-        html = renderShopScreen();
-      }
+      if (currentTab === 'home') html = renderHomeScreen();
+      else if (currentTab === 'characters') html = renderCharactersScreen();
+      else if (currentTab === 'business') html = renderBusinessScreen();
+      else if (currentTab === 'quests') html = renderQuestsScreen();
+      else if (currentTab === 'shop') html = renderShopScreen();
 
       container.innerHTML = `<div class="tab-animate space-y-4">${html}</div>`;
     }
 
-    // 1. ГЛАВНАЯ СТРАНИЦА: Территория Одинцово, активные герои, основные действия, сводка заданий
+    // Фон-панорама города Одинцово для главной сцены (растёт вместе с уровнем района)
+    function renderTerritoryCityBackdrop(level) {
+      const showHighrises = level >= 3;
+      const showTowers = level >= 6;
+      return `
+        <svg viewBox="0 0 360 190" preserveAspectRatio="xMidYMax slice" class="absolute inset-0 w-full h-full pointer-events-none z-0 opacity-90" aria-hidden="true">
+          <defs>
+            <linearGradient id="odintsovoSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#1E1E1E" />
+              <stop offset="65%" stop-color="#151515" />
+              <stop offset="100%" stop-color="#101010" />
+            </linearGradient>
+          </defs>
+          <rect width="360" height="190" fill="url(#odintsovoSky)" />
+
+          <!-- Дальний силуэт Одинцово -->
+          <g fill="#222222">
+            <rect x="0" y="96" width="32" height="72" />
+            <rect x="28" y="80" width="36" height="88" />
+            <rect x="62" y="102" width="28" height="66" />
+            <rect x="88" y="68" width="42" height="100" />
+            <rect x="128" y="90" width="34" height="78" />
+            <rect x="160" y="60" width="46" height="108" />
+            <rect x="204" y="84" width="36" height="84" />
+            <rect x="238" y="54" width="44" height="114" />
+            <rect x="280" y="88" width="38" height="80" />
+            <rect x="316" y="72" width="44" height="96" />
+          </g>
+
+          ${showHighrises ? `
+            <!-- Дополнительные высотки при развитии района -->
+            <g fill="#2B2B2B">
+              <rect x="44" y="52" width="24" height="116" />
+              <rect x="142" y="42" width="28" height="126" />
+              <rect x="266" y="38" width="26" height="130" />
+            </g>
+          ` : ''}
+
+          ${showTowers ? `
+            <!-- Башни Нью-Одинцово -->
+            <g fill="#333333">
+              <rect x="108" y="28" width="22" height="140" />
+              <polygon points="108,28 119,12 130,28" />
+              <rect x="218" y="24" width="24" height="144" />
+              <polygon points="218,24 230,8 242,24" />
+            </g>
+          ` : ''}
+
+          <!-- Огни окон города -->
+          <g fill="#FFFFFF" opacity="0.22">
+            <rect x="96" y="78" width="5" height="7" rx="1" />
+            <rect x="108" y="78" width="5" height="7" rx="1" />
+            <rect x="96" y="92" width="5" height="7" rx="1" />
+            <rect x="108" y="92" width="5" height="7" rx="1" />
+            <rect x="96" y="106" width="5" height="7" rx="1" />
+            <rect x="169" y="70" width="5" height="7" rx="1" />
+            <rect x="181" y="70" width="5" height="7" rx="1" />
+            <rect x="193" y="70" width="5" height="7" rx="1" />
+            <rect x="169" y="84" width="5" height="7" rx="1" />
+            <rect x="181" y="84" width="5" height="7" rx="1" />
+            <rect x="169" y="98" width="5" height="7" rx="1" />
+            <rect x="193" y="98" width="5" height="7" rx="1" />
+            <rect x="247" y="64" width="5" height="7" rx="1" />
+            <rect x="260" y="64" width="5" height="7" rx="1" />
+            <rect x="247" y="78" width="5" height="7" rx="1" />
+            <rect x="260" y="78" width="5" height="7" rx="1" />
+            <rect x="247" y="92" width="5" height="7" rx="1" />
+            <rect x="326" y="82" width="5" height="7" rx="1" />
+            <rect x="338" y="82" width="5" height="7" rx="1" />
+            <rect x="326" y="96" width="5" height="7" rx="1" />
+          </g>
+
+          <!-- Земля и проспект в перспективе -->
+          <rect x="0" y="152" width="360" height="38" fill="#171717" />
+          <polygon points="150,152 210,152 258,190 102,190" fill="#111111" />
+          <line x1="0" y1="152" x2="360" y2="152" stroke="#303030" stroke-width="1" />
+        </svg>
+      `;
+    }
+
+    // 1. РАЗДЕЛ «ГЛАВНАЯ»: Город Одинцово, нанятые персонажи и быстрое действие
     function renderHomeScreen() {
       const territory = getCurrentTerritory();
       const nextTerritory = TERRITORIES.find(t => t.level === territory.level + 1);
-      const currentInc = getTotalIncomePerSec();
-      const terrProgress = nextTerritory
-        ? Math.min(100, Math.floor((currentInc / nextTerritory.reqIncome) * 100))
-        : 100;
-
-      const activeChars = CHARACTERS_DATA.filter(c => state.chars[c.id].level > 0);
+      const hiredChars = CHARACTERS_DATA.filter(c => state.chars[c.id].level > 0);
       const now = Date.now();
       const today = new Date().toDateString();
-      const hasDaily = state.lastDailyClaimDate !== today;
-      const readySkillsCount = activeChars.filter(c => state.chars[c.id].skillReadyAt <= now).length;
-      const hasActiveEvent = state.activeEvent && state.activeEvent.endsAt > now;
+      const readySkillsCount = hiredChars.filter(c => state.chars[c.id].skillReadyAt <= now).length;
 
-      let ctaTitle = 'Развивать персонажей';
-      let ctaSub = 'Перейти в коллекцию героев';
+      let primaryLabel = 'Перейти к бизнесу';
+      if (hiredChars.length === 0) primaryLabel = `Нанять Коча Братана — $${formatNum(getCharacterCost('koch'))}`;
+      else if (state.lastDailyClaimDate !== today) primaryLabel = 'Забрать ежедневную награду';
+      else if (readySkillsCount > 0) primaryLabel = `Активировать навыки (${readySkillsCount})`;
+      else if (!state.activeEvent || state.activeEvent.endsAt <= now) primaryLabel = 'Запустить событие Одинцово';
 
-      if (activeChars.length === 0) {
-        const kochCost = getCharacterCost('koch');
-        ctaTitle = `Нанять Коча Братана — $${formatNum(kochCost)}`;
-        ctaSub = 'Начни строить империю Одинцово';
-      } else if (hasDaily) {
-        ctaTitle = 'Забрать ежедневную награду';
-        ctaSub = `Бесплатный бонус дня ${((state.dailyDay - 1) % 7) + 1}`;
-      } else if (readySkillsCount > 0) {
-        ctaTitle = `Активировать навыки (${readySkillsCount})`;
-        ctaSub = 'Ускорить доход и собрать ресурсы';
-      } else if (!hasActiveEvent) {
-        ctaTitle = 'Запустить событие в Одинцово';
-        ctaSub = 'Временный бонус дохода и ресурсы';
-      }
-
-      const readyQuests = QUESTS_DATA.filter(q => !state.completedQuests.includes(q.id) && q.check(state));
-      const nextActiveQuest = QUESTS_DATA.find(q => !state.completedQuests.includes(q.id));
+      const curInc = getTotalIncomePerSec();
+      const progressPct = nextTerritory
+        ? Math.min(100, Math.floor((curInc / nextTerritory.reqIncome) * 100))
+        : 100;
 
       return `
-        <!-- Территория Одинцово и активные персонажи -->
-        <section class="ui-card rounded-3xl overflow-hidden">
-          <div class="p-4 pb-3 flex items-start justify-between gap-3">
-            <div class="min-w-0">
-              <div class="inline-flex items-center gap-1.5 text-[10px] font-semibold text-[#9A9A9A] uppercase tracking-[0.14em]">
-                <span class="w-1.5 h-1.5 rounded-full bg-white/80"></span>
-                Район ${territory.level} из ${TERRITORIES.length}
-              </div>
-              <h1 class="text-lg font-extrabold text-white mt-1 leading-snug tracking-tight">${territory.name}</h1>
-              <p class="text-xs text-[#9A9A9A] mt-0.5 leading-relaxed">${territory.desc}</p>
+        <!-- Карточка района Одинцово -->
+        <div class="ui-card rounded-3xl p-4 space-y-3.5">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="text-[10px] font-bold uppercase tracking-[0.14em] text-[#8C8C8C]">Район ${territory.level} из ${TERRITORIES.length}</div>
+              <h1 class="text-xl font-extrabold text-white tracking-tight leading-snug mt-0.5">${territory.name}</h1>
+              <p class="text-xs text-[#9A9A9A] mt-0.5">${territory.desc}</p>
             </div>
-            <button onclick="openTerritoriesModal()" class="px-3.5 py-2 rounded-xl btn-soft text-xs font-semibold shrink-0">
+            <button onclick="openTerritoriesModal()" class="px-3 py-1.5 rounded-xl btn-soft text-[11px] font-semibold shrink-0">
               Карта
             </button>
           </div>
 
-          <!-- Игровая сцена Одинцово в архитектурной чёрно-серой палитре -->
-          <div class="mx-4 rounded-2xl portrait-stage border border-[#2F2F2F] relative overflow-hidden min-h-[228px] flex flex-col justify-between p-3.5">
-            <!-- Мягкий монохромный силуэт города Одинцово с огнями окон -->
-            <svg viewBox="0 0 360 120" class="w-full h-28 absolute bottom-0 left-0 pointer-events-none" preserveAspectRatio="none">
-              <defs>
-                <linearGradient id="cityFade" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="#2D2D2D" stop-opacity="0.85"/>
-                  <stop offset="100%" stop-color="#141414" stop-opacity="1"/>
-                </linearGradient>
-              </defs>
-              <path d="M0 120 L0 74 L26 74 L26 48 L56 48 L56 80 L82 80 L82 32 L120 32 L120 70 L146 70 L146 44 L184 44 L184 74 L214 74 L214 24 L256 24 L256 64 L290 64 L290 46 L328 46 L328 70 L360 70 L360 120 Z" fill="url(#cityFade)"/>
-              <path d="M0 120 L0 90 L44 90 L44 76 L96 76 L96 94 L160 94 L160 72 L212 72 L212 90 L274 90 L274 78 L332 78 L332 92 L360 92 L360 120 Z" fill="#181818"/>
-              <!-- Тонкие окна домов -->
-              <g fill="#FFFFFF" opacity="0.14">
-                <rect x="92" y="42" width="4" height="5" rx="1"/>
-                <rect x="102" y="42" width="4" height="5" rx="1"/>
-                <rect x="92" y="54" width="4" height="5" rx="1"/>
-                <rect x="224" y="34" width="4" height="5" rx="1"/>
-                <rect x="236" y="34" width="4" height="5" rx="1"/>
-                <rect x="224" y="46" width="4" height="5" rx="1"/>
-                <rect x="244" y="46" width="4" height="5" rx="1"/>
-                <rect x="156" y="54" width="4" height="4" rx="1"/>
-                <rect x="166" y="54" width="4" height="4" rx="1"/>
-                <rect x="300" y="56" width="4" height="4" rx="1"/>
-                <rect x="310" y="56" width="4" height="4" rx="1"/>
-              </g>
-              <!-- Линия горизонта-подиума -->
-              <line x1="0" y1="108" x2="360" y2="108" stroke="#333333" stroke-width="1"/>
-            </svg>
+          <!-- Сцена города с панорамой Одинцово и нанятыми героями -->
+          <div class="rounded-2xl portrait-stage border border-[#2F2F2F] p-3 min-h-[176px] flex flex-col justify-between relative overflow-hidden">
+            ${renderTerritoryCityBackdrop(territory.level)}
 
-            <!-- Открытые объекты района -->
-            <div class="flex flex-wrap gap-1.5 relative z-10">
-              ${territory.landmarks.map(lm => `
-                <span class="px-2.5 py-1 rounded-lg bg-[#1A1A1A]/90 backdrop-blur-sm border border-[#323232] text-[11px] font-medium text-[#D4D4D4]">
-                  ${lm}
-                </span>
+            <div class="relative z-10 flex flex-wrap gap-1.5">
+              ${territory.landmarks.map(l => `
+                <span class="px-2.5 py-1 rounded-lg bg-[#1A1A1A]/85 border border-[#303030] text-[10px] font-semibold text-[#D4D4D4] backdrop-blur-sm">${l}</span>
               `).join('')}
             </div>
 
-            <!-- Активные персонажи с оригинальными фотографиями -->
-            <div class="relative z-10 flex items-end justify-around gap-1 pt-8 pb-0.5">
-              ${activeChars.length > 0
-                ? activeChars.map(c => {
-                  const isReady = state.chars[c.id].skillReadyAt <= now;
-                  return `
-                    <button onclick="openCharacterDetailModal('${c.id}')" class="flex flex-col items-center focus:outline-none active:scale-95 transition">
-                      <div class="h-24 w-16 flex items-end justify-center relative">
-                        ${renderCharacterAvatar(c.id, 'max-h-24 w-auto')}
-                        ${isReady ? `<span class="w-2.5 h-2.5 rounded-full bg-white ring-2 ring-[#141414] absolute top-0 right-1"></span>` : ''}
-                      </div>
-                      <span class="mt-1.5 px-2.5 py-0.5 rounded-full bg-[#1C1C1C]/95 border border-[#343434] text-[10px] font-semibold text-white truncate max-w-[74px]">
-                        ${c.name.split(' ')[0]}
-                      </span>
-                    </button>
-                  `;
-                }).join('')
-                : `
-                  <div class="w-full text-center py-8">
-                    <div class="text-sm font-bold text-white">Район ждёт первых героев</div>
-                    <div class="text-xs text-[#9A9A9A] mt-1">Найми Коча Братана, чтобы начать развитие</div>
-                  </div>
-                `
-              }
-            </div>
-          </div>
-
-          <!-- Основная информация о развитии территории -->
-          <div class="p-4 pt-3.5">
-            <div class="flex items-center justify-between text-xs mb-2">
-              <span class="text-[#9A9A9A] font-medium truncate pr-2">${nextTerritory ? `Далее: ${nextTerritory.name}` : 'Все районы Одинцово открыты'}</span>
-              <span class="font-bold text-white tabular-nums shrink-0">${terrProgress}%</span>
-            </div>
-            <div class="w-full h-1.5 bg-[#303030] rounded-full overflow-hidden">
-              <div class="h-full bg-white rounded-full transition-all duration-300" style="width: ${terrProgress}%"></div>
-            </div>
-          </div>
-        </section>
-
-        <!-- Основные игровые действия -->
-        <section class="space-y-2.5">
-          <button
-            id="home-primary-cta"
-            onclick="handleHomePrimaryAction(event)"
-            class="w-full py-4 px-5 rounded-2xl btn-primary flex flex-col items-center justify-center text-center"
-          >
-            <span class="text-[15px] font-extrabold leading-tight tracking-tight">${ctaTitle}</span>
-            <span class="text-xs text-[#4A4A4A] mt-0.5 font-medium">${ctaSub}</span>
-          </button>
-
-          <div class="grid grid-cols-2 gap-2.5">
-            <button onclick="openDailyModal()" class="py-3.5 px-3 rounded-2xl btn-soft text-xs font-semibold text-center">
-              Ежедневная награда
-            </button>
-            <button onclick="triggerRandomEvent(true)" class="py-3.5 px-3 rounded-2xl btn-soft text-xs font-semibold text-center">
-              Событие города
-            </button>
-          </div>
-        </section>
-
-        <!-- Краткая информация о текущих заданиях -->
-        <section>
-          ${readyQuests.length > 0 ? `
-            <button onclick="switchTab('quests')" class="w-full ui-card rounded-2xl p-4 border-white/60 flex items-center justify-between active:scale-[0.99] transition text-left">
-              <div class="min-w-0 pr-3">
-                <div class="text-[10px] font-semibold uppercase tracking-wider text-[#9A9A9A]">Задания</div>
-                <div class="text-sm font-bold text-white mt-0.5">Готово наград: ${readyQuests.length}</div>
-                <div class="text-xs text-[#A0A0A0] mt-0.5 truncate">${readyQuests[0].title}</div>
+            ${hiredChars.length > 0 ? `
+              <div class="relative z-10 flex items-end justify-around gap-1 pt-3">
+                ${hiredChars.map(c => `
+                  <button onclick="openCharacterDetailModal('${c.id}')" class="flex flex-col items-center group active:scale-95 transition">
+                    <div class="h-24 flex items-end justify-center">
+                      ${renderCharacterAvatar(c.id, 'max-h-24 w-auto')}
+                    </div>
+                    <span class="mt-1 px-1.5 py-0.5 rounded bg-[#141414]/80 text-[10px] font-semibold text-[#E0E0E0] truncate max-w-[66px]">${c.name.split(' ')[0]}</span>
+                  </button>
+                `).join('')}
               </div>
-              <span class="px-3.5 py-2 rounded-xl bg-white text-[#111111] text-xs font-bold shrink-0">Забрать</span>
-            </button>
-          ` : nextActiveQuest ? `
-            <button onclick="switchTab('quests')" class="w-full ui-card rounded-2xl p-4 flex items-center justify-between active:scale-[0.99] transition text-left">
-              <div class="min-w-0 pr-3">
-                <div class="text-[10px] font-semibold uppercase tracking-wider text-[#8C8C8C]">Текущее задание</div>
-                <div class="text-sm font-bold text-white mt-0.5 truncate">${nextActiveQuest.title}</div>
-                <div class="text-xs text-[#9A9A9A] mt-0.5 truncate">${nextActiveQuest.progressText(state)}</div>
+            ` : `
+              <div class="relative z-10 py-7 text-center space-y-1">
+                <div class="text-sm font-bold text-white drop-shadow">Твоя банда пока пуста</div>
+                <div class="text-xs text-[#BDBDBD]">Найми первого персонажа, чтобы запустить империю Одинцово</div>
               </div>
-              <span class="w-8 h-8 rounded-xl bg-[#2A2A2A] text-[#A0A0A0] flex items-center justify-center text-base font-medium shrink-0">›</span>
-            </button>
+            `}
+          </div>
+
+          ${nextTerritory ? `
+            <div class="space-y-1.5">
+              <div class="flex justify-between text-[11px]">
+                <span class="text-[#9A9A9A]">До района «${nextTerritory.name}»</span>
+                <span class="font-bold text-white tabular-nums">$${formatNum(curInc)} / $${formatNum(nextTerritory.reqIncome)}</span>
+              </div>
+              <div class="w-full h-1.5 bg-[#2B2B2B] rounded-full overflow-hidden">
+                <div class="h-full bg-white rounded-full transition-all duration-300" style="width: ${progressPct}%"></div>
+              </div>
+            </div>
           ` : `
-            <div class="ui-card rounded-2xl p-4 text-center">
-              <div class="text-sm font-bold text-white">Все задания выполнены</div>
-              <div class="text-xs text-[#9A9A9A] mt-0.5">Продолжай развивать империю Одинцово</div>
+            <div class="text-center text-xs font-bold text-white bg-[#181818] border border-[#323232] rounded-xl py-2">
+              Открыты все районы Одинцово
             </div>
           `}
-        </section>
+
+          <button onclick="handleHomePrimaryAction(event)" class="w-full py-3.5 rounded-2xl btn-primary font-extrabold text-sm">
+            ${primaryLabel}
+          </button>
+        </div>
+
+        <!-- Быстрые карточки-переходы -->
+        <div class="grid grid-cols-2 gap-3">
+          <button onclick="openDailyModal()" class="ui-card rounded-2xl p-3.5 text-left active:scale-[0.98] transition">
+            <div class="text-lg">🎁</div>
+            <div class="text-xs font-bold text-white mt-1.5">Награда дня</div>
+            <div class="text-[11px] text-[#9A9A9A] mt-0.5">${state.lastDailyClaimDate !== today ? 'Доступно сейчас' : 'День ' + state.dailyDay}</div>
+          </button>
+
+          <button onclick="shopSubTab='cases'; switchTab('shop');" class="ui-card rounded-2xl p-3.5 text-left active:scale-[0.98] transition">
+            <div class="text-lg">📦</div>
+            <div class="text-xs font-bold text-white mt-1.5">Кейсы Одинцово</div>
+            <div class="text-[11px] text-[#9A9A9A] mt-0.5">Открыто: ${state.stats?.casesOpened || 0}</div>
+          </button>
+        </div>
+
+        <!-- Сводка империи -->
+        <div class="ui-card rounded-2xl p-4 space-y-2 text-xs">
+          <div class="flex justify-between">
+            <span class="text-[#9A9A9A]">Постоянный множитель</span>
+            <span class="font-bold text-white tabular-nums">x${getPermanentMultiplier().toFixed(2)}</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-[#9A9A9A]">Открыто бизнесов</span>
+            <span class="font-bold text-white tabular-nums">${BUSINESSES_DATA.filter(b => state.businesses[b.id].level > 0).length} / ${BUSINESSES_DATA.length}</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-[#9A9A9A]">Уникальных предметов</span>
+            <span class="font-bold text-white tabular-nums">${getUniquePassiveItemsCount()} / ${ITEMS_CATALOG.filter(i => i.type !== 'consumable').length}</span>
+          </div>
+        </div>
       `;
     }
 
-    // 2. РАЗДЕЛ «ПЕРСОНАЖИ»: Крупное изображение, имя, редкость, уровень, доход, кнопка покупки/улучшения
+    // 2. РАЗДЕЛ «ПЕРСОНАЖИ»: 5 легендарных героев Одинцово
     function renderCharactersScreen() {
       return `
         <div class="flex items-end justify-between">
           <div>
             <h2 class="text-2xl font-extrabold text-white tracking-tight">Персонажи</h2>
-            <p class="text-xs text-[#9A9A9A] mt-0.5">Нажми на фото персонажа, чтобы открыть навык</p>
+            <p class="text-xs text-[#9A9A9A] mt-0.5">Нажми на героя, чтобы услышать голос и открыть навык</p>
           </div>
-          <span class="text-xs font-semibold text-[#D4D4D4] bg-[#202020] border border-[#303030] px-3 py-1.5 rounded-xl tabular-nums">
-            ${CHARACTERS_DATA.filter(c => state.chars[c.id].level > 0).length} / ${CHARACTERS_DATA.length}
-          </span>
+          <button onclick="openPhotoManagerModal()" class="px-3 py-1.5 rounded-xl btn-soft text-xs font-semibold shrink-0">
+            Фото
+          </button>
         </div>
 
         <div class="space-y-4">
@@ -2471,57 +3213,77 @@
             const cost = getCharacterCost(c.id);
             const inc = getCharacterIncome(c.id);
             const canBuy = state.money >= cost;
+            const now = Date.now();
+            const skillLeft = Math.max(0, Math.ceil((cs.skillReadyAt - now) / 1000));
 
             return `
               <div class="ui-card rounded-3xl border ${rarity.border} p-4 space-y-3.5">
-                <!-- Крупное изображение персонажа со студийной подсветкой -->
-                <div onclick="openCharacterDetailModal('${c.id}')" class="w-full h-52 rounded-2xl portrait-stage border border-[#2F2F2F] flex items-end justify-center p-2 relative overflow-hidden cursor-pointer active:scale-[0.99] transition">
-                  ${renderCharacterAvatar(c.id, 'max-h-48 w-auto')}
-                  <span class="absolute top-3 left-3 px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-[#3A3A3A] ${rarity.bg}" style="color: ${rarity.color}">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="px-2.5 py-1 rounded-lg text-[10px] font-bold border border-[#383838] ${rarity.bg}" style="color: ${rarity.color}">
                     ${rarity.name}
                   </span>
-                  <span class="absolute top-3 right-3 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#181818]/90 text-white border border-[#333333] backdrop-blur-sm">
-                    ${cs.level > 0 ? `Уровень ${cs.level}` : 'Не нанят'}
+                  <span class="px-2.5 py-1 rounded-xl bg-[#181818] border border-[#303030] text-xs font-bold text-[#D4D4D4] tabular-nums">
+                    Ур. ${cs.level}
                   </span>
                 </div>
 
-                <!-- Имя и доход -->
-                <div class="flex items-center justify-between gap-2 px-1">
-                  <h3 class="text-lg font-extrabold text-white tracking-tight truncate">${c.name}</h3>
-                  <div class="text-right shrink-0">
-                    <div class="text-sm font-bold text-[#E5E5E5] tabular-nums">
-                      ${cs.level > 0 ? `$${formatNum(inc)} / сек` : `+$${formatNum(c.baseIncome)} / сек`}
-                    </div>
-                  </div>
+                <div onclick="openCharacterDetailModal('${c.id}')" class="h-44 rounded-2xl portrait-stage border border-[#2F2F2F] flex items-end justify-center p-2 overflow-hidden cursor-pointer active:scale-[0.99] transition relative">
+                  ${renderCharacterAvatar(c.id, 'max-h-40 w-auto')}
+                  <span class="absolute bottom-2 right-2 px-2 py-0.5 rounded-md bg-[#181818]/80 border border-[#303030] text-[10px] font-semibold text-[#B5B5B5]">🔊</span>
                 </div>
 
-                <!-- Кнопка покупки или улучшения -->
-                <button
-                  data-char-buy="${c.id}"
-                  onclick="buyOrUpgradeCharacter('${c.id}', event)"
-                  ${!canBuy ? 'disabled' : ''}
-                  class="w-full py-3.5 px-4 rounded-2xl ${cs.level === 0 ? 'btn-primary' : 'btn-gray'} font-bold text-sm flex items-center justify-between"
-                >
-                  <span>${cs.level === 0 ? 'Купить персонажа' : 'Улучшить уровень'}</span>
-                  <span class="tabular-nums font-extrabold">$${formatNum(cost)}</span>
-                </button>
+                <div>
+                  <div class="flex items-baseline justify-between gap-2">
+                    <h3 class="text-lg font-extrabold text-white tracking-tight">${c.name}</h3>
+                    <span class="text-xs font-bold text-[#E0E0E0] tabular-nums">
+                      ${cs.level > 0 ? `$${formatNum(inc)} / сек` : `+$${formatNum(c.baseIncome)} / сек`}
+                    </span>
+                  </div>
+                  <p class="text-xs text-[#9A9A9A] mt-0.5">${c.dreamTitle}</p>
+                </div>
+
+                <div class="space-y-2">
+                  <button
+                    data-char-buy="${c.id}"
+                    onclick="buyOrUpgradeCharacter('${c.id}', event)"
+                    ${!canBuy ? 'disabled' : ''}
+                    class="w-full py-3.5 px-4 rounded-2xl ${cs.level === 0 ? 'btn-primary' : 'btn-gray'} font-bold text-sm flex items-center justify-between"
+                  >
+                    <span>${cs.level === 0 ? 'Нанять персонажа' : 'Улучшить уровень'}</span>
+                    <span class="tabular-nums font-extrabold">$${formatNum(cost)}</span>
+                  </button>
+
+                  ${cs.level > 0 ? `
+                    <button
+                      onclick="activateCharacterSkill('${c.id}', event)"
+                      ${skillLeft > 0 ? 'disabled' : ''}
+                      class="w-full py-2.5 px-4 rounded-xl btn-soft font-semibold text-xs flex items-center justify-between"
+                    >
+                      <span>${c.skillName}</span>
+                      <span class="tabular-nums text-[#C8C8C8]">${skillLeft > 0 ? `${skillLeft} сек` : `+${Math.round(c.skillBonus * 100)}%`}</span>
+                    </button>
+                  ` : ''}
+                </div>
               </div>
             `;
           }).join('')}
         </div>
-
-        <button onclick="openPhotoManagerModal()" class="w-full py-3.5 rounded-2xl btn-soft font-semibold text-xs text-[#D4D4D4]">
-          Управление фотографиями персонажей
-        </button>
       `;
     }
 
-    // 3. РАЗДЕЛ «БИЗНЕС»: Предприятия и улучшения в графитовых карточках
+    // 3. РАЗДЕЛ «БИЗНЕС»: 13 предприятий с визуальными этапами развития и улучшениями
     function renderBusinessScreen() {
+      const openedCount = BUSINESSES_DATA.filter(b => state.businesses[b.id].level > 0).length;
+
       return `
-        <div>
-          <h2 class="text-2xl font-extrabold text-white tracking-tight">Бизнес</h2>
-          <p class="text-xs text-[#9A9A9A] mt-0.5">Пассивный доход и добыча ресурсов для заданий</p>
+        <div class="flex items-end justify-between">
+          <div>
+            <h2 class="text-2xl font-extrabold text-white tracking-tight">Бизнес</h2>
+            <p class="text-xs text-[#9A9A9A] mt-0.5">13 предприятий Одинцово с этапами развития</p>
+          </div>
+          <span class="text-xs font-semibold text-[#D4D4D4] bg-[#202020] border border-[#303030] px-3 py-1.5 rounded-xl tabular-nums">
+            ${openedCount} / ${BUSINESSES_DATA.length}
+          </span>
         </div>
 
         <div class="space-y-4">
@@ -2534,19 +3296,29 @@
             const canBuy = state.money >= cost;
             const nextUpgrade = b.upgrades.find(u => !bs.upgrades.includes(u.id));
 
+            const stageIdx = getBusinessStageIndex(bs.level);
+            const stageName = stageIdx >= 0 && b.stages ? b.stages[stageIdx] : 'Не открыто';
+            const nextStageLvl = stageIdx >= 0 && stageIdx < BUSINESS_STAGE_LEVELS.length - 1
+              ? BUSINESS_STAGE_LEVELS[stageIdx + 1]
+              : null;
+
             return `
-              <div class="ui-card rounded-3xl p-4 space-y-3.5">
+              <div class="ui-card rounded-3xl p-4 space-y-3.5 ${bs.level === 0 ? 'border-[#2A2A2A]' : ''}">
                 <div class="flex items-start justify-between gap-3">
                   <div class="flex items-center gap-3 min-w-0">
-                    <div class="w-12 h-12 rounded-2xl bg-[#181818] border border-[#303030] flex items-center justify-center text-2xl shrink-0">
+                    <div class="w-12 h-12 rounded-2xl bg-[#181818] border ${stageIdx >= 2 ? 'border-white/50' : 'border-[#303030]'} flex items-center justify-center text-2xl shrink-0 relative">
                       ${b.icon}
+                      ${stageIdx > 0 ? `<span class="absolute -top-1.5 -right-1.5 px-1.5 py-0.5 rounded-md bg-white text-[#111111] text-[9px] font-black leading-none">Э${stageIdx + 1}</span>` : ''}
                     </div>
                     <div class="min-w-0">
-                      <h3 class="text-base font-bold text-white truncate">${b.name}</h3>
-                      <div class="flex flex-wrap items-center gap-2 mt-1">
-                        <span class="text-xs font-semibold text-[#E0E0E0] tabular-nums">$${formatNum(inc)} / сек</span>
+                      <h3 class="text-base font-bold text-white leading-tight">${b.name}</h3>
+                      <p class="text-[11px] text-[#8E8E8E] mt-0.5 leading-snug">${b.desc}</p>
+                      <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
+                        <span class="text-xs font-semibold text-[#E0E0E0] tabular-nums">
+                          ${bs.level > 0 ? `$${formatNum(inc)} / сек` : `Старт: +$${formatNum(b.baseIncome)} / сек`}
+                        </span>
                         ${hasSynergy
-                          ? `<span class="text-[10px] font-semibold text-white bg-[#323232] px-2 py-0.5 rounded-md">+50% · ${owner.name.split(' ')[0]}</span>`
+                          ? `<span class="text-[10px] font-semibold text-white bg-[#323232] px-2 py-0.5 rounded-md">+25% · ${owner.name.split(' ')[0]}</span>`
                           : ''
                         }
                       </div>
@@ -2558,13 +3330,24 @@
                 </div>
 
                 ${bs.level > 0 ? `
-                  <div class="space-y-1.5">
-                    <div class="flex justify-between text-[11px] text-[#9A9A9A] font-medium">
+                  <div class="bg-[#181818] border border-[#2C2C2C] rounded-2xl p-2.5 space-y-2">
+                    <div class="flex items-center justify-between text-[11px]">
+                      <span class="font-semibold text-white">${stageName}</span>
+                      <span class="text-[#9A9A9A]">
+                        ${nextStageLvl ? `След. этап на ур. ${nextStageLvl}` : 'Макс. этап (+30%)'}
+                      </span>
+                    </div>
+                    <div class="grid grid-cols-4 gap-1">
+                      ${BUSINESS_STAGE_LEVELS.map((reqLvl, idx) => `
+                        <div class="h-1.5 rounded-full ${idx <= stageIdx ? 'bg-white' : 'bg-[#2E2E2E]'}"></div>
+                      `).join('')}
+                    </div>
+                    <div class="flex justify-between text-[10px] text-[#9A9A9A] font-medium pt-0.5">
                       <span>Добыча ресурса ${b.resourceIcon}</span>
                       <span class="tabular-nums text-[#D4D4D4]">${Math.floor(bs.prodProgress)}%</span>
                     </div>
-                    <div class="w-full h-1.5 bg-[#303030] rounded-full overflow-hidden">
-                      <div class="h-full bg-white rounded-full transition-all duration-200" style="width: ${Math.min(100, Math.floor(bs.prodProgress))}%"></div>
+                    <div class="w-full h-1 bg-[#2E2E2E] rounded-full overflow-hidden">
+                      <div class="h-full bg-[#B5B5B5] rounded-full transition-all duration-200" style="width: ${Math.min(100, Math.floor(bs.prodProgress))}%"></div>
                     </div>
                   </div>
                 ` : ''}
@@ -2602,17 +3385,16 @@
       `;
     }
 
-    // 4. РАЗДЕЛ «ЗАДАНИЯ»: Ресурсы, миссии персонажей и империи
+    // 4. РАЗДЕЛ «ЗАДАНИЯ»: Ресурсы, миссии персонажей, империи и достижения
     function renderQuestsScreen() {
       const filteredQuests = QUESTS_DATA.filter(q => q.type === questSubTab);
 
       return `
         <div>
           <h2 class="text-2xl font-extrabold text-white tracking-tight">Задания</h2>
-          <p class="text-xs text-[#9A9A9A] mt-0.5">Выполняй мечты персонажей и получай награды</p>
+          <p class="text-xs text-[#9A9A9A] mt-0.5">Выполняй мечты персонажей и открывай достижения</p>
         </div>
 
-        <!-- Компактная панель ресурсов -->
         <div class="ui-card rounded-2xl p-2.5 grid grid-cols-5 gap-1 text-center">
           <div class="py-1 rounded-xl bg-[#181818]" title="Берёзовые веники">
             <div class="text-base">🌿</div>
@@ -2636,15 +3418,14 @@
           </div>
         </div>
 
-        <!-- Переключатель категорий -->
-        <div class="grid grid-cols-2 gap-1.5 bg-[#191919] border border-[#2D2D2D] p-1 rounded-2xl">
+        <div class="grid grid-cols-3 gap-1 bg-[#191919] border border-[#2D2D2D] p-1 rounded-2xl">
           <button
             onclick="questSubTab='personal'; renderCurrentTab();"
             class="py-2.5 rounded-xl text-xs font-bold transition ${
               questSubTab === 'personal' ? 'bg-white text-[#111111]' : 'text-[#9A9A9A]'
             }"
           >
-            Персонажи
+            Герои
           </button>
           <button
             onclick="questSubTab='empire'; renderCurrentTab();"
@@ -2654,123 +3435,351 @@
           >
             Империя
           </button>
+          <button
+            onclick="questSubTab='achievements'; renderCurrentTab();"
+            class="py-2.5 rounded-xl text-xs font-bold transition ${
+              questSubTab === 'achievements' ? 'bg-white text-[#111111]' : 'text-[#9A9A9A]'
+            }"
+          >
+            Достижения
+          </button>
         </div>
 
-        <div class="space-y-3">
-          ${filteredQuests.map(q => {
-            const done = state.completedQuests.includes(q.id);
-            const ready = !done && q.check(state);
-            const char = q.charId ? CHARACTERS_DATA.find(c => c.id === q.charId) : null;
-
-            return `
-              <div class="ui-card rounded-3xl p-4 space-y-3 ${done ? 'opacity-50' : ready ? 'border-white' : ''}">
-                <div class="flex items-center gap-3">
-                  ${char
-                    ? `<div class="w-12 h-12 rounded-2xl portrait-stage border border-[#303030] flex items-end justify-center overflow-hidden shrink-0">
-                        ${renderCharacterAvatar(char.id, 'max-h-11 w-auto')}
-                       </div>`
-                    : `<div class="w-12 h-12 rounded-2xl bg-[#181818] border border-[#303030] text-2xl flex items-center justify-center shrink-0">
-                        ${q.icon}
-                       </div>`
-                  }
-                  <div class="min-w-0 flex-1">
-                    <div class="text-sm font-bold text-white">${q.title}</div>
-                    <div class="text-xs text-[#9A9A9A] mt-0.5 leading-snug">${q.desc}</div>
+        ${questSubTab === 'achievements' ? `
+          <div class="space-y-2.5">
+            ${ACHIEVEMENTS_DATA.map(a => {
+              const unlocked = state.achievements.includes(a.id);
+              return `
+                <div class="ui-card rounded-2xl p-3.5 flex items-center justify-between gap-3 ${unlocked ? 'border-white/70' : 'opacity-65'}">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-11 h-11 rounded-2xl bg-[#181818] border border-[#303030] text-xl flex items-center justify-center shrink-0">
+                      ${a.icon}
+                    </div>
+                    <div class="min-w-0">
+                      <div class="text-sm font-bold text-white truncate">${a.title}</div>
+                      <div class="text-xs text-[#9A9A9A] mt-0.5">${a.desc}</div>
+                    </div>
                   </div>
+                  <span class="px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 ${unlocked ? 'bg-white text-[#111111]' : 'bg-[#181818] text-[#9A9A9A] border border-[#303030]'}">
+                    +${Math.round(a.bonus * 100)}%
+                  </span>
                 </div>
+              `;
+            }).join('')}
+          </div>
+        ` : `
+          <div class="space-y-3">
+            ${filteredQuests.map(q => {
+              const done = state.completedQuests.includes(q.id);
+              const ready = !done && q.check(state);
+              const char = q.charId ? CHARACTERS_DATA.find(c => c.id === q.charId) : null;
 
-                <div class="flex items-center justify-between text-xs bg-[#181818] border border-[#2D2D2D] rounded-xl px-3.5 py-2.5">
-                  <span class="text-[#9A9A9A] font-medium">${q.progressText(state)}</span>
-                  <span class="font-bold text-white shrink-0 ml-2 tabular-nums">+$${formatNum(q.rewardMoney)}</span>
+              return `
+                <div class="ui-card rounded-3xl p-4 space-y-3 ${done ? 'opacity-50' : ready ? 'border-white' : ''}">
+                  <div class="flex items-center gap-3">
+                    ${char
+                      ? `<div class="w-12 h-12 rounded-2xl portrait-stage border border-[#303030] flex items-end justify-center overflow-hidden shrink-0">
+                          ${renderCharacterAvatar(char.id, 'max-h-11 w-auto')}
+                         </div>`
+                      : `<div class="w-12 h-12 rounded-2xl bg-[#181818] border border-[#303030] text-2xl flex items-center justify-center shrink-0">
+                          ${q.icon}
+                         </div>`
+                    }
+                    <div class="min-w-0 flex-1">
+                      <div class="text-sm font-bold text-white">${q.title}</div>
+                      <div class="text-xs text-[#9A9A9A] mt-0.5 leading-snug">${q.desc}</div>
+                    </div>
+                  </div>
+
+                  <div class="flex items-center justify-between text-xs bg-[#181818] border border-[#2D2D2D] rounded-xl px-3.5 py-2.5">
+                    <span class="text-[#9A9A9A] font-medium">${q.progressText(state)}</span>
+                    <span class="font-bold text-white shrink-0 ml-2 tabular-nums">+$${formatNum(q.rewardMoney)}</span>
+                  </div>
+
+                  <button
+                    onclick="claimQuest('${q.id}')"
+                    ${done || !ready ? 'disabled' : ''}
+                    class="w-full py-3 rounded-2xl font-bold text-sm ${
+                      done ? 'bg-[#181818] text-[#8C8C8C] border border-[#2D2D2D]' : ready ? 'btn-primary' : 'bg-[#181818] text-[#5E5E5E] border border-[#2D2D2D]'
+                    }"
+                  >
+                    ${done ? 'Выполнено' : ready ? 'Забрать награду' : 'В процессе'}
+                  </button>
                 </div>
-
-                <button
-                  onclick="claimQuest('${q.id}')"
-                  ${done || !ready ? 'disabled' : ''}
-                  class="w-full py-3 rounded-2xl font-bold text-sm ${
-                    done ? 'bg-[#181818] text-[#8C8C8C] border border-[#2D2D2D]' : ready ? 'btn-primary' : 'bg-[#181818] text-[#5E5E5E] border border-[#2D2D2D]'
-                  }"
-                >
-                  ${done ? 'Выполнено' : ready ? 'Забрать награду' : 'В процессе'}
-                </button>
-              </div>
-            `;
-          }).join('')}
-        </div>
+              `;
+            }).join('')}
+          </div>
+        `}
       `;
     }
 
-    // 5. РАЗДЕЛ «МАГАЗИН»: Предметы и коллекция скинов
+    // 5. РАЗДЕЛ «МАГАЗИН»: Кейсы, Предметы, Инвентарь и Скины
     function renderShopScreen() {
-      const items = [
-        { id: 'pizza_20',    icon: '🍕', title: 'Сырная пицца за $20',   subtitle: 'Любимая пицца Ронни Макаронни',         priceText: '$20',     canBuy: state.money >= 20 },
-        { id: 'meme_chest',  icon: '📦', title: 'Мемный кейс Одинцово',  subtitle: 'Постоянный бонус +15% к доходу и лут',  priceText: '$5,000',  canBuy: state.money >= 5000 },
-        { id: 'venik_pack',  icon: '🌿', title: 'Берёзовые веники (x2)', subtitle: 'Для баньки Коча Братана',               priceText: '$150',    canBuy: state.money >= 150 },
-        { id: 'gold_pack',   icon: '🪙', title: 'Слитки Голды (x2)',     subtitle: 'В школьный рюкзак Кабэля',              priceText: '$800',    canBuy: state.money >= 800 },
-        { id: 'silver_pack', icon: '🥈', title: 'Слитки Серебра (x2)',   subtitle: 'Для коллекции Тымофэя',                 priceText: '$3,500',  canBuy: state.money >= 3500 },
-        { id: 'cottage_key', icon: '🏡', title: 'Ключ от коттеджа (x1)', subtitle: 'Для мечты Пантеры',                     priceText: '$25,000', canBuy: state.money >= 25000 }
+      const resourceItems = [
+        { id: 'venik_pack',  icon: '🌿', title: 'Берёзовые веники (x2)', subtitle: 'Для баньки Коча Братана',                        priceText: '$250',    canBuy: state.money >= 250 },
+        { id: 'gold_pack',   icon: '🪙', title: 'Слитки Голды (x2)',     subtitle: 'В школьный рюкзак Кабэля',                       priceText: '$1,400',  canBuy: state.money >= 1400 },
+        { id: 'silver_pack', icon: '🥈', title: 'Слитки Серебра (x2)',   subtitle: 'Для коллекции Тымофэя',                          priceText: '$8,500',  canBuy: state.money >= 8500 },
+        { id: 'pizza_20',    icon: '🍕', title: 'Сырная пицца за $20',   subtitle: 'Пицца $20 + срочная VIP-доставка по Одинцово',   priceText: '$60,000', canBuy: state.money >= 60000 },
+        { id: 'cottage_key', icon: '🏡', title: 'Ключ от коттеджа (x1)', subtitle: 'Для мечты Пантеры',                              priceText: '$1.1M',   canBuy: state.money >= 1100000 }
       ];
 
       const skinsToShow = selectedSkinCharFilter === 'all'
         ? SKINS_CATALOG
         : SKINS_CATALOG.filter(s => s.charId === selectedSkinCharFilter);
 
+      const ownedEntries = Object.entries(state.inventory || {}).filter(([, count]) => count > 0);
+      const now = Date.now();
+      const activeBoosts = (state.activeBoosters || []).filter(b => b.endsAt > now);
+
       return `
         <div class="flex items-end justify-between">
           <div>
             <h2 class="text-2xl font-extrabold text-white tracking-tight">Магазин</h2>
-            <p class="text-xs text-[#9A9A9A] mt-0.5">Игровые предметы, кейсы и скины</p>
+            <p class="text-xs text-[#9A9A9A] mt-0.5">Кейсы, предметы, инвентарь и скины</p>
           </div>
           <button onclick="openDailyModal()" class="px-3.5 py-2 rounded-xl btn-soft text-xs font-semibold">
             Награда дня
           </button>
         </div>
 
-        <!-- Переключатель: Предметы / Скины -->
-        <div class="grid grid-cols-2 gap-1.5 bg-[#191919] border border-[#2D2D2D] p-1 rounded-2xl">
+        <div class="grid grid-cols-4 gap-1 bg-[#191919] border border-[#2D2D2D] p-1 rounded-2xl">
+          <button
+            onclick="shopSubTab='cases'; renderCurrentTab();"
+            class="py-2 rounded-xl text-[11px] font-bold transition ${
+              shopSubTab === 'cases' ? 'bg-white text-[#111111]' : 'text-[#9A9A9A]'
+            }"
+          >
+            Кейсы
+          </button>
           <button
             onclick="shopSubTab='items'; renderCurrentTab();"
-            class="py-2.5 rounded-xl text-xs font-bold transition ${
+            class="py-2 rounded-xl text-[11px] font-bold transition ${
               shopSubTab === 'items' ? 'bg-white text-[#111111]' : 'text-[#9A9A9A]'
             }"
           >
             Предметы
           </button>
           <button
+            onclick="shopSubTab='inventory'; renderCurrentTab();"
+            class="py-2 rounded-xl text-[11px] font-bold transition ${
+              shopSubTab === 'inventory' ? 'bg-white text-[#111111]' : 'text-[#9A9A9A]'
+            }"
+          >
+            Инвентарь
+          </button>
+          <button
             onclick="shopSubTab='skins'; renderCurrentTab();"
-            class="py-2.5 rounded-xl text-xs font-bold transition ${
+            class="py-2 rounded-xl text-[11px] font-bold transition ${
               shopSubTab === 'skins' ? 'bg-white text-[#111111]' : 'text-[#9A9A9A]'
             }"
           >
-            Скины (${state.unlockedSkins.length}/${SKINS_CATALOG.length})
+            Скины
           </button>
         </div>
 
-        ${shopSubTab === 'items' ? `
-          <div class="space-y-2.5">
-            ${items.map(it => `
-              <div class="ui-card rounded-2xl p-3.5 flex items-center justify-between gap-3">
-                <div class="flex items-center gap-3 min-w-0">
-                  <div class="w-12 h-12 rounded-2xl bg-[#181818] border border-[#2F2F2F] flex items-center justify-center text-2xl shrink-0">
-                    ${it.icon}
+        ${shopSubTab === 'cases' ? `
+          <div class="space-y-3">
+            ${CASES_CATALOG.map(box => {
+              const rr = RARITIES[box.rarity];
+              const canBuy = state.money >= box.price;
+              return `
+                <div class="ui-card rounded-3xl border ${rr.border} p-4 space-y-3">
+                  <div class="flex items-start justify-between gap-3">
+                    <div class="flex items-center gap-3 min-w-0">
+                      <div class="w-12 h-12 rounded-2xl portrait-stage border border-[#383838] flex items-center justify-center text-2xl shrink-0">
+                        ${box.icon}
+                      </div>
+                      <div class="min-w-0">
+                        <div class="flex items-center gap-2">
+                          <h3 class="text-base font-extrabold text-white truncate">${box.name}</h3>
+                        </div>
+                        <span class="inline-block mt-0.5 text-[10px] font-semibold" style="color:${rr.color}">${rr.name}</span>
+                        <p class="text-[11px] text-[#9A9A9A] mt-0.5 leading-snug">${box.desc}</p>
+                      </div>
+                    </div>
                   </div>
-                  <div class="min-w-0">
-                    <div class="text-sm font-bold text-white truncate">${it.title}</div>
-                    <div class="text-xs text-[#9A9A9A] leading-snug mt-0.5">${it.subtitle}</div>
+
+                  <div class="grid grid-cols-3 gap-2">
+                    <button
+                      onclick="openCasePreviewModal('${box.id}')"
+                      class="py-3 rounded-xl btn-soft text-xs font-semibold"
+                    >
+                      Шансы
+                    </button>
+                    <button
+                      onclick="openCase('${box.id}')"
+                      ${!canBuy ? 'disabled' : ''}
+                      class="col-span-2 py-3 px-4 rounded-xl btn-primary font-extrabold text-xs flex items-center justify-between"
+                    >
+                      <span>Открыть</span>
+                      <span class="tabular-nums">$${formatNum(box.price)}</span>
+                    </button>
                   </div>
                 </div>
-                <button
-                  onclick="buyShopItem('${it.id}')"
-                  ${!it.canBuy ? 'disabled' : ''}
-                  class="px-4 py-2.5 rounded-xl btn-primary font-bold text-xs tabular-nums shrink-0"
-                >
-                  ${it.priceText}
-                </button>
+              `;
+            }).join('')}
+          </div>
+
+          <div class="ui-card rounded-2xl p-4 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <div class="text-xs font-bold text-white">Последние открытия (${state.stats?.casesOpened || 0})</div>
+            </div>
+            ${state.caseHistory.length > 0 ? `
+              <div class="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
+                ${state.caseHistory.slice(0, 10).map(h => {
+                  const rr = RARITIES[h.rarity] || RARITIES[0];
+                  return `
+                    <div class="flex items-center justify-between gap-2 bg-[#181818] border border-[#2C2C2C] rounded-xl px-3 py-2 text-xs">
+                      <div class="flex items-center gap-2 min-w-0">
+                        <span>${h.icon}</span>
+                        <span class="font-semibold text-white truncate">${h.title}</span>
+                      </div>
+                      <span class="text-[10px] font-semibold shrink-0" style="color:${rr.color}">${h.caseName.split(' ')[0]}</span>
+                    </div>
+                  `;
+                }).join('')}
               </div>
-            `).join('')}
+            ` : `
+              <div class="text-xs text-[#8E8E8E]">Ты ещё не открывал кейсы.</div>
+            `}
+          </div>
+        ` : shopSubTab === 'items' ? `
+          <div class="space-y-4">
+            <div class="space-y-2.5">
+              <div class="text-xs font-bold uppercase tracking-wider text-[#8C8C8C] px-1">Артефакты и усилители</div>
+              ${ITEMS_CATALOG.filter(i => i.buyable).map(it => {
+                const rr = RARITIES[it.rarity];
+                const ownedCount = state.inventory[it.id] || 0;
+                const alreadyMax = it.type === 'passive' && ownedCount >= 1;
+                const canBuy = !alreadyMax && state.money >= it.price;
+                return `
+                  <div class="ui-card rounded-2xl border ${rr.border} p-3.5 space-y-2.5">
+                    <div class="flex items-start justify-between gap-3">
+                      <div class="flex items-center gap-3 min-w-0">
+                        <div class="w-11 h-11 rounded-2xl bg-[#181818] border border-[#303030] flex items-center justify-center text-2xl shrink-0">
+                          ${it.icon}
+                        </div>
+                        <div class="min-w-0">
+                          <div class="text-sm font-bold text-white leading-tight">${it.name}</div>
+                          <div class="flex items-center gap-2 mt-0.5">
+                            <span class="text-[10px] font-semibold" style="color:${rr.color}">${rr.name}</span>
+                            ${it.incomeBonus > 0 ? `<span class="text-[10px] font-bold text-white bg-[#2E2E2E] px-1.5 py-0.5 rounded">+${Math.round(it.incomeBonus * 100)}% доход</span>` : ''}
+                          </div>
+                          <div class="text-[11px] text-[#9A9A9A] mt-1 leading-snug">${it.desc}</div>
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      onclick="buyCatalogItem('${it.id}')"
+                      ${!canBuy ? 'disabled' : ''}
+                      class="w-full py-2.5 px-4 rounded-xl ${alreadyMax ? 'bg-[#181818] text-[#8E8E8E] border border-[#2D2D2D]' : 'btn-primary'} font-bold text-xs flex items-center justify-between"
+                    >
+                      <span>${alreadyMax ? 'Уже в коллекции' : it.type === 'consumable' ? `Купить (в наличии: ${ownedCount})` : 'Купить предмет'}</span>
+                      <span class="tabular-nums">${alreadyMax ? '✓' : `$${formatNum(it.price)}`}</span>
+                    </button>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            <div class="space-y-2.5">
+              <div class="text-xs font-bold uppercase tracking-wider text-[#8C8C8C] px-1">Ресурсы для заданий</div>
+              ${resourceItems.map(it => `
+                <div class="ui-card rounded-2xl p-3.5 flex items-center justify-between gap-3">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-11 h-11 rounded-2xl bg-[#181818] border border-[#2F2F2F] flex items-center justify-center text-2xl shrink-0">
+                      ${it.icon}
+                    </div>
+                    <div class="min-w-0">
+                      <div class="text-sm font-bold text-white truncate">${it.title}</div>
+                      <div class="text-xs text-[#9A9A9A] leading-snug mt-0.5">${it.subtitle}</div>
+                    </div>
+                  </div>
+                  <button
+                    onclick="buyShopResource('${it.id}')"
+                    ${!it.canBuy ? 'disabled' : ''}
+                    class="px-4 py-2.5 rounded-xl btn-primary font-bold text-xs tabular-nums shrink-0"
+                  >
+                    ${it.priceText}
+                  </button>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        ` : shopSubTab === 'inventory' ? `
+          <div class="space-y-3">
+            <div class="ui-card rounded-2xl p-3.5 flex items-center justify-between text-xs">
+              <div>
+                <div class="font-bold text-white">Бонус от предметов</div>
+                <div class="text-[11px] text-[#9A9A9A] mt-0.5">Уникальные предметы суммируются, дубликаты можно продать</div>
+              </div>
+              <span class="px-3 py-1.5 rounded-xl bg-white text-[#111111] font-extrabold tabular-nums shrink-0">
+                +${Math.round(getItemsIncomeBonus() * 100)}%
+              </span>
+            </div>
+
+            ${activeBoosts.length > 0 ? `
+              <div class="ui-card rounded-2xl p-3.5 space-y-2 border-white/60">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-[#A0A0A0]">Активные усилители</div>
+                ${activeBoosts.map(b => {
+                  const left = Math.max(0, Math.ceil((b.endsAt - now) / 1000));
+                  return `
+                    <div class="flex items-center justify-between text-xs bg-[#181818] rounded-xl px-3 py-2">
+                      <span class="font-bold text-white">${b.icon} ${b.name}</span>
+                      <span class="font-bold text-white tabular-nums">${formatDuration(left)}</span>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            ` : ''}
+
+            ${ownedEntries.length > 0 ? `
+              <div class="space-y-2.5">
+                ${ownedEntries.map(([itemId, count]) => {
+                  const it = ITEMS_CATALOG.find(i => i.id === itemId);
+                  if (!it) return '';
+                  const rr = RARITIES[it.rarity];
+                  return `
+                    <div class="ui-card rounded-2xl border ${rr.border} p-3.5 space-y-2.5">
+                      <div class="flex items-start justify-between gap-2">
+                        <div class="flex items-center gap-3 min-w-0">
+                          <div class="w-11 h-11 rounded-2xl bg-[#181818] border border-[#303030] flex items-center justify-center text-2xl shrink-0">
+                            ${it.icon}
+                          </div>
+                          <div class="min-w-0">
+                            <div class="text-sm font-bold text-white truncate">${it.name}</div>
+                            <div class="flex items-center gap-2 mt-0.5">
+                              <span class="text-[10px] font-semibold" style="color:${rr.color}">${rr.name}</span>
+                              <span class="text-[10px] text-[#9A9A9A]">×${count}</span>
+                              ${it.incomeBonus > 0 ? `<span class="text-[10px] font-bold text-white">+${Math.round(it.incomeBonus * 100)}%</span>` : ''}
+                            </div>
+                            <div class="text-[11px] text-[#9A9A9A] mt-0.5">${it.source}</div>
+                          </div>
+                        </div>
+                      </div>
+                      <div class="flex gap-2">
+                        ${it.type === 'consumable' ? `
+                          <button onclick="useInventoryBooster('${it.id}')" class="flex-1 py-2.5 rounded-xl btn-primary font-bold text-xs">
+                            Активировать
+                          </button>
+                        ` : ''}
+                        <button onclick="sellInventoryItem('${it.id}')" class="flex-1 py-2.5 rounded-xl btn-soft font-semibold text-xs">
+                          Продать ($${formatNum(it.sellPrice)})
+                        </button>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            ` : `
+              <div class="ui-card rounded-2xl p-6 text-center space-y-2">
+                <div class="text-2xl">🎒</div>
+                <div class="text-sm font-bold text-white">Инвентарь пока пуст</div>
+                <div class="text-xs text-[#9A9A9A]">Открывай кейсы или покупай предметы во вкладке «Предметы».</div>
+              </div>
+            `}
           </div>
         ` : `
-          <!-- Фильтр скинов по персонажам -->
           <div class="flex gap-1.5 overflow-x-auto pb-1">
             <button
               onclick="selectedSkinCharFilter='all'; renderCurrentTab();"
@@ -2796,7 +3805,6 @@
             `).join('')}
           </div>
 
-          <!-- Сетка скинов -->
           <div class="grid grid-cols-2 gap-3">
             ${skinsToShow.map(sk => {
               const rarity = RARITIES[sk.rarity];
@@ -2851,7 +3859,6 @@
             }).join('')}
           </div>
 
-          <!-- Студия загрузки своих PNG скинов -->
           <div class="ui-card rounded-2xl p-4 space-y-2.5">
             <div class="flex items-center justify-between">
               <div class="text-xs font-bold text-white">Свои PNG-образы</div>
@@ -2924,22 +3931,24 @@
             <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-[#242424] border border-[#333333] text-[#A0A0A0] flex items-center justify-center text-sm font-bold">✕</button>
           </div>
 
-          <div class="bg-[#222222] rounded-2xl p-4 border border-[#323232] text-xs space-y-2.5">
+          <div class="bg-[#222222] rounded-2xl p-4 border border-[#323232] text-xs space-y-2">
             <div class="flex justify-between"><span class="text-[#9A9A9A]">Всего заработано</span><b class="text-white tabular-nums">$${formatNum(state.totalEarned)}</b></div>
+            <div class="flex justify-between"><span class="text-[#9A9A9A]">Офлайн-доход всего</span><b class="text-white tabular-nums">$${formatNum(state.stats?.offlineEarnedTotal || 0)}</b></div>
             <div class="flex justify-between"><span class="text-[#9A9A9A]">Уровень империи</span><b class="text-white">${state.playerLevel}</b></div>
-            <div class="flex justify-between"><span class="text-[#9A9A9A]">Постоянный множитель</span><b class="text-white">x${state.permMultiplier.toFixed(2)}</b></div>
+            <div class="flex justify-between"><span class="text-[#9A9A9A]">Постоянный множитель</span><b class="text-white">x${getPermanentMultiplier().toFixed(2)}</b></div>
+            <div class="flex justify-between"><span class="text-[#9A9A9A]">Открыто кейсов</span><b class="text-white">${state.stats?.casesOpened || 0}</b></div>
           </div>
 
           <div class="space-y-2">
-            <button id="btn-sound-toggle" onclick="toggleSound()" class="w-full py-3.5 rounded-2xl btn-soft font-semibold text-sm">
+            <button id="btn-sound-toggle" onclick="toggleSound()" class="w-full py-3 rounded-2xl btn-soft font-semibold text-sm">
               ${state.soundEnabled ? 'Звук: Включён' : 'Звук: Выключен'}
             </button>
 
-            <button onclick="saveState(); showToast('Прогресс сохранён', 'gold');" class="w-full py-3.5 rounded-2xl btn-primary font-bold text-sm">
+            <button onclick="saveState(); showToast('Прогресс сохранён', 'gold');" class="w-full py-3 rounded-2xl btn-primary font-bold text-sm">
               Сохранить прогресс
             </button>
 
-            <button onclick="confirmHardReset()" class="w-full py-3 rounded-2xl bg-[#1E1E1E] border border-[#303030] text-[#9A9A9A] font-semibold text-sm">
+            <button onclick="confirmHardReset()" class="w-full py-2.5 rounded-xl bg-[#1E1E1E] border border-[#303030] text-[#9A9A9A] font-semibold text-xs">
               Сбросить прогресс
             </button>
           </div>
@@ -2951,10 +3960,10 @@
       showModal(`
         <div class="text-center space-y-4">
           <h3 class="text-lg font-extrabold text-white">Сбросить прогресс?</h3>
-          <p class="text-xs text-[#9A9A9A]">Деньги, уровни, бизнесы и задания будут сброшены к началу игры.</p>
+          <p class="text-xs text-[#9A9A9A]">Деньги, уровни, бизнесы, инвентарь и задания будут сброшены к началу игры.</p>
           <div class="grid grid-cols-2 gap-2.5">
             <button onclick="closeModal()" class="py-3 rounded-2xl btn-soft font-semibold text-sm">Отмена</button>
-            <button onclick="localStorage.removeItem('${SAVE_KEY}'); state = createDefaultState(); closeModal(); switchTab('home'); updateHUD(); showToast('Игра начата заново', 'info');" class="py-3 rounded-2xl btn-primary font-bold text-sm">Сбросить</button>
+            <button onclick="localStorage.removeItem('${SAVE_KEY}'); localStorage.removeItem('${SAVE_BACKUP_KEY}'); state = createDefaultState(); saveState(); closeModal(); switchTab('home'); updateHUD(); showToast('Игра начата заново', 'info');" class="py-3 rounded-2xl btn-primary font-bold text-sm">Сбросить</button>
           </div>
         </div>
       `);
@@ -2970,14 +3979,14 @@
 
       const mult = getGlobalMultiplier();
       const multBadge = document.getElementById('hud-mult-badge');
-      if (mult > 1.05) {
-        multBadge.textContent = `x${mult.toFixed(1)}`;
+      if (mult > 1.02) {
+        multBadge.textContent = `x${mult.toFixed(2)}`;
         multBadge.classList.remove('hidden');
       } else {
         multBadge.classList.add('hidden');
       }
 
-      const reqXp = state.playerLevel * 100;
+      const reqXp = Math.floor(100 * Math.pow(1.22, state.playerLevel - 1));
       const xpPct = Math.min(100, Math.floor((state.playerXp / reqXp) * 100));
       document.getElementById('hud-xp-bar').style.width = `${xpPct}%`;
 
@@ -3080,7 +4089,6 @@
       return `${s} сек`;
     }
 
-    // Точечное обновление кнопок покупки на экране персонажей без перерисовки картинок
     function syncDynamicUI() {
       if (currentTab === 'characters') {
         CHARACTERS_DATA.forEach(c => {
@@ -3100,6 +4108,16 @@
 
     function gameTick() {
       const dt = 0.25;
+      const now = Date.now();
+
+      if (Array.isArray(state.activeBoosters) && state.activeBoosters.length > 0) {
+        const prevLen = state.activeBoosters.length;
+        state.activeBoosters = state.activeBoosters.filter(b => b.endsAt > now);
+        if (state.activeBoosters.length !== prevLen && currentTab === 'shop' && shopSubTab === 'inventory') {
+          renderCurrentTab();
+        }
+      }
+
       const incPerSec = getTotalIncomePerSec();
 
       if (incPerSec > 0) {
@@ -3108,12 +4126,11 @@
         state.totalEarned += earned;
       }
 
-      // Производство ресурсов бизнесами
       let resourceChanged = false;
       BUSINESSES_DATA.forEach(b => {
         const bs = state.businesses[b.id];
         if (bs.level > 0) {
-          const speed = 3.5 + Math.min(18, bs.level * 1.1);
+          const speed = 2.5 + Math.min(14, bs.level * 0.85);
           bs.prodProgress += speed * dt;
           if (bs.prodProgress >= 100) {
             bs.prodProgress -= 100;
@@ -3127,16 +4144,16 @@
       updateHUD();
       syncDynamicUI();
 
-      // Обновление прогресс-баров бизнеса и автосохранение
       if (tickCounter % 4 === 0) {
-        if (currentTab === 'business' || (resourceChanged && currentTab === 'quests')) {
+        if (currentTab === 'business' || (resourceChanged && currentTab === 'quests') || (currentTab === 'shop' && shopSubTab === 'inventory')) {
           renderCurrentTab();
         }
-        // Автоматический запуск случайных событий раз в 60–90 сек при активной игре
-        if (incPerSec > 0 && (!state.activeEvent || state.activeEvent.endsAt <= Date.now())) {
+        checkAchievements();
+
+        if (incPerSec > 0 && (!state.activeEvent || state.activeEvent.endsAt <= now)) {
           randomEventCooldown -= 1;
           if (randomEventCooldown <= 0) {
-            randomEventCooldown = 65 + Math.floor(Math.random() * 30);
+            randomEventCooldown = 75 + Math.floor(Math.random() * 35);
             triggerRandomEvent(false);
           }
         }
@@ -3155,13 +4172,13 @@
         updateHUD();
         switchTab('home');
 
-        // Асинхронно подгружаем пользовательские фото из IndexedDB, если они были сохранены
+        setTimeout(showOfflineIncomeModalIfNeeded, 350);
+
         restoreSavedPhotoBlobs().then(() => {
           preloadCharacterPhotos();
           renderCurrentTab();
         });
 
-        // Обработчик скрытого поля для загрузки 1 фото
         const singleInput = document.getElementById('custom-skin-upload');
         if (singleInput) {
           singleInput.addEventListener('change', async (e) => {
@@ -3174,7 +4191,6 @@
           });
         }
 
-        // Обработчик пакетной загрузки
         const batchInput = document.getElementById('batch-char-upload');
         if (batchInput) {
           batchInput.addEventListener('change', async (e) => {
@@ -3183,7 +4199,6 @@
           });
         }
 
-        // Закрытие модального окна по клику на затемнённый фон
         const overlay = document.getElementById('modal-overlay');
         if (overlay) {
           overlay.addEventListener('click', (e) => {
@@ -3191,9 +4206,12 @@
           });
         }
 
-        // Запуск основного цикла игры
         setInterval(gameTick, 250);
         window.addEventListener('beforeunload', saveState);
+        window.addEventListener('pagehide', saveState);
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'hidden') saveState();
+        });
       } catch (err) {
         console.error('Ошибка запуска игры:', err);
       }
