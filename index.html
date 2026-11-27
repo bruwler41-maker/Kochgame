@@ -626,34 +626,57 @@
     let scDrawerOpen = false;
     let activeChallengeRun = null;
     let storageReady = false;
+    let storageDiag = { local: false, idb: false, session: false, winName: false, lastError: '' };
 
-    // Безопасная обёртка над IndexedDB (резервное хранилище на случай сброса/блокировки localStorage)
+    // Безопасная обёртка над IndexedDB (кэшируем одно соединение + таймаут, чтобы не зависало)
     const IDB_NAME = 'odintsovo_tycoon_db';
     const IDB_STORE = 'saves';
     const IDB_KEY = 'main_v3';
+    const WIN_NAME_PREFIX = 'ODINTSOVO_SAVE_V3::';
+    let cachedDbPromise = null;
 
     function openSaveDB() {
-      return new Promise((resolve) => {
+      if (cachedDbPromise) return cachedDbPromise;
+      cachedDbPromise = new Promise((resolve) => {
+        let settled = false;
+        const done = (val) => { if (!settled) { settled = true; resolve(val); } };
+        const timer = setTimeout(() => done(null), 1200);
         try {
-          if (!window.indexedDB) { resolve(null); return; }
+          if (!window.indexedDB) { clearTimeout(timer); done(null); return; }
           const req = indexedDB.open(IDB_NAME, 1);
           req.onupgradeneeded = (e) => {
             const db = e.target.result;
             if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
           };
-          req.onsuccess = (e) => resolve(e.target.result);
-          req.onerror = () => resolve(null);
-        } catch (e) { resolve(null); }
+          req.onsuccess = (e) => {
+            clearTimeout(timer);
+            storageDiag.idb = true;
+            done(e.target.result);
+          };
+          req.onerror = () => { clearTimeout(timer); done(null); };
+          req.onblocked = () => { clearTimeout(timer); done(null); };
+        } catch (e) {
+          clearTimeout(timer);
+          storageDiag.lastError = e.name || 'IDBError';
+          done(null);
+        }
       });
+      return cachedDbPromise;
     }
 
     async function idbSave(payload) {
       try {
         const db = await openSaveDB();
-        if (!db) return;
-        const tx = db.transaction(IDB_STORE, 'readwrite');
-        tx.objectStore(IDB_STORE).put(payload, IDB_KEY);
-      } catch (e) {}
+        if (!db) return false;
+        return await new Promise((resolve) => {
+          try {
+            const tx = db.transaction(IDB_STORE, 'readwrite');
+            tx.objectStore(IDB_STORE).put(payload, IDB_KEY);
+            tx.oncomplete = () => { storageDiag.idb = true; resolve(true); };
+            tx.onerror = () => resolve(false);
+          } catch (e) { resolve(false); }
+        });
+      } catch (e) { return false; }
     }
 
     async function idbLoad() {
@@ -661,16 +684,41 @@
         const db = await openSaveDB();
         if (!db) return null;
         return await new Promise((resolve) => {
-          const tx = db.transaction(IDB_STORE, 'readonly');
-          const req = tx.objectStore(IDB_STORE).get(IDB_KEY);
-          req.onsuccess = () => {
-            try {
-              resolve(typeof req.result === 'string' ? JSON.parse(req.result) : (req.result || null));
-            } catch (e) { resolve(null); }
-          };
-          req.onerror = () => resolve(null);
+          let settled = false;
+          const done = (val) => { if (!settled) { settled = true; resolve(val); } };
+          const timer = setTimeout(() => done(null), 1200);
+          try {
+            const tx = db.transaction(IDB_STORE, 'readonly');
+            const req = tx.objectStore(IDB_STORE).get(IDB_KEY);
+            req.onsuccess = () => {
+              clearTimeout(timer);
+              try {
+                done(typeof req.result === 'string' ? JSON.parse(req.result) : (req.result || null));
+              } catch (e) { done(null); }
+            };
+            req.onerror = () => { clearTimeout(timer); done(null); };
+          } catch (e) { clearTimeout(timer); done(null); }
         });
       } catch (e) { return null; }
+    }
+
+    function saveToWindowName(payload) {
+      try {
+        window.name = WIN_NAME_PREFIX + payload;
+        storageDiag.winName = true;
+        return true;
+      } catch (e) { return false; }
+    }
+
+    function loadFromWindowName() {
+      try {
+        if (typeof window.name === 'string' && window.name.startsWith(WIN_NAME_PREFIX)) {
+          const parsed = JSON.parse(window.name.slice(WIN_NAME_PREFIX.length));
+          storageDiag.winName = true;
+          return parsed;
+        }
+      } catch (e) {}
+      return null;
     }
 
     function getLocalDateKey(d = new Date()) {
@@ -740,24 +788,89 @@
       try {
         state.lastSavedAt = Date.now();
         const payload = JSON.stringify(state);
+        let savedLocal = false;
+        let savedSession = false;
+
         try {
           localStorage.setItem(SAVE_KEY, payload);
           localStorage.setItem(SAVE_BACKUP_KEY, payload);
-        } catch (e) {}
+          savedLocal = localStorage.getItem(SAVE_KEY) === payload;
+          storageDiag.local = savedLocal;
+        } catch (e) {
+          storageDiag.local = false;
+          storageDiag.lastError = e.name || 'LocalStorageBlocked';
+        }
+
+        try {
+          sessionStorage.setItem(SAVE_KEY, payload);
+          savedSession = true;
+          storageDiag.session = true;
+        } catch (e) {
+          storageDiag.session = false;
+        }
+
+        const savedWin = saveToWindowName(payload);
         idbSave(payload);
-        if (!silent) showToast('Прогресс сохранён', '✅');
-      } catch (e) {}
+
+        if (!silent) {
+          if (savedLocal) {
+            showToast('Прогресс сохранён в браузере', '✅');
+          } else if (savedSession || savedWin) {
+            showToast('Предпросмотр блокирует LocalStorage (сохранено только до закрытия вкладки)', '⚠️');
+          } else {
+            showToast('Браузер заблокировал все хранилища!', '❌');
+          }
+        }
+      } catch (e) {
+        storageDiag.lastError = e.message || 'SaveError';
+      }
     }
 
     function loadFromLocalStorage() {
       let parsed = null;
       const keys = [SAVE_KEY, SAVE_BACKUP_KEY, ...LEGACY_KEYS];
-      for (const k of keys) {
-        try {
+      try {
+        // Проверка доступности localStorage
+        const probeKey = '__odin_probe__';
+        localStorage.setItem(probeKey, '1');
+        localStorage.removeItem(probeKey);
+        storageDiag.local = true;
+
+        for (const k of keys) {
           const raw = localStorage.getItem(k);
           if (raw) { parsed = JSON.parse(raw); break; }
+        }
+        // Поиск любых старых ключей, если ранее использовалось другое имя
+        if (!parsed) {
+          for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k && k.toLowerCase().includes('odintsovo')) {
+              try {
+                const candidate = JSON.parse(localStorage.getItem(k));
+                if (candidate && typeof candidate === 'object' && ('money' in candidate || 'chars' in candidate)) {
+                  parsed = candidate;
+                  break;
+                }
+              } catch (e) {}
+            }
+          }
+        }
+      } catch (e) {
+        storageDiag.local = false;
+        storageDiag.lastError = e.name || 'LocalStorageBlocked';
+      }
+
+      if (!parsed) {
+        try {
+          const sRaw = sessionStorage.getItem(SAVE_KEY);
+          if (sRaw) { parsed = JSON.parse(sRaw); storageDiag.session = true; }
         } catch (e) {}
       }
+
+      if (!parsed) {
+        parsed = loadFromWindowName();
+      }
+
       if (parsed) {
         state = sanitizeState(parsed);
         return true;
@@ -2491,6 +2604,13 @@
     }
 
     function openSettingsModal() {
+      const storageStatusText = storageDiag.local
+        ? 'LocalStorage + IDB (постоянное ✓)'
+        : (storageDiag.idb
+            ? 'IndexedDB (постоянное ✓)'
+            : (storageDiag.winName || storageDiag.session
+                ? 'Только до закрытия вкладки (iframe блокирует LocalStorage)'
+                : `Заблокировано браузером (${storageDiag.lastError || 'SecurityError'})`));
       openModal(`
         <div class="space-y-3.5">
           <div class="flex items-center justify-between">
@@ -2503,6 +2623,9 @@
           <button onclick="saveGame(false)" class="w-full py-3 rounded-xl btn-primary font-extrabold text-xs">
             💾 Сохранить прогресс вручную
           </button>
+          <div class="bg-[#181818] border border-[#2C2C2C] rounded-xl p-2.5 text-[11px] text-[#B5B5B5] text-center">
+            Хранилище: <span class="text-white font-semibold">${storageStatusText}</span>
+          </div>
           <div class="text-[11px] text-[#8E8E8E] text-center">Версия сохранений: v${SAVE_VERSION} · Офлайн-лимит: 3 часа</div>
         </div>
       `);
@@ -2618,7 +2741,11 @@
     }
 
     // ИНИЦИАЛИЗАЦИЯ
-    window.addEventListener('DOMContentLoaded', async () => {
+    let appInitialized = false;
+    async function initApp() {
+      if (appInitialized) return;
+      appInitialized = true;
+
       const ov = document.getElementById('modal-overlay');
       if (ov) ov.addEventListener('click', (e) => { if (e.target === ov) closeModal(); });
 
@@ -2636,7 +2763,13 @@
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'hidden') saveGame(true);
       });
-    });
+    }
+
+    if (document.readyState === 'loading') {
+      window.addEventListener('DOMContentLoaded', initApp);
+    } else {
+      initApp();
+    }
   </script>
 </body>
 </html>
