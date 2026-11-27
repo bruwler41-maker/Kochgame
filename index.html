@@ -625,6 +625,53 @@
     let scPlaying = false;
     let scDrawerOpen = false;
     let activeChallengeRun = null;
+    let storageReady = false;
+
+    // Безопасная обёртка над IndexedDB (резервное хранилище на случай сброса/блокировки localStorage)
+    const IDB_NAME = 'odintsovo_tycoon_db';
+    const IDB_STORE = 'saves';
+    const IDB_KEY = 'main_v3';
+
+    function openSaveDB() {
+      return new Promise((resolve) => {
+        try {
+          if (!window.indexedDB) { resolve(null); return; }
+          const req = indexedDB.open(IDB_NAME, 1);
+          req.onupgradeneeded = (e) => {
+            const db = e.target.result;
+            if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
+          };
+          req.onsuccess = (e) => resolve(e.target.result);
+          req.onerror = () => resolve(null);
+        } catch (e) { resolve(null); }
+      });
+    }
+
+    async function idbSave(payload) {
+      try {
+        const db = await openSaveDB();
+        if (!db) return;
+        const tx = db.transaction(IDB_STORE, 'readwrite');
+        tx.objectStore(IDB_STORE).put(payload, IDB_KEY);
+      } catch (e) {}
+    }
+
+    async function idbLoad() {
+      try {
+        const db = await openSaveDB();
+        if (!db) return null;
+        return await new Promise((resolve) => {
+          const tx = db.transaction(IDB_STORE, 'readonly');
+          const req = tx.objectStore(IDB_STORE).get(IDB_KEY);
+          req.onsuccess = () => {
+            try {
+              resolve(typeof req.result === 'string' ? JSON.parse(req.result) : (req.result || null));
+            } catch (e) { resolve(null); }
+          };
+          req.onerror = () => resolve(null);
+        });
+      } catch (e) { return null; }
+    }
 
     function getLocalDateKey(d = new Date()) {
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -634,8 +681,15 @@
       const def = createDefaultState();
       if (!raw || typeof raw !== 'object') return def;
       const merged = { ...def, ...raw, saveVersion: SAVE_VERSION };
+      merged.money = Number.isFinite(Number(raw.money)) ? Math.max(0, Number(raw.money)) : def.money;
+      merged.xp = Number.isFinite(Number(raw.xp)) ? Math.max(0, Number(raw.xp)) : def.xp;
+      merged.playerLevel = Number.isFinite(Number(raw.playerLevel)) ? Math.max(1, Math.floor(Number(raw.playerLevel))) : def.playerLevel;
       merged.activeWorld = (merged.activeWorld === 2 && merged.world2Unlocked) ? 2 : 1;
-      merged.resources = { ...def.resources, ...(raw.resources || {}) };
+      merged.resources = { ...def.resources };
+      ['venik', 'gold', 'silver', 'pizza', 'cottage'].forEach(k => {
+        const v = raw.resources ? Number(raw.resources[k]) : 0;
+        merged.resources[k] = Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0;
+      });
       merged.stats = { ...def.stats, ...(raw.stats || {}) };
       merged.daily = { ...def.daily, ...(raw.daily || {}) };
       merged.inventory = { ...(raw.inventory || {}) };
@@ -657,6 +711,9 @@
       const w2Def = createWorld2Default();
       const rw2 = raw.world2 || {};
       merged.world2 = { ...w2Def, ...rw2 };
+      merged.world2.money = Number.isFinite(Number(rw2.money)) ? Math.max(0, Number(rw2.money)) : w2Def.money;
+      merged.world2.xp = Number.isFinite(Number(rw2.xp)) ? Math.max(0, Number(rw2.xp)) : w2Def.xp;
+      merged.world2.playerLevel = Number.isFinite(Number(rw2.playerLevel)) ? Math.max(1, Math.floor(Number(rw2.playerLevel))) : w2Def.playerLevel;
       merged.world2.inventory = { ...(rw2.inventory || {}) };
       merged.world2.caseHistory = Array.isArray(rw2.caseHistory) ? rw2.caseHistory.slice(0, 25) : [];
       merged.world2.activeBoosts = Array.isArray(rw2.activeBoosts) ? rw2.activeBoosts : [];
@@ -679,16 +736,20 @@
     }
 
     function saveGame(silent = true) {
+      if (!storageReady && silent) return;
       try {
         state.lastSavedAt = Date.now();
         const payload = JSON.stringify(state);
-        localStorage.setItem(SAVE_KEY, payload);
-        localStorage.setItem(SAVE_BACKUP_KEY, payload);
+        try {
+          localStorage.setItem(SAVE_KEY, payload);
+          localStorage.setItem(SAVE_BACKUP_KEY, payload);
+        } catch (e) {}
+        idbSave(payload);
         if (!silent) showToast('Прогресс сохранён', '✅');
       } catch (e) {}
     }
 
-    function loadGame() {
+    function loadFromLocalStorage() {
       let parsed = null;
       const keys = [SAVE_KEY, SAVE_BACKUP_KEY, ...LEGACY_KEYS];
       for (const k of keys) {
@@ -697,8 +758,28 @@
           if (raw) { parsed = JSON.parse(raw); break; }
         } catch (e) {}
       }
-      state = sanitizeState(parsed);
-      processOfflineIncome();
+      if (parsed) {
+        state = sanitizeState(parsed);
+        return true;
+      }
+      state = createDefaultState();
+      return false;
+    }
+
+    async function loadGame() {
+      const hadLocal = loadFromLocalStorage();
+      const idbParsed = await idbLoad();
+      if (idbParsed && typeof idbParsed === 'object') {
+        const idbTs = Number(idbParsed.lastSavedAt) || 0;
+        const localTs = Number(state.lastSavedAt) || 0;
+        if (!hadLocal || idbTs > localTs) {
+          state = sanitizeState(idbParsed);
+        }
+      }
+      if (hadLocal || idbParsed) {
+        processOfflineIncome();
+      }
+      storageReady = true;
       saveGame(true);
     }
 
@@ -2503,6 +2584,7 @@
       }
 
       // Авто-добыча ресурсов бизнесами Мира 1
+      let resourceMined = false;
       BUSINESSES_DATA.forEach(b => {
         const bs = state.businesses[b.id];
         if (bs.level > 0 && b.resourceDrop) {
@@ -2510,9 +2592,11 @@
           if (bs.prodProgress >= 100) {
             bs.prodProgress -= 100;
             state.resources[b.resourceDrop] = (state.resources[b.resourceDrop] || 0) + 1;
+            resourceMined = true;
           }
         }
       });
+      if (resourceMined) saveGame(true);
 
       // Доход Мира 2 (если открыт)
       if (state.world2Unlocked) {
@@ -2527,25 +2611,31 @@
 
       updateHUD();
       tickCounter++;
-      if (tickCounter % 25 === 0) saveGame(true); // Автосохранение каждые 5 секунд
+      if (tickCounter % 10 === 0) saveGame(true); // Автосохранение каждые 2 секунды
       if (tickCounter % 5 === 0 && (currentTab === 'quests' && state.activeWorld === 2)) {
         renderCurrentTab(); // Обновляем таймеры челленджей каждую секунду
       }
     }
 
     // ИНИЦИАЛИЗАЦИЯ
-    window.addEventListener('DOMContentLoaded', () => {
+    window.addEventListener('DOMContentLoaded', async () => {
       const ov = document.getElementById('modal-overlay');
       if (ov) ov.addEventListener('click', (e) => { if (e.target === ov) closeModal(); });
 
-      loadGame();
+      await loadGame();
       initVoicePool();
       initBgMusic();
       updateHUD();
       switchTab('home');
       showOfflineModalIfNeeded();
       setInterval(gameTick, 200);
+
+      // Надёжное сохранение при закрытии, перезагрузке или сворачивании на телефоне
       window.addEventListener('beforeunload', () => saveGame(true));
+      window.addEventListener('pagehide', () => saveGame(true));
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') saveGame(true);
+      });
     });
   </script>
 </body>
