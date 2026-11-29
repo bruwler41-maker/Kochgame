@@ -1,0 +1,1202 @@
+'use strict';
+
+const express = require('express');
+const crypto = require('crypto');
+const path = require('path');
+const fs = require('fs');
+const { Pool } = require('pg');
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+const ADMIN_LOGIN = 'KOCHBRATAN';
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
+
+// Допустимые сущности игры (серверная валидация, чтобы нельзя было выдать несуществующие объекты)
+const VALID_W1_CHARS = ['koch', 'kabel', 'tymofey', 'ronnie', 'panther'];
+const VALID_W2_CHARS = ['ne_nado', 'lopata', 'pereday_privet', 'fidi_midi', 'maksym', 'prizrak'];
+const VALID_W1_RESOURCES = ['venik', 'gold', 'silver', 'pizza', 'cottage'];
+const VALID_W1_ITEMS = [
+  'item_birch_leaf', 'item_school_badge', 'item_gold_coin', 'item_silver_ring',
+  'item_cheese_box', 'item_tactical_vest', 'item_banya_hat', 'item_gold_ingot',
+  'item_panther_glasses', 'item_odintsovo_crown', 'boost_kvass', 'boost_cheese_rush', 'boost_vip_party'
+];
+const VALID_W2_ITEMS = [
+  'w2_item_glasses', 'w2_item_shovel', 'w2_item_megaphone', 'w2_item_midi',
+  'w2_item_doll', 'w2_item_ghillie', 'w2_boost_tea', 'w2_boost_remix'
+];
+
+app.use(express.json({ limit: '1.5mb' }));
+app.use(express.static(__dirname));
+
+// =========================================================================
+// 1. ХЕШИРОВАНИЕ ПАРОЛЕЙ (SCRYPT) И ЗАЩИТА ОТ БРУТФОРСА
+// =========================================================================
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+function verifyPassword(password, storedHash) {
+  if (!storedHash || !storedHash.includes(':')) return false;
+  const [salt, keyHex] = storedHash.split(':');
+  const derived = crypto.scryptSync(password, salt, 64);
+  const keyBuf = Buffer.from(keyHex, 'hex');
+  if (derived.length !== keyBuf.length) return false;
+  return crypto.timingSafeEqual(derived, keyBuf);
+}
+
+function generateSessionToken() {
+  return crypto.randomBytes(32).toString('hex');
+}
+
+function hashToken(token) {
+  return crypto.createHmac('sha256', SESSION_SECRET).update(token).digest('hex');
+}
+
+// Ограничение частоты попыток входа (защита от подбора пароля)
+const rateLimits = new Map();
+function checkRateLimit(key, maxAttempts = 10, windowMs = 15 * 60 * 1000) {
+  const now = Date.now();
+  const entry = rateLimits.get(key);
+  if (!entry || now > entry.resetAt) {
+    rateLimits.set(key, { count: 1, resetAt: now + windowMs });
+    return { allowed: true };
+  }
+  if (entry.count >= maxAttempts) {
+    const minsLeft = Math.ceil((entry.resetAt - now) / 60000);
+    return { allowed: false, minsLeft };
+  }
+  entry.count += 1;
+  return { allowed: true };
+}
+
+function resetRateLimit(key) {
+  rateLimits.delete(key);
+}
+
+// =========================================================================
+// 2. СЛОЙ БАЗЫ ДАННЫХ (POSTGRESQL НА RENDER + ЛОКАЛЬНЫЙ ФАЙЛ КАК FALLBACK)
+// =========================================================================
+const usePostgres = Boolean(process.env.DATABASE_URL);
+let pool = null;
+
+// Локальное хранилище, если DATABASE_URL не задан (для локального запуска)
+const DATA_DIR = path.join(__dirname, 'data');
+const LOCAL_DB_FILE = path.join(DATA_DIR, 'db.json');
+let localDb = { users: [], sessions: [], promos: [], promo_redemptions: [], admin_logs: [], visitors: [], nextId: 1 };
+const activeVisitors = new Map(); // visitorId -> lastSeenTimestamp (онлайн сейчас)
+const knownVisitors = new Set();  // кэш уже записанных в БД посетителей
+
+function loadLocalDb() {
+  try {
+    if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+    if (fs.existsSync(LOCAL_DB_FILE)) {
+      localDb = JSON.parse(fs.readFileSync(LOCAL_DB_FILE, 'utf8'));
+      if (!Array.isArray(localDb.visitors)) localDb.visitors = [];
+    }
+  } catch (e) {
+    console.error('Ошибка чтения локальной БД:', e);
+  }
+}
+
+function saveLocalDb() {
+  try {
+    if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+    const tmp = `${LOCAL_DB_FILE}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(localDb, null, 2), 'utf8');
+    fs.renameSync(tmp, LOCAL_DB_FILE);
+  } catch (e) {
+    console.error('Ошибка записи локальной БД:', e);
+  }
+}
+
+async function initDatabase() {
+  if (usePostgres) {
+    pool = new Pool({
+      connectionString: process.env.DATABASE_URL,
+      ssl: process.env.PGSSL === 'false' ? false : { rejectUnauthorized: false }
+    });
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS users (
+        id SERIAL PRIMARY KEY,
+        nickname VARCHAR(32) NOT NULL,
+        nickname_lower VARCHAR(32) NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL,
+        role VARCHAR(16) NOT NULL DEFAULT 'user',
+        avatar TEXT,
+        game_state JSONB NOT NULL DEFAULT '{}'::jsonb,
+        pending_patches JSONB NOT NULL DEFAULT '[]'::jsonb,
+        w1_balance DOUBLE PRECISION NOT NULL DEFAULT 120,
+        w2_balance DOUBLE PRECISION NOT NULL DEFAULT 250,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE TABLE IF NOT EXISTS sessions (
+        token_hash VARCHAR(128) PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        expires_at TIMESTAMPTZ NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS promos (
+        id SERIAL PRIMARY KEY,
+        code VARCHAR(40) NOT NULL UNIQUE,
+        reward_type VARCHAR(24) NOT NULL,
+        reward_world INTEGER NOT NULL DEFAULT 1,
+        reward_target VARCHAR(64),
+        reward_amount DOUBLE PRECISION NOT NULL DEFAULT 0,
+        max_uses INTEGER NOT NULL DEFAULT 1,
+        used_count INTEGER NOT NULL DEFAULT 0,
+        is_active BOOLEAN NOT NULL DEFAULT TRUE,
+        created_by VARCHAR(32) NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE TABLE IF NOT EXISTS promo_redemptions (
+        id SERIAL PRIMARY KEY,
+        promo_id INTEGER NOT NULL REFERENCES promos(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        redeemed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (promo_id, user_id)
+      );
+      CREATE TABLE IF NOT EXISTS admin_logs (
+        id SERIAL PRIMARY KEY,
+        admin_nickname VARCHAR(32) NOT NULL,
+        target_nickname VARCHAR(32),
+        action VARCHAR(64) NOT NULL,
+        details TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE TABLE IF NOT EXISTS game_visitors (
+        visitor_id VARCHAR(64) PRIMARY KEY,
+        first_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+    console.log('✅ Подключено к PostgreSQL');
+  } else {
+    loadLocalDb();
+    console.log('⚠️ DATABASE_URL не задан — используется локальное хранилище data/db.json');
+  }
+
+  await ensureAdminAccount();
+}
+
+async function ensureAdminAccount() {
+  if (!ADMIN_PASSWORD) {
+    console.warn('⚠️ Переменная ADMIN_PASSWORD не задана! Задайте ADMIN_PASSWORD в настройках Render для входа под KOCHBRATAN.');
+    return;
+  }
+  const lower = ADMIN_LOGIN.toLowerCase();
+  const pwHash = hashPassword(ADMIN_PASSWORD);
+
+  if (usePostgres) {
+    const existing = await pool.query('SELECT id FROM users WHERE nickname_lower = $1', [lower]);
+    if (existing.rows.length === 0) {
+      await pool.query(
+        `INSERT INTO users (nickname, nickname_lower, password_hash, role, game_state, w1_balance, w2_balance)
+         VALUES ($1, $2, $3, 'admin', $4::jsonb, 120, 250)`,
+        [ADMIN_LOGIN, lower, pwHash, JSON.stringify({})]
+      );
+      console.log(`✅ Создан аккаунт администратора ${ADMIN_LOGIN}`);
+    } else {
+      await pool.query(
+        `UPDATE users SET role = 'admin', password_hash = $1 WHERE nickname_lower = $2`,
+        [pwHash, lower]
+      );
+      console.log(`✅ Права администратора ${ADMIN_LOGIN} подтверждены`);
+    }
+  } else {
+    let admin = localDb.users.find(u => u.nickname_lower === lower);
+    if (!admin) {
+      admin = {
+        id: localDb.nextId++,
+        nickname: ADMIN_LOGIN,
+        nickname_lower: lower,
+        password_hash: pwHash,
+        role: 'admin',
+        avatar: null,
+        game_state: {},
+        pending_patches: [],
+        w1_balance: 120,
+        w2_balance: 250,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString()
+      };
+      localDb.users.push(admin);
+    } else {
+      admin.role = 'admin';
+      admin.password_hash = pwHash;
+    }
+    saveLocalDb();
+  }
+}
+
+// =========================================================================
+// 3. ПРИМЕНЕНИЕ СЕРВЕРНЫХ ПАТЧЕЙ (ВЫДАЧА/СНЯТИЕ ОТ АДМИНА И ПРОМОКОДЫ)
+// =========================================================================
+function ensureStateSkeleton(gs) {
+  const s = (gs && typeof gs === 'object') ? { ...gs } : {};
+  if (!Number.isFinite(Number(s.money))) s.money = 120;
+  if (!s.chars || typeof s.chars !== 'object') s.chars = {};
+  if (!s.resources || typeof s.resources !== 'object') s.resources = { venik: 0, gold: 0, silver: 0, pizza: 0, cottage: 0 };
+  if (!s.inventory || typeof s.inventory !== 'object') s.inventory = {};
+  if (!s.world2 || typeof s.world2 !== 'object') s.world2 = { money: 250, chars: {}, businesses: {}, inventory: {} };
+  if (!Number.isFinite(Number(s.world2.money))) s.world2.money = 250;
+  if (!s.world2.chars || typeof s.world2.chars !== 'object') s.world2.chars = {};
+  if (!s.world2.inventory || typeof s.world2.inventory !== 'object') s.world2.inventory = {};
+  return s;
+}
+
+function applyPatchToState(rawState, patch) {
+  const s = ensureStateSkeleton(rawState);
+  let note = patch.note || '';
+
+  if (patch.type === 'money') {
+    const amt = Number(patch.amount) || 0;
+    if (patch.world === 2) {
+      s.world2.money = Math.max(0, (Number(s.world2.money) || 0) + amt);
+    } else {
+      s.money = Math.max(0, (Number(s.money) || 0) + amt);
+    }
+  } else if (patch.type === 'char') {
+    const cid = patch.charId;
+    if (patch.world === 2) {
+      if (!s.world2.chars[cid]) s.world2.chars[cid] = { level: 0, rarity: 0, skillReadyAt: 0, skillActiveUntil: 0 };
+      if ((s.world2.chars[cid].level || 0) <= 0) s.world2.chars[cid].level = 1;
+    } else {
+      if (!s.chars[cid]) s.chars[cid] = { level: 0, rarity: 1, skillReadyAt: 0, skillActiveUntil: 0 };
+      if ((s.chars[cid].level || 0) <= 0) s.chars[cid].level = 1;
+    }
+  } else if (patch.type === 'item') {
+    const qty = Math.max(1, Math.floor(Number(patch.amount) || 1));
+    if (patch.world === 2) {
+      s.world2.inventory[patch.itemId] = (s.world2.inventory[patch.itemId] || 0) + qty;
+    } else {
+      s.inventory[patch.itemId] = (s.inventory[patch.itemId] || 0) + qty;
+    }
+  } else if (patch.type === 'resource') {
+    const qty = Math.max(1, Math.floor(Number(patch.amount) || 1));
+    s.resources[patch.itemId] = (s.resources[patch.itemId] || 0) + qty;
+  }
+
+  return { state: s, note };
+}
+
+function applyAllPatches(rawState, patches) {
+  let s = ensureStateSkeleton(rawState);
+  const notes = [];
+  if (Array.isArray(patches)) {
+    for (const p of patches) {
+      const res = applyPatchToState(s, p);
+      s = res.state;
+      if (res.note) notes.push(res.note);
+    }
+  }
+  return { state: s, notes };
+}
+
+function extractBalances(gs) {
+  const s = ensureStateSkeleton(gs);
+  return {
+    w1: Math.max(0, Number(s.money) || 0),
+    w2: Math.max(0, Number(s.world2?.money) || 0)
+  };
+}
+
+function sanitizeUserPublic(u) {
+  const gs = ensureStateSkeleton(u.game_state);
+  return {
+    id: u.id,
+    nickname: u.nickname,
+    avatar: u.avatar || null,
+    isAdmin: u.role === 'admin',
+    w1Balance: Math.max(0, Number(u.w1_balance ?? gs.money) || 0),
+    w2Balance: Math.max(0, Number(u.w2_balance ?? gs.world2?.money) || 0),
+    createdAt: u.created_at
+  };
+}
+
+function validateNickname(nick) {
+  if (typeof nick !== 'string') return 'Укажите никнейм.';
+  const trimmed = nick.trim();
+  if (trimmed.length < 3 || trimmed.length > 20) return 'Никнейм должен быть от 3 до 20 символов.';
+  if (!/^[a-zA-Zа-яА-ЯёЁ0-9_-]+$/.test(trimmed)) return 'Никнейм может содержать только буквы, цифры, _ и -.';
+  return null;
+}
+
+// =========================================================================
+// 4. MIDDLEWARE АВТОРИЗАЦИИ И АДМИНА
+// =========================================================================
+function getTokenFromReq(req) {
+  const auth = req.headers.authorization || '';
+  if (auth.startsWith('Bearer ')) return auth.slice(7).trim();
+  return null;
+}
+
+async function getUserByToken(token) {
+  if (!token) return null;
+  const tokenHash = hashToken(token);
+  const now = new Date();
+
+  if (usePostgres) {
+    const res = await pool.query(
+      `SELECT u.* FROM sessions s
+       JOIN users u ON u.id = s.user_id
+       WHERE s.token_hash = $1 AND s.expires_at > NOW()`,
+      [tokenHash]
+    );
+    return res.rows[0] || null;
+  } else {
+    const sess = localDb.sessions.find(s => s.token_hash === tokenHash && new Date(s.expires_at) > now);
+    if (!sess) return null;
+    return localDb.users.find(u => u.id === sess.user_id) || null;
+  }
+}
+
+async function requireAuth(req, res, next) {
+  try {
+    const token = getTokenFromReq(req);
+    const user = await getUserByToken(token);
+    if (!user) return res.status(401).json({ error: 'Требуется авторизация.' });
+    req.user = user;
+    req.token = token;
+    next();
+  } catch (e) {
+    res.status(500).json({ error: 'Ошибка проверки сессии.' });
+  }
+}
+
+function requireAdmin(req, res, next) {
+  if (!req.user || req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Доступ запрещён. Только для администратора.' });
+  }
+  next();
+}
+
+async function createSession(userId) {
+  const token = generateSessionToken();
+  const tokenHash = hashToken(token);
+  const expiresAt = new Date(Date.now() + 30 * 24 * 3600 * 1000); // 30 дней
+
+  if (usePostgres) {
+    await pool.query(
+      'INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)',
+      [tokenHash, userId, expiresAt]
+    );
+  } else {
+    localDb.sessions.push({ token_hash: tokenHash, user_id: userId, created_at: new Date().toISOString(), expires_at: expiresAt.toISOString() });
+    saveLocalDb();
+  }
+  return token;
+}
+
+async function addAdminLog(adminNick, targetNick, action, details) {
+  if (usePostgres) {
+    await pool.query(
+      'INSERT INTO admin_logs (admin_nickname, target_nickname, action, details) VALUES ($1, $2, $3, $4)',
+      [adminNick, targetNick || null, action, details]
+    );
+  } else {
+    localDb.admin_logs.unshift({
+      id: localDb.nextId++,
+      admin_nickname: adminNick,
+      target_nickname: targetNick || null,
+      action,
+      details,
+      created_at: new Date().toISOString()
+    });
+    if (localDb.admin_logs.length > 200) localDb.admin_logs.pop();
+    saveLocalDb();
+  }
+}
+
+// =========================================================================
+// 5. РОУТЫ РЕГИСТРАЦИИ, АВТОРИЗАЦИИ И ПРОФИЛЯ
+// =========================================================================
+app.post('/api/auth/register', async (req, res) => {
+  try {
+    const ip = req.ip || 'unknown';
+    const rl = checkRateLimit(`reg:${ip}`, 10, 15 * 60 * 1000);
+    if (!rl.allowed) return res.status(429).json({ error: `Слишком много попыток. Подождите ${rl.minsLeft} мин.` });
+
+    const { nickname, password, initialState } = req.body || {};
+    const nickErr = validateNickname(nickname);
+    if (nickErr) return res.status(400).json({ error: nickErr });
+    if (typeof password !== 'string' || password.length < 6 || password.length > 64) {
+      return res.status(400).json({ error: 'Пароль должен быть от 6 до 64 символов.' });
+    }
+
+    const cleanNick = nickname.trim();
+    const lower = cleanNick.toLowerCase();
+    const pwHash = hashPassword(password);
+    const safeState = ensureStateSkeleton(initialState);
+    const bal = extractBalances(safeState);
+
+    let user;
+    if (usePostgres) {
+      const exists = await pool.query('SELECT id FROM users WHERE nickname_lower = $1', [lower]);
+      if (exists.rows.length > 0) return res.status(409).json({ error: 'Этот никнейм уже занят.' });
+      const ins = await pool.query(
+        `INSERT INTO users (nickname, nickname_lower, password_hash, role, game_state, w1_balance, w2_balance)
+         VALUES ($1, $2, $3, 'user', $4::jsonb, $5, $6) RETURNING *`,
+        [cleanNick, lower, pwHash, JSON.stringify(safeState), bal.w1, bal.w2]
+      );
+      user = ins.rows[0];
+    } else {
+      if (localDb.users.some(u => u.nickname_lower === lower)) {
+        return res.status(409).json({ error: 'Этот никнейм уже занят.' });
+      }
+      user = {
+        id: localDb.nextId++,
+        nickname: cleanNick,
+        nickname_lower: lower,
+        password_hash: pwHash,
+        role: 'user',
+        avatar: null,
+        game_state: safeState,
+        pending_patches: [],
+        w1_balance: bal.w1,
+        w2_balance: bal.w2,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString()
+      };
+      localDb.users.push(user);
+      saveLocalDb();
+    }
+
+    const token = await createSession(user.id);
+    res.json({ token, user: sanitizeUserPublic(user), gameState: user.game_state });
+  } catch (e) {
+    console.error('Register error:', e);
+    res.status(500).json({ error: 'Ошибка регистрации.' });
+  }
+});
+
+app.post('/api/auth/login', async (req, res) => {
+  try {
+    const ip = req.ip || 'unknown';
+    const { nickname, password } = req.body || {};
+    const lower = typeof nickname === 'string' ? nickname.trim().toLowerCase() : '';
+    const rl = checkRateLimit(`login:${ip}:${lower}`, 8, 10 * 60 * 1000);
+    if (!rl.allowed) return res.status(429).json({ error: `Слишком много неудачных попыток. Попробуйте через ${rl.minsLeft} мин.` });
+
+    if (!lower || typeof password !== 'string') {
+      return res.status(400).json({ error: 'Введите никнейм и пароль.' });
+    }
+
+    let user;
+    if (usePostgres) {
+      const r = await pool.query('SELECT * FROM users WHERE nickname_lower = $1', [lower]);
+      user = r.rows[0];
+    } else {
+      user = localDb.users.find(u => u.nickname_lower === lower);
+    }
+
+    if (!user || !verifyPassword(password, user.password_hash)) {
+      return res.status(401).json({ error: 'Неверный никнейм или пароль.' });
+    }
+
+    resetRateLimit(`login:${ip}:${lower}`);
+
+    // Применяем отложенные патчи (если админ выдавал награды пока игрок был офлайн)
+    const { state: patchedState, notes } = applyAllPatches(user.game_state, user.pending_patches);
+    const bal = extractBalances(patchedState);
+    if (Array.isArray(user.pending_patches) && user.pending_patches.length > 0) {
+      if (usePostgres) {
+        await pool.query(
+          `UPDATE users SET game_state = $1::jsonb, pending_patches = '[]'::jsonb, w1_balance = $2, w2_balance = $3, updated_at = NOW() WHERE id = $4`,
+          [JSON.stringify(patchedState), bal.w1, bal.w2, user.id]
+        );
+      } else {
+        user.game_state = patchedState;
+        user.pending_patches = [];
+        user.w1_balance = bal.w1;
+        user.w2_balance = bal.w2;
+        saveLocalDb();
+      }
+      user.game_state = patchedState;
+      user.w1_balance = bal.w1;
+      user.w2_balance = bal.w2;
+    }
+
+    const token = await createSession(user.id);
+    res.json({ token, user: sanitizeUserPublic(user), gameState: user.game_state, notifications: notes });
+  } catch (e) {
+    console.error('Login error:', e);
+    res.status(500).json({ error: 'Ошибка входа.' });
+  }
+});
+
+app.post('/api/auth/logout', requireAuth, async (req, res) => {
+  try {
+    const tokenHash = hashToken(req.token);
+    if (usePostgres) {
+      await pool.query('DELETE FROM sessions WHERE token_hash = $1', [tokenHash]);
+    } else {
+      localDb.sessions = localDb.sessions.filter(s => s.token_hash !== tokenHash);
+      saveLocalDb();
+    }
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: 'Ошибка выхода.' });
+  }
+});
+
+app.get('/api/auth/me', requireAuth, async (req, res) => {
+  try {
+    const user = req.user;
+    const { state: patchedState, notes } = applyAllPatches(user.game_state, user.pending_patches);
+    const bal = extractBalances(patchedState);
+    if (Array.isArray(user.pending_patches) && user.pending_patches.length > 0) {
+      if (usePostgres) {
+        await pool.query(
+          `UPDATE users SET game_state = $1::jsonb, pending_patches = '[]'::jsonb, w1_balance = $2, w2_balance = $3, updated_at = NOW() WHERE id = $4`,
+          [JSON.stringify(patchedState), bal.w1, bal.w2, user.id]
+        );
+      } else {
+        user.game_state = patchedState;
+        user.pending_patches = [];
+        user.w1_balance = bal.w1;
+        user.w2_balance = bal.w2;
+        saveLocalDb();
+      }
+    }
+    res.json({ user: sanitizeUserPublic({ ...user, w1_balance: bal.w1, w2_balance: bal.w2 }), gameState: patchedState, notifications: notes });
+  } catch (e) {
+    res.status(500).json({ error: 'Ошибка загрузки профиля.' });
+  }
+});
+
+// Синхронизация игрового прогресса с сервером (с сохранением админских патчей)
+app.post('/api/game/sync', requireAuth, async (req, res) => {
+  try {
+    const incoming = req.body?.gameState;
+    if (!incoming || typeof incoming !== 'object') {
+      return res.status(400).json({ error: 'Некорректные данные сохранения.' });
+    }
+
+    if (usePostgres) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const row = await client.query('SELECT pending_patches FROM users WHERE id = $1 FOR UPDATE', [req.user.id]);
+        const patches = row.rows[0]?.pending_patches || [];
+        const { state: finalState, notes } = applyAllPatches(incoming, patches);
+        const bal = extractBalances(finalState);
+        await client.query(
+          `UPDATE users SET game_state = $1::jsonb, pending_patches = '[]'::jsonb, w1_balance = $2, w2_balance = $3, updated_at = NOW() WHERE id = $4`,
+          [JSON.stringify(finalState), bal.w1, bal.w2, req.user.id]
+        );
+        await client.query('COMMIT');
+        res.json({ ok: true, patched: notes.length > 0, gameState: notes.length > 0 ? finalState : undefined, notifications: notes });
+      } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+      } finally {
+        client.release();
+      }
+    } else {
+      const u = localDb.users.find(x => x.id === req.user.id);
+      const { state: finalState, notes } = applyAllPatches(incoming, u.pending_patches);
+      const bal = extractBalances(finalState);
+      u.game_state = finalState;
+      u.pending_patches = [];
+      u.w1_balance = bal.w1;
+      u.w2_balance = bal.w2;
+      u.updated_at = new Date().toISOString();
+      saveLocalDb();
+      res.json({ ok: true, patched: notes.length > 0, gameState: notes.length > 0 ? finalState : undefined, notifications: notes });
+    }
+  } catch (e) {
+    res.status(500).json({ error: 'Ошибка синхронизации.' });
+  }
+});
+
+// Смена никнейма
+app.put('/api/profile/nickname', requireAuth, async (req, res) => {
+  try {
+    const newNick = req.body?.nickname;
+    const err = validateNickname(newNick);
+    if (err) return res.status(400).json({ error: err });
+    const clean = newNick.trim();
+    const lower = clean.toLowerCase();
+
+    if (req.user.role === 'admin' && lower !== ADMIN_LOGIN.toLowerCase()) {
+      return res.status(400).json({ error: 'Никнейм главного администратора изменить нельзя.' });
+    }
+
+    if (usePostgres) {
+      const dup = await pool.query('SELECT id FROM users WHERE nickname_lower = $1 AND id <> $2', [lower, req.user.id]);
+      if (dup.rows.length > 0) return res.status(409).json({ error: 'Этот никнейм уже занят другим игроком.' });
+      await pool.query('UPDATE users SET nickname = $1, nickname_lower = $2, updated_at = NOW() WHERE id = $3', [clean, lower, req.user.id]);
+    } else {
+      if (localDb.users.some(u => u.nickname_lower === lower && u.id !== req.user.id)) {
+        return res.status(409).json({ error: 'Этот никнейм уже занят другим игроком.' });
+      }
+      const u = localDb.users.find(x => x.id === req.user.id);
+      u.nickname = clean;
+      u.nickname_lower = lower;
+      saveLocalDb();
+    }
+    res.json({ ok: true, nickname: clean });
+  } catch (e) {
+    res.status(500).json({ error: 'Ошибка смены никнейма.' });
+  }
+});
+
+// Смена пароля (с проверкой текущего)
+app.put('/api/profile/password', requireAuth, async (req, res) => {
+  try {
+    const { currentPassword, newPassword, confirmPassword } = req.body || {};
+    if (!currentPassword || !verifyPassword(currentPassword, req.user.password_hash)) {
+      return res.status(400).json({ error: 'Текущий пароль указан неверно.' });
+    }
+    if (typeof newPassword !== 'string' || newPassword.length < 6 || newPassword.length > 64) {
+      return res.status(400).json({ error: 'Новый пароль должен быть от 6 до 64 символов.' });
+    }
+    if (newPassword !== confirmPassword) {
+      return res.status(400).json({ error: 'Подтверждение пароля не совпадает.' });
+    }
+
+    const newHash = hashPassword(newPassword);
+    if (usePostgres) {
+      await pool.query('UPDATE users SET password_hash = $1, updated_at = NOW() WHERE id = $2', [newHash, req.user.id]);
+    } else {
+      const u = localDb.users.find(x => x.id === req.user.id);
+      u.password_hash = newHash;
+      saveLocalDb();
+    }
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: 'Ошибка смены пароля.' });
+  }
+});
+
+// Загрузка / замена аватарки (JPG, PNG, WEBP, ограничение размера)
+app.put('/api/profile/avatar', requireAuth, async (req, res) => {
+  try {
+    const { avatar } = req.body || {};
+    if (typeof avatar !== 'string' || !/^data:image\/(jpeg|jpg|png|webp);base64,/.test(avatar)) {
+      return res.status(400).json({ error: 'Поддерживаются только изображения JPG, PNG и WEBP.' });
+    }
+    if (avatar.length > 550 * 1024) {
+      return res.status(400).json({ error: 'Файл слишком большой. Максимальный размер ~400 КБ.' });
+    }
+
+    if (usePostgres) {
+      await pool.query('UPDATE users SET avatar = $1, updated_at = NOW() WHERE id = $2', [avatar, req.user.id]);
+    } else {
+      const u = localDb.users.find(x => x.id === req.user.id);
+      u.avatar = avatar;
+      saveLocalDb();
+    }
+    res.json({ ok: true, avatar });
+  } catch (e) {
+    res.status(500).json({ error: 'Ошибка сохранения аватарки.' });
+  }
+});
+
+app.delete('/api/profile/avatar', requireAuth, async (req, res) => {
+  try {
+    if (usePostgres) {
+      await pool.query('UPDATE users SET avatar = NULL, updated_at = NOW() WHERE id = $1', [req.user.id]);
+    } else {
+      const u = localDb.users.find(x => x.id === req.user.id);
+      u.avatar = null;
+      saveLocalDb();
+    }
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: 'Ошибка удаления аватарки.' });
+  }
+});
+
+// =========================================================================
+// 6. ПРОМОКОДЫ (СЕРВЕРНАЯ ПРОВЕРКА И ТРАНЗАКЦИОННАЯ ВЫДАЧА)
+// =========================================================================
+app.post('/api/promo/redeem', requireAuth, async (req, res) => {
+  try {
+    const rawCode = typeof req.body?.code === 'string' ? req.body.code.trim().toUpperCase() : '';
+    if (!rawCode) return res.status(400).json({ error: 'Введите промокод.' });
+
+    if (usePostgres) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const pRes = await client.query('SELECT * FROM promos WHERE UPPER(code) = $1 FOR UPDATE', [rawCode]);
+        const promo = pRes.rows[0];
+        if (!promo) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Промокод не найден.' }); }
+        if (!promo.is_active) { await client.query('ROLLBACK'); return res.status(400).json({ error: 'Этот промокод отключён.' }); }
+        if (promo.used_count >= promo.max_uses) { await client.query('ROLLBACK'); return res.status(400).json({ error: 'Лимит активаций промокода исчерпан.' }); }
+
+        const usedCheck = await client.query('SELECT id FROM promo_redemptions WHERE promo_id = $1 AND user_id = $2', [promo.id, req.user.id]);
+        if (usedCheck.rows.length > 0) { await client.query('ROLLBACK'); return res.status(400).json({ error: 'Вы уже активировали этот промокод.' }); }
+
+        const uRes = await client.query('SELECT game_state, pending_patches FROM users WHERE id = $1 FOR UPDATE', [req.user.id]);
+        const base = applyAllPatches(uRes.rows[0].game_state, uRes.rows[0].pending_patches).state;
+        const patch = {
+          type: promo.reward_type,
+          world: promo.reward_world,
+          amount: Number(promo.reward_amount),
+          charId: promo.reward_target,
+          itemId: promo.reward_target
+        };
+        const { state: updatedState } = applyPatchToState(base, patch);
+        const bal = extractBalances(updatedState);
+
+        await client.query('INSERT INTO promo_redemptions (promo_id, user_id) VALUES ($1, $2)', [promo.id, req.user.id]);
+        await client.query('UPDATE promos SET used_count = used_count + 1 WHERE id = $1', [promo.id]);
+        await client.query(
+          `UPDATE users SET game_state = $1::jsonb, pending_patches = '[]'::jsonb, w1_balance = $2, w2_balance = $3, updated_at = NOW() WHERE id = $4`,
+          [JSON.stringify(updatedState), bal.w1, bal.w2, req.user.id]
+        );
+        await client.query('COMMIT');
+        res.json({ ok: true, message: `Промокод ${promo.code} активирован!`, gameState: updatedState });
+      } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+      } finally {
+        client.release();
+      }
+    } else {
+      const promo = localDb.promos.find(p => p.code.toUpperCase() === rawCode);
+      if (!promo) return res.status(404).json({ error: 'Промокод не найден.' });
+      if (!promo.is_active) return res.status(400).json({ error: 'Этот промокод отключён.' });
+      if (promo.used_count >= promo.max_uses) return res.status(400).json({ error: 'Лимит активаций промокода исчерпан.' });
+      if (localDb.promo_redemptions.some(r => r.promo_id === promo.id && r.user_id === req.user.id)) {
+        return res.status(400).json({ error: 'Вы уже активировали этот промокод.' });
+      }
+      const u = localDb.users.find(x => x.id === req.user.id);
+      const base = applyAllPatches(u.game_state, u.pending_patches).state;
+      const { state: updatedState } = applyPatchToState(base, {
+        type: promo.reward_type,
+        world: promo.reward_world,
+        amount: Number(promo.reward_amount),
+        charId: promo.reward_target,
+        itemId: promo.reward_target
+      });
+      const bal = extractBalances(updatedState);
+      u.game_state = updatedState;
+      u.pending_patches = [];
+      u.w1_balance = bal.w1;
+      u.w2_balance = bal.w2;
+      promo.used_count += 1;
+      localDb.promo_redemptions.push({ id: localDb.nextId++, promo_id: promo.id, user_id: req.user.id, redeemed_at: new Date().toISOString() });
+      saveLocalDb();
+      res.json({ ok: true, message: `Промокод ${promo.code} активирован!`, gameState: updatedState });
+    }
+  } catch (e) {
+    console.error('Promo redeem error:', e);
+    res.status(500).json({ error: 'Ошибка активации промокода.' });
+  }
+});
+
+// =========================================================================
+// 7. ТАБЛИЦА ЛИДЕРОВ (ПО МИРУ 1 И МИРУ 2, БЕЗ ПРИВАТНЫХ ДАННЫХ)
+// =========================================================================
+app.get('/api/leaderboard', async (req, res) => {
+  try {
+    const world = Number(req.query.world) === 2 ? 2 : 1;
+    if (usePostgres) {
+      const col = world === 2 ? 'w2_balance' : 'w1_balance';
+      const r = await pool.query(
+        `SELECT id, nickname, avatar, ${col} AS balance
+         FROM users
+         ORDER BY ${col} DESC, id ASC
+         LIMIT 50`
+      );
+      res.json({
+        world,
+        leaders: r.rows.map((row, idx) => ({
+          rank: idx + 1,
+          nickname: row.nickname,
+          avatar: row.avatar || null,
+          balance: Number(row.balance) || 0
+        }))
+      });
+    } else {
+      const sorted = [...localDb.users]
+        .sort((a, b) => (world === 2 ? (b.w2_balance - a.w2_balance) : (b.w1_balance - a.w1_balance)))
+        .slice(0, 50);
+      res.json({
+        world,
+        leaders: sorted.map((u, idx) => ({
+          rank: idx + 1,
+          nickname: u.nickname,
+          avatar: u.avatar || null,
+          balance: Number(world === 2 ? u.w2_balance : u.w1_balance) || 0
+        }))
+      });
+    }
+  } catch (e) {
+    res.status(500).json({ error: 'Ошибка загрузки таблицы лидеров.' });
+  }
+});
+
+// =========================================================================
+// 8. АДМИН-ПАНЕЛЬ (ПРОВЕРКА ПРАВ НА СЕРВЕРЕ ДЛЯ КАЖДОГО ЗАПРОСА)
+// =========================================================================
+app.get('/api/admin/promos', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    if (usePostgres) {
+      const r = await pool.query('SELECT * FROM promos ORDER BY created_at DESC');
+      res.json({ promos: r.rows });
+    } else {
+      res.json({ promos: localDb.promos });
+    }
+  } catch (e) {
+    res.status(500).json({ error: 'Ошибка загрузки промокодов.' });
+  }
+});
+
+app.post('/api/admin/promos', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const { code, rewardType, rewardWorld, rewardTarget, rewardAmount, maxUses } = req.body || {};
+    const cleanCode = typeof code === 'string' ? code.trim().toUpperCase() : '';
+    if (cleanCode.length < 3 || cleanCode.length > 32) return res.status(400).json({ error: 'Название промокода: от 3 до 32 символов.' });
+    if (!['money', 'char', 'item', 'resource'].includes(rewardType)) return res.status(400).json({ error: 'Неверный тип награды.' });
+    const world = Number(rewardWorld) === 2 ? 2 : 1;
+    const uses = Math.max(1, Math.min(100000, Math.floor(Number(maxUses) || 1)));
+    const amount = Math.max(0, Number(rewardAmount) || 0);
+
+    if (rewardType === 'money' && amount <= 0) return res.status(400).json({ error: 'Укажите сумму больше 0.' });
+    if (rewardType === 'char') {
+      const valid = world === 2 ? VALID_W2_CHARS : VALID_W1_CHARS;
+      if (!valid.includes(rewardTarget)) return res.status(400).json({ error: 'Неверный персонаж для выбранного мира.' });
+    }
+    if (rewardType === 'item') {
+      const valid = world === 2 ? VALID_W2_ITEMS : VALID_W1_ITEMS;
+      if (!valid.includes(rewardTarget)) return res.status(400).json({ error: 'Неверный предмет для выбранного мира.' });
+    }
+    if (rewardType === 'resource' && !VALID_W1_RESOURCES.includes(rewardTarget)) {
+      return res.status(400).json({ error: 'Неверный ресурс Мира 1.' });
+    }
+
+    if (usePostgres) {
+      const dup = await pool.query('SELECT id FROM promos WHERE UPPER(code) = $1', [cleanCode]);
+      if (dup.rows.length > 0) return res.status(409).json({ error: 'Промокод с таким названием уже существует.' });
+      await pool.query(
+        `INSERT INTO promos (code, reward_type, reward_world, reward_target, reward_amount, max_uses, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [cleanCode, rewardType, world, rewardTarget || null, amount || 1, uses, req.user.nickname]
+      );
+    } else {
+      if (localDb.promos.some(p => p.code.toUpperCase() === cleanCode)) {
+        return res.status(409).json({ error: 'Промокод с таким названием уже существует.' });
+      }
+      localDb.promos.unshift({
+        id: localDb.nextId++,
+        code: cleanCode,
+        reward_type: rewardType,
+        reward_world: world,
+        reward_target: rewardTarget || null,
+        reward_amount: amount || 1,
+        max_uses: uses,
+        used_count: 0,
+        is_active: true,
+        created_by: req.user.nickname,
+        created_at: new Date().toISOString()
+      });
+      saveLocalDb();
+    }
+
+    await addAdminLog(req.user.nickname, null, 'CREATE_PROMO', `Создан промокод ${cleanCode} (${rewardType}, Мир ${world}, активаций: ${uses})`);
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: 'Ошибка создания промокода.' });
+  }
+});
+
+app.patch('/api/admin/promos/:id/toggle', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (usePostgres) {
+      const r = await pool.query('UPDATE promos SET is_active = NOT is_active WHERE id = $1 RETURNING code, is_active', [id]);
+      if (!r.rows[0]) return res.status(404).json({ error: 'Промокод не найден.' });
+      await addAdminLog(req.user.nickname, null, 'TOGGLE_PROMO', `Промокод ${r.rows[0].code}: ${r.rows[0].is_active ? 'включён' : 'отключён'}`);
+    } else {
+      const p = localDb.promos.find(x => x.id === id);
+      if (!p) return res.status(404).json({ error: 'Промокод не найден.' });
+      p.is_active = !p.is_active;
+      saveLocalDb();
+      await addAdminLog(req.user.nickname, null, 'TOGGLE_PROMO', `Промокод ${p.code}: ${p.is_active ? 'включён' : 'отключён'}`);
+    }
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: 'Ошибка изменения промокода.' });
+  }
+});
+
+app.delete('/api/admin/promos/:id', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (usePostgres) {
+      const r = await pool.query('DELETE FROM promos WHERE id = $1 RETURNING code', [id]);
+      if (!r.rows[0]) return res.status(404).json({ error: 'Промокод не найден.' });
+      await addAdminLog(req.user.nickname, null, 'DELETE_PROMO', `Удалён промокод ${r.rows[0].code}`);
+    } else {
+      const idx = localDb.promos.findIndex(x => x.id === id);
+      if (idx === -1) return res.status(404).json({ error: 'Промокод не найден.' });
+      const code = localDb.promos[idx].code;
+      localDb.promos.splice(idx, 1);
+      saveLocalDb();
+      await addAdminLog(req.user.nickname, null, 'DELETE_PROMO', `Удалён промокод ${code}`);
+    }
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: 'Ошибка удаления промокода.' });
+  }
+});
+
+// Общий помощник для транзакционного патча целевого игрока
+async function applyAdminPatchToUser(targetNickname, patch, validatorFn) {
+  const lower = typeof targetNickname === 'string' ? targetNickname.trim().toLowerCase() : '';
+  if (!lower) return { error: 'Укажите никнейм игрока.', status: 400 };
+
+  if (usePostgres) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const r = await client.query('SELECT * FROM users WHERE nickname_lower = $1 FOR UPDATE', [lower]);
+      const target = r.rows[0];
+      if (!target) { await client.query('ROLLBACK'); return { error: 'Игрок с таким никнеймом не найден.', status: 404 }; }
+      const merged = applyAllPatches(target.game_state, target.pending_patches).state;
+      if (validatorFn) {
+        const vErr = validatorFn(merged);
+        if (vErr) { await client.query('ROLLBACK'); return { error: vErr, status: 400 }; }
+      }
+      const nextState = applyPatchToState(merged, patch).state;
+      const bal = extractBalances(nextState);
+      const nextPatches = Array.isArray(target.pending_patches) ? [...target.pending_patches, patch] : [patch];
+      await client.query(
+        `UPDATE users SET game_state = $1::jsonb, pending_patches = $2::jsonb, w1_balance = $3, w2_balance = $4, updated_at = NOW() WHERE id = $5`,
+        [JSON.stringify(nextState), JSON.stringify(nextPatches), bal.w1, bal.w2, target.id]
+      );
+      await client.query('COMMIT');
+      return { target, bal };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  } else {
+    const target = localDb.users.find(u => u.nickname_lower === lower);
+    if (!target) return { error: 'Игрок с таким никнеймом не найден.', status: 404 };
+    const merged = applyAllPatches(target.game_state, target.pending_patches).state;
+    if (validatorFn) {
+      const vErr = validatorFn(merged);
+      if (vErr) return { error: vErr, status: 400 };
+    }
+    const nextState = applyPatchToState(merged, patch).state;
+    const bal = extractBalances(nextState);
+    target.game_state = nextState;
+    target.pending_patches = Array.isArray(target.pending_patches) ? [...target.pending_patches, patch] : [patch];
+    target.w1_balance = bal.w1;
+    target.w2_balance = bal.w2;
+    saveLocalDb();
+    return { target, bal };
+  }
+}
+
+// Выдача / снятие валюты
+app.post('/api/admin/currency', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const { nickname, amount, world, mode } = req.body || {};
+    const num = Number(amount);
+    if (!Number.isFinite(num) || num <= 0) return res.status(400).json({ error: 'Укажите корректную сумму больше 0.' });
+    const w = Number(world) === 2 ? 2 : 1;
+    const signed = mode === 'take' ? -num : num;
+    const note = mode === 'take'
+      ? `Администратор снял $${num} (Мир ${w})`
+      : `Администратор начислил +$${num} (Мир ${w})`;
+
+    const result = await applyAdminPatchToUser(nickname, { type: 'money', world: w, amount: signed, note });
+    if (result.error) return res.status(result.status).json({ error: result.error });
+
+    await addAdminLog(req.user.nickname, result.target.nickname, mode === 'take' ? 'TAKE_CURRENCY' : 'GIVE_CURRENCY', `${mode === 'take' ? 'Снято' : 'Выдано'} $${num} в Мир ${w}`);
+    res.json({ ok: true, message: `${mode === 'take' ? 'Снято' : 'Начислено'} $${num} игроку ${result.target.nickname} (Мир ${w}).` });
+  } catch (e) {
+    res.status(500).json({ error: 'Ошибка операции с валютой.' });
+  }
+});
+
+// Выдача персонажа
+app.post('/api/admin/character', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const { nickname, world, charId } = req.body || {};
+    const w = Number(world) === 2 ? 2 : 1;
+    const valid = w === 2 ? VALID_W2_CHARS : VALID_W1_CHARS;
+    if (!valid.includes(charId)) return res.status(400).json({ error: 'Выбран несуществующий персонаж.' });
+
+    const result = await applyAdminPatchToUser(
+      nickname,
+      { type: 'char', world: w, charId, note: `Администратор выдал персонажа (${charId}, Мир ${w})` },
+      (s) => {
+        const owned = w === 2 ? (s.world2?.chars?.[charId]?.level || 0) : (s.chars?.[charId]?.level || 0);
+        if (owned > 0) return 'У этого игрока уже есть данный персонаж.';
+        return null;
+      }
+    );
+    if (result.error) return res.status(result.status).json({ error: result.error });
+
+    await addAdminLog(req.user.nickname, result.target.nickname, 'GIVE_CHAR', `Выдан персонаж ${charId} (Мир ${w})`);
+    res.json({ ok: true, message: `Персонаж ${charId} выдан игроку ${result.target.nickname}.` });
+  } catch (e) {
+    res.status(500).json({ error: 'Ошибка выдачи персонажа.' });
+  }
+});
+
+// Выдача предметов / ресурсов
+app.post('/api/admin/item', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const { nickname, world, rewardType, itemId, amount } = req.body || {};
+    const w = Number(world) === 2 ? 2 : 1;
+    const qty = Math.max(1, Math.min(1000, Math.floor(Number(amount) || 1)));
+    const type = rewardType === 'resource' ? 'resource' : 'item';
+
+    if (type === 'resource' && !VALID_W1_RESOURCES.includes(itemId)) {
+      return res.status(400).json({ error: 'Несуществующий ресурс.' });
+    }
+    if (type === 'item') {
+      const valid = w === 2 ? VALID_W2_ITEMS : VALID_W1_ITEMS;
+      if (!valid.includes(itemId)) return res.status(400).json({ error: 'Несуществующий предмет.' });
+    }
+
+    const result = await applyAdminPatchToUser(nickname, {
+      type,
+      world: type === 'resource' ? 1 : w,
+      itemId,
+      amount: qty,
+      note: `Администратор выдал ${itemId} (x${qty})`
+    });
+    if (result.error) return res.status(result.status).json({ error: result.error });
+
+    await addAdminLog(req.user.nickname, result.target.nickname, 'GIVE_ITEM', `Выдано ${itemId} x${qty} (${type}, Мир ${w})`);
+    res.json({ ok: true, message: `Выдано ${itemId} (x${qty}) игроку ${result.target.nickname}.` });
+  } catch (e) {
+    res.status(500).json({ error: 'Ошибка выдачи предмета.' });
+  }
+});
+
+// Поиск игроков по базе
+app.get('/api/admin/users', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const q = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase() : '';
+    let rows = [];
+    if (usePostgres) {
+      const r = q
+        ? await pool.query('SELECT id, nickname, avatar, w1_balance, w2_balance, game_state, created_at FROM users WHERE nickname_lower LIKE $1 ORDER BY w1_balance DESC LIMIT 30', [`%${q}%`])
+        : await pool.query('SELECT id, nickname, avatar, w1_balance, w2_balance, game_state, created_at FROM users ORDER BY created_at DESC LIMIT 30');
+      rows = r.rows;
+    } else {
+      rows = localDb.users
+        .filter(u => !q || u.nickname_lower.includes(q))
+        .slice(0, 30);
+    }
+
+    const users = rows.map(u => {
+      const s = ensureStateSkeleton(u.game_state);
+      const w1Chars = VALID_W1_CHARS.filter(id => (s.chars?.[id]?.level || 0) > 0);
+      const w2Chars = VALID_W2_CHARS.filter(id => (s.world2?.chars?.[id]?.level || 0) > 0);
+      return {
+        id: u.id,
+        nickname: u.nickname,
+        avatar: u.avatar || null,
+        w1Balance: Number(u.w1_balance) || 0,
+        w2Balance: Number(u.w2_balance) || 0,
+        w1Chars,
+        w2Chars,
+        createdAt: u.created_at
+      };
+    });
+    res.json({ users });
+  } catch (e) {
+    res.status(500).json({ error: 'Ошибка поиска игроков.' });
+  }
+});
+
+// Журнал действий администратора
+app.get('/api/admin/logs', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    if (usePostgres) {
+      const r = await pool.query('SELECT * FROM admin_logs ORDER BY created_at DESC LIMIT 80');
+      res.json({ logs: r.rows });
+    } else {
+      res.json({ logs: localDb.admin_logs.slice(0, 80) });
+    }
+  } catch (e) {
+    res.status(500).json({ error: 'Ошибка загрузки журнала.' });
+  }
+});
+
+// Учёт посещений и текущего онлайна (вызывается клиентом при входе и каждые 20 сек)
+app.post('/api/stats/ping', async (req, res) => {
+  try {
+    const rawId = typeof req.body?.visitorId === 'string' ? req.body.visitorId.trim() : '';
+    if (!rawId || rawId.length < 6 || rawId.length > 64) {
+      return res.json({ ok: true });
+    }
+    activeVisitors.set(rawId, Date.now());
+    if (!knownVisitors.has(rawId)) {
+      knownVisitors.add(rawId);
+      if (usePostgres) {
+        await pool.query(
+          'INSERT INTO game_visitors (visitor_id, first_seen_at, last_seen_at) VALUES ($1, NOW(), NOW()) ON CONFLICT (visitor_id) DO UPDATE SET last_seen_at = NOW()',
+          [rawId]
+        );
+      } else {
+        if (!Array.isArray(localDb.visitors)) localDb.visitors = [];
+        if (!localDb.visitors.includes(rawId)) {
+          localDb.visitors.push(rawId);
+          saveLocalDb();
+        }
+      }
+    }
+    res.json({ ok: true });
+  } catch (e) {
+    res.json({ ok: true });
+  }
+});
+
+// Статистика игроков для админ-панели (всего за всё время + онлайн сейчас)
+app.get('/api/admin/stats', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const cutoff = Date.now() - 45000;
+    for (const [id, ts] of activeVisitors.entries()) {
+      if (ts < cutoff) activeVisitors.delete(id);
+    }
+    const onlineNow = activeVisitors.size;
+
+    let totalPlayers = 0;
+    if (usePostgres) {
+      const vRes = await pool.query('SELECT COUNT(*)::int AS cnt FROM game_visitors');
+      const uRes = await pool.query('SELECT COUNT(*)::int AS cnt FROM users');
+      totalPlayers = Math.max(vRes.rows[0]?.cnt || 0, uRes.rows[0]?.cnt || 0);
+    } else {
+      const vCnt = Array.isArray(localDb.visitors) ? localDb.visitors.length : 0;
+      totalPlayers = Math.max(vCnt, localDb.users.length);
+    }
+
+    res.json({ totalPlayers, onlineNow });
+  } catch (e) {
+    res.status(500).json({ error: 'Ошибка загрузки статистики.' });
+  }
+});
+
+// Отдача главной страницы игры
+app.get('*', (req, res) => {
+  res.sendFile(path.join(__dirname, 'index.html'));
+});
+
+initDatabase()
+  .then(() => {
+    app.listen(PORT, () => {
+      console.log(`🚀 Сервер «Мобильная игра из Одинцово» запущен на порту ${PORT}`);
+    });
+  })
+  .catch((err) => {
+    console.error('❌ Ошибка запуска сервера:', err);
+    process.exit(1);
+  });
