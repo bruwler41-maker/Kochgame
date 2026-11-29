@@ -110,6 +110,9 @@
             <span class="w-1.5 h-1.5 rounded-full bg-white/75"></span>
             <span id="hud-income" class="text-xs font-medium text-[#A0A0A0] tabular-nums">$0 / сек</span>
           </div>
+          <div id="hud-income-split" class="text-[10px] text-[#7D7D7D] tabular-nums mt-0.5 truncate">
+            Герои: $0/с · Бизнес: $0/с
+          </div>
         </div>
 
         <div class="flex items-center gap-1.5 shrink-0">
@@ -144,7 +147,7 @@
         <div class="mt-3 rounded-2xl bg-[#2B2B2B] border border-[#444444] p-2.5 space-y-2">
           <div class="flex items-center justify-between gap-2 px-1">
             <div class="flex items-center gap-2 min-w-0">
-              <span class="text-xs font-bold text-[#E5E5E5] truncate">Плейлист Одинцово</span>
+              <span id="sc-playlist-title" class="text-xs font-bold text-[#E5E5E5] truncate">Плейлист Одинцово</span>
               <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#3A3A3A] text-[#C2C2C2] shrink-0">Повтор ↻</span>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
@@ -152,16 +155,23 @@
               <button onclick="toggleBgMusicDrawer(false)" class="px-2 py-1 rounded-lg bg-[#383838] border border-[#4B4B4B] text-[#C8C8C8] text-[11px] font-semibold">Свернуть</button>
             </div>
           </div>
-          <div class="rounded-xl overflow-hidden bg-[#333333] border border-[#4A4A4A]">
-            <iframe id="sc-bgm-iframe" width="100%" height="120" scrolling="no" frameborder="no" allow="autoplay"
-              style="filter: grayscale(1) brightness(0.78) contrast(0.95);"
-              src="https://w.soundcloud.com/player/?url=https%3A%2F%2Fon.soundcloud.com%2Fwtdtaeb7uWCMa2f2Uo&color=%23666666&auto_play=false&hide_related=true&show_comments=false&show_user=false&show_reposts=false&show_teaser=false">
+          <div id="sc-error-box" class="hidden rounded-xl bg-[#202020] border border-[#4A3535] p-3 text-center space-y-2">
+            <div id="sc-error-text" class="text-[11px] text-[#E0B5B5]">Плейлист временно недоступен.</div>
+            <div class="flex items-center justify-center gap-2">
+              <button onclick="loadSoundCloudPlaylist(true)" class="px-3 py-1.5 rounded-lg bg-[#3A3A3A] text-white text-[11px] font-bold">↻ Повторить</button>
+              <a id="sc-direct-link" href="https://soundcloud.com/nikita-piterskij/sets/kobildzhon-golda-plejlist" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-white text-[#111111] text-[11px] font-extrabold">Открыть SoundCloud</a>
+            </div>
+          </div>
+          <div id="sc-iframe-wrap" class="rounded-xl overflow-hidden bg-[#333333] border border-[#4A4A4A]">
+            <iframe id="sc-bgm-iframe" width="100%" height="150" scrolling="no" frameborder="no" allow="autoplay; encrypted-media"
+              style="filter: grayscale(1) brightness(0.82) contrast(0.96);"
+              src="about:blank">
             </iframe>
           </div>
         </div>
       </div>
 
-      <!-- Баннер события -->
+      <!-- Баннер события / еженедельной награды -->
       <div id="active-event-banner" class="hidden mt-3 rounded-2xl bg-[#1E1E1E] border border-[#383838] px-3.5 py-2.5 flex items-center justify-between gap-2.5">
         <div class="flex items-center gap-2.5 min-w-0">
           <span id="event-banner-icon" class="w-8 h-8 rounded-xl bg-[#2A2A2A] flex items-center justify-center text-base shrink-0">⚡</span>
@@ -229,24 +239,27 @@
     const OFFLINE_MAX_SEC = 3 * 3600;      // Максимум 3 часа офлайн-дохода
     const OFFLINE_RATE = 0.10;             // Ровно 10% от обычного дохода
     const BUSINESS_STAGE_LEVELS = [1, 5, 15, 30];
+    const BUSINESS_INCOME_WEIGHT = 0.35;   // Бизнесы — дополнительный источник дохода, главный — персонажи
     const AUTH_TOKEN_KEY = 'odintsovo_auth_token_v1';
+    const SC_SHORT_PLAYLIST_URL = 'https://soundcloud.com/nikita-piterskij/sets/kobildzhon-golda-plejlist';
+    const SC_EMBED_URL = `https://w.soundcloud.com/player/?url=${encodeURIComponent(SC_SHORT_PLAYLIST_URL)}&color=%23666666&auto_play=false&hide_related=true&show_comments=false&show_user=false&show_reposts=false&show_teaser=false&visual=false`;
     const RARITIES = [
       { id: 0, name: 'Обычный',     color: '#A0A0A0', bg: 'bg-[#1B1B1B]', border: 'rarity-common',    mult: 1.0 },
-      { id: 1, name: 'Необычный',   color: '#B8B8B8', bg: 'bg-[#1B1B1B]', border: 'rarity-uncommon',  mult: 1.15 },
-      { id: 2, name: 'Редкий',      color: '#CFCFCF', bg: 'bg-[#2C2C2C]', border: 'rarity-rare',      mult: 1.35 },
-      { id: 3, name: 'Эпический',   color: '#E0E0E0', bg: 'bg-[#353535]', border: 'rarity-epic',      mult: 1.60 },
-      { id: 4, name: 'Легендарный', color: '#F0F0F0', bg: 'bg-[#353535]', border: 'rarity-legendary', mult: 1.90 },
-      { id: 5, name: 'Мифический',  color: '#FFFFFF', bg: 'bg-[#3D3D3D]', border: 'rarity-mythic',    mult: 2.30 },
-      { id: 6, name: 'Секретный',   color: '#111111', bg: 'bg-white',     border: 'rarity-secret',    mult: 2.80 }
+      { id: 1, name: 'Необычный',   color: '#B8B8B8', bg: 'bg-[#1B1B1B]', border: 'rarity-uncommon',  mult: 1.20 },
+      { id: 2, name: 'Редкий',      color: '#CFCFCF', bg: 'bg-[#2C2C2C]', border: 'rarity-rare',      mult: 1.50 },
+      { id: 3, name: 'Эпический',   color: '#E0E0E0', bg: 'bg-[#353535]', border: 'rarity-epic',      mult: 1.90 },
+      { id: 4, name: 'Легендарный', color: '#F0F0F0', bg: 'bg-[#353535]', border: 'rarity-legendary', mult: 2.50 },
+      { id: 5, name: 'Мифический',  color: '#FFFFFF', bg: 'bg-[#3D3D3D]', border: 'rarity-mythic',    mult: 3.40 },
+      { id: 6, name: 'Секретный',   color: '#111111', bg: 'bg-white',     border: 'rarity-secret',    mult: 4.80 }
     ];
 
-    // ПЕРСОНАЖИ МИРА 1 (ОДИНЦОВО)
+    // ПЕРСОНАЖИ МИРА 1 (ОДИНЦОВО) — ОСНОВНОЙ ИСТОЧНИК ДОХОДА
     const CHARACTERS_DATA = [
-      { id: 'koch', name: 'Коч Братан', photo: 'https://i.ibb.co/fm8CtJL/IMG-0635.png', voiceUrl: 'https://files.catbox.moe/3sl2gl.mov', baseRarity: 1, baseCost: 100, baseIncome: 1.2, costGrowth: 1.48, incomeGrowth: 1.18, dreamTitle: '🧖‍♂️ Любит баньку и берёзовый пар', dreamDesc: 'Ценитель дубовых веников и жаркой парилки Одинцово.', animClass: 'anim-float', skillName: 'Поддать парку!', skillCooldown: 40, skillDuration: 15, skillBonus: 0.25, skillResource: { key: 'venik', amount: 1, label: '+1 Берёзовый веник 🌿' } },
-      { id: 'kabel', name: 'Кабэль', photo: 'https://i.ibb.co/PZhq2nwg/IMG-0643.png', voiceUrl: 'https://files.catbox.moe/6q032s.mov', baseRarity: 2, baseCost: 2500, baseIncome: 12, costGrowth: 1.50, incomeGrowth: 1.19, dreamTitle: '🪙 Главная мечта — получить ГОЛДУ', dreamDesc: 'Носит в школьном рюкзаке слитки голды и ищет тайники.', animClass: 'anim-float', skillName: 'Рывок за Голдой!', skillCooldown: 45, skillDuration: 15, skillBonus: 0.30, skillResource: { key: 'gold', amount: 1, label: '+1 Слиток Голды 🪙' } },
-      { id: 'tymofey', name: 'Тымофэй', photo: 'https://i.ibb.co/bgS1dz50/IMG-0645.png', voiceUrl: 'https://files.catbox.moe/1qx394.mov', baseRarity: 3, baseCost: 45000, baseIncome: 95, costGrowth: 1.52, incomeGrowth: 1.20, dreamTitle: '🥈 Главная мечта — получить СЕРЕБРО', dreamDesc: 'В тактическом жилете и с телефоном наготове охотится за серебром.', animClass: 'anim-float', skillName: 'Тактическое селфи', skillCooldown: 50, skillDuration: 15, skillBonus: 0.35, skillResource: { key: 'silver', amount: 1, label: '+1 Слиток Серебра 🥈' } },
-      { id: 'ronnie', name: 'Ронни Макаронни', photo: 'https://i.ibb.co/fYfphzZR/IMG-0644.png', voiceUrl: 'https://files.catbox.moe/tsim15.mov', baseRarity: 4, baseCost: 750000, baseIncome: 720, costGrowth: 1.55, incomeGrowth: 1.21, dreamTitle: '🍕 Мечта — сырная пицца за $20', dreamDesc: 'Всегда на телефоне: заказывает горячую сырную пиццу ровно за 20 долларов.', animClass: 'anim-float', skillName: 'Заказ пиццы $20!', skillCooldown: 55, skillDuration: 15, skillBonus: 0.40, skillResource: { key: 'pizza', amount: 1, label: '+1 Сырная пицца ($20) 🍕' } },
-      { id: 'panther', name: 'Пантера', photo: 'https://files.catbox.moe/90ko9r.png', voiceUrl: 'https://files.catbox.moe/r75sdy.mov', baseRarity: 5, baseCost: 12000000, baseIncome: 5400, costGrowth: 1.58, incomeGrowth: 1.22, dreamTitle: '🏡 Мечта — собственный коттедж', dreamDesc: 'Коронная фраза: «ТАНЦУЙ, ПАНТЕРА!» — зажигает танцем и ускоряет всю империю!', animClass: 'anim-panther-idle', skillName: 'ТАНЦУЙ, ПАНТЕРА!', skillCooldown: 60, skillDuration: 18, skillBonus: 0.50, skillResource: { key: 'cottage', amount: 1, label: '+1 Ключ от коттеджа 🏡' } }
+      { id: 'koch', name: 'Коч Братан', photo: 'https://i.ibb.co/fm8CtJL/IMG-0635.png', voiceUrl: 'https://files.catbox.moe/3sl2gl.mov', baseRarity: 1, baseCost: 100, baseIncome: 6, costGrowth: 1.38, incomeGrowth: 1.26, dreamTitle: '🧖‍♂️ Любит баньку и берёзовый пар', dreamDesc: 'Ценитель дубовых веников и жаркой парилки Одинцово.', animClass: 'anim-float', skillName: 'Поддать парку!', skillCooldown: 40, skillDuration: 15, skillBonus: 0.25, skillResource: { key: 'venik', amount: 1, label: '+1 Берёзовый веник 🌿' } },
+      { id: 'kabel', name: 'Кабэль', photo: 'https://i.ibb.co/PZhq2nwg/IMG-0643.png', voiceUrl: 'https://files.catbox.moe/6q032s.mov', baseRarity: 2, baseCost: 2500, baseIncome: 115, costGrowth: 1.40, incomeGrowth: 1.28, dreamTitle: '🪙 Главная мечта — получить ГОЛДУ', dreamDesc: 'Носит в школьном рюкзаке слитки голды и ищет тайники.', animClass: 'anim-float', skillName: 'Рывок за Голдой!', skillCooldown: 45, skillDuration: 15, skillBonus: 0.30, skillResource: { key: 'gold', amount: 1, label: '+1 Слиток Голды 🪙' } },
+      { id: 'tymofey', name: 'Тымофэй', photo: 'https://i.ibb.co/bgS1dz50/IMG-0645.png', voiceUrl: 'https://files.catbox.moe/1qx394.mov', baseRarity: 3, baseCost: 45000, baseIncome: 1850, costGrowth: 1.42, incomeGrowth: 1.30, dreamTitle: '🥈 Главная мечта — получить СЕРЕБРО', dreamDesc: 'В тактическом жилете и с телефоном наготове охотится за серебром.', animClass: 'anim-float', skillName: 'Тактическое селфи', skillCooldown: 50, skillDuration: 15, skillBonus: 0.35, skillResource: { key: 'silver', amount: 1, label: '+1 Слиток Серебра 🥈' } },
+      { id: 'ronnie', name: 'Ронни Макаронни', photo: 'https://i.ibb.co/fYfphzZR/IMG-0644.png', voiceUrl: 'https://files.catbox.moe/tsim15.mov', baseRarity: 4, baseCost: 750000, baseIncome: 29000, costGrowth: 1.44, incomeGrowth: 1.32, dreamTitle: '🍕 Мечта — сырная пицца за $20', dreamDesc: 'Всегда на телефоне: заказывает горячую сырную пиццу ровно за 20 долларов.', animClass: 'anim-float', skillName: 'Заказ пиццы $20!', skillCooldown: 55, skillDuration: 15, skillBonus: 0.40, skillResource: { key: 'pizza', amount: 1, label: '+1 Сырная пицца ($20) 🍕' } },
+      { id: 'panther', name: 'Пантера', photo: 'https://files.catbox.moe/90ko9r.png', voiceUrl: 'https://files.catbox.moe/r75sdy.mov', baseRarity: 5, baseCost: 12000000, baseIncome: 480000, costGrowth: 1.46, incomeGrowth: 1.35, dreamTitle: '🏡 Мечта — собственный коттедж', dreamDesc: 'Коронная фраза: «ТАНЦУЙ, ПАНТЕРА!» — зажигает танцем и ускоряет всю империю!', animClass: 'anim-panther-idle', skillName: 'ТАНЦУЙ, ПАНТЕРА!', skillCooldown: 60, skillDuration: 18, skillBonus: 0.50, skillResource: { key: 'cottage', amount: 1, label: '+1 Ключ от коттеджа 🏡' } }
     ];
 
     // 13 БИЗНЕСОВ МИРА 1
@@ -281,7 +294,7 @@
       { key: 'venik',   name: 'Берёзовые веники (x2)',  icon: '🌿', amount: 2, price: 250,     desc: 'Для квеста Коча Братана.' },
       { key: 'gold',    name: 'Слитки Голды (x2)',      icon: '🪙', amount: 2, price: 1400,    desc: 'Для квеста Кабэля.' },
       { key: 'silver',  name: 'Слитки Серебра (x2)',    icon: '🥈', amount: 2, price: 8500,    desc: 'Для квеста Тымофэя.' },
-      { key: 'pizza',   name: 'Сырная пицца за $20 (x1)', icon: '🍕', amount: 1, price: 60000, desc: 'Пицца $20 + срочная VIP-доставка по Одинцово.' },
+      { key: 'pizza',   name: 'Сырная пицца (x1)',      icon: '🍕', amount: 1, price: 20000,   desc: 'Для квеста Ронни Макаронни ($20 000 за 1 шт.).' },
       { key: 'cottage', name: 'Ключ от коттеджа (x1)',  icon: '🏡', amount: 1, price: 1100000, desc: 'Для квеста Пантеры.' }
     ];
 
@@ -351,7 +364,7 @@
       { id: 'q_koch_banya', type: 'personal', charId: 'koch', title: 'Банька для Коча Братана', desc: 'Найми Коча, открой Баньку и собери 5 Берёзовых веников.', check: (s) => s.chars.koch.level >= 1 && s.businesses.banya.level >= 1 && s.resources.venik >= 5, progressText: (s) => `Коч: ${s.chars.koch.level}/1 | Банька: ${s.businesses.banya.level}/1 | Веники: ${s.resources.venik}/5`, rewardMoney: 900, rewardXp: 120 },
       { id: 'q_kabel_gold', type: 'personal', charId: 'kabel', title: 'Голда для Кабэля', desc: 'Найми Кабэля, открой Голдовый магазин и собери 8 Слитков Голды.', check: (s) => s.chars.kabel.level >= 1 && s.businesses.goldshop.level >= 1 && s.resources.gold >= 8, progressText: (s) => `Кабэль: ${s.chars.kabel.level}/1 | Магазин: ${s.businesses.goldshop.level}/1 | Голда: ${s.resources.gold}/8`, rewardMoney: 6500, rewardXp: 240 },
       { id: 'q_tymofey_silver', type: 'personal', charId: 'tymofey', title: 'Серебро для Тымофэя', desc: 'Найми Тымофэя, открой Мастерскую и собери 10 Слитков Серебра.', check: (s) => s.chars.tymofey.level >= 1 && s.businesses.silverlab.level >= 1 && s.resources.silver >= 10, progressText: (s) => `Тымофэй: ${s.chars.tymofey.level}/1 | Мастерская: ${s.businesses.silverlab.level}/1 | Серебро: ${s.resources.silver}/10`, rewardMoney: 48000, rewardXp: 420 },
-      { id: 'q_ronnie_pizza', type: 'personal', charId: 'ronnie', title: 'Пицца за $20 для Ронни', desc: 'Найми Ронни, открой Пиццерию и собери 5 Сырных пицц.', check: (s) => s.chars.ronnie.level >= 1 && s.businesses.pizzeria.level >= 1 && s.resources.pizza >= 5, progressText: (s) => `Ронни: ${s.chars.ronnie.level}/1 | Пиццерия: ${s.businesses.pizzeria.level}/1 | Пиццы: ${s.resources.pizza}/5`, rewardMoney: 420000, rewardXp: 750 },
+      { id: 'q_ronnie_pizza', type: 'personal', charId: 'ronnie', title: 'Пицца для Ронни Макаронни', desc: 'Купи 15 Сырных пицц по $20 000 в магазине (каждая купленная пицца засчитывается один раз).', check: (s) => (s.stats.ronniePizzasBought || 0) >= 15, progressText: (s) => `Сырные пиццы: ${Math.min(15, s.stats.ronniePizzasBought || 0)}/15`, rewardMoney: 420000, rewardXp: 750 },
       { id: 'q_panther_cottage', type: 'personal', charId: 'panther', title: 'Коттедж для Пантеры', desc: 'Найми Пантеру, открой Агентство коттеджей и собери 5 Ключей.', check: (s) => s.chars.panther.level >= 1 && s.businesses.cottageagency.level >= 1 && s.resources.cottage >= 5, progressText: (s) => `Пантера: ${s.chars.panther.level}/1 | Агентство: ${s.businesses.cottageagency.level}/1 | Ключи: ${s.resources.cottage}/5`, rewardMoney: 6500000, rewardXp: 1400 },
       { id: 'q_emp_1', type: 'empire', title: 'Первые шаги в Одинцово', desc: 'Открой любые 3 бизнеса в Мире 1.', check: (s) => BUSINESSES_DATA.filter(b => s.businesses[b.id].level > 0).length >= 3, progressText: (s) => `Бизнесов: ${BUSINESSES_DATA.filter(b => s.businesses[b.id].level > 0).length}/3`, rewardMoney: 3500, rewardXp: 150 },
       { id: 'q_emp_2', type: 'empire', title: 'Полный состав Одинцово', desc: 'Найми всех 5 персонажей Одинцово.', check: (s) => CHARACTERS_DATA.every(c => s.chars[c.id].level > 0), progressText: (s) => `Героев: ${CHARACTERS_DATA.filter(c => s.chars[c.id].level > 0).length}/5`, rewardMoney: 15000000, rewardXp: 1800 },
@@ -387,10 +400,10 @@
         voiceUrl: 'https://www.dropbox.com/scl/fi/o9l02f7u9js5n41rblyrh/ScreenRecording_11-26-2026-13-12-48_1.mov?rlkey=0ejdp1fj9wyoeh2o2eo7dulg2&st=h6ct9eba&raw=1',
         hasVoice: true,
         baseRarity: 0,
-        baseCost: 120,
-        baseIncome: 1.5,
-        costGrowth: 1.48,
-        incomeGrowth: 1.18,
+        baseCost: 100,
+        baseIncome: 7,
+        costGrowth: 1.32,
+        incomeGrowth: 1.25,
         dreamTitle: '👓 Любит ходить к окулисту',
         dreamDesc: 'Регулярно проверяет зрение и следит за каждой строчкой таблицы.',
         animClass: 'anim-float',
@@ -406,10 +419,10 @@
         voiceUrl: 'https://www.dropbox.com/scl/fi/4hzhbbfxc1v02b74xps2h/ScreenRecording_11-26-2026-13-13-18_1.mov?rlkey=obynz0keisggt2x7rxgc895bh&st=5kt8sit0&raw=1',
         hasVoice: true,
         baseRarity: 1,
-        baseCost: 2200,
-        baseIncome: 14,
-        costGrowth: 1.50,
-        incomeGrowth: 1.19,
+        baseCost: 1600,
+        baseIncome: 85,
+        costGrowth: 1.34,
+        incomeGrowth: 1.27,
         dreamTitle: '🪏 Любит лопаты',
         dreamDesc: 'Мастер ползком уворачиваться от лопат. Открывает челлендж «Лопата челендж».',
         animClass: 'anim-float',
@@ -425,10 +438,10 @@
         voiceUrl: 'https://www.dropbox.com/scl/fi/o4zfvj1ra93wyp5moiagz/ScreenRecording_11-26-2026-13-14-06_1.mov?rlkey=gqk0jcn9srindvrmqntuvxqh8&st=204icgv7&raw=1',
         hasVoice: true,
         baseRarity: 3,
-        baseCost: 38000,
-        baseIncome: 110,
-        costGrowth: 1.52,
-        incomeGrowth: 1.20,
+        baseCost: 24000,
+        baseIncome: 1150,
+        costGrowth: 1.35,
+        incomeGrowth: 1.29,
         dreamTitle: '👋 Любит здороваться',
         dreamDesc: 'Передаёт привет всем знакомым по всему лесу и собирает доход.',
         animClass: 'anim-float',
@@ -444,10 +457,10 @@
         voiceUrl: 'https://www.dropbox.com/scl/fi/p0rlxzlbl7vz5lo3rxmna/ScreenRecording_11-26-2026-13-15-07_1.mov?rlkey=gqmbq9nkg56ciw23vg8flil3r&st=2sikfa9x&raw=1',
         hasVoice: true,
         baseRarity: 4,
-        baseCost: 620000,
-        baseIncome: 820,
-        costGrowth: 1.54,
-        incomeGrowth: 1.21,
+        baseCost: 350000,
+        baseIncome: 15500,
+        costGrowth: 1.37,
+        incomeGrowth: 1.31,
         dreamTitle: '🎵 Любит петь песни',
         dreamDesc: 'Записывает хиты в лесной студии и заряжает всех ритмом.',
         animClass: 'anim-float',
@@ -463,10 +476,10 @@
         voiceUrl: null,
         hasVoice: false,
         baseRarity: 5,
-        baseCost: 9500000,
-        baseIncome: 6200,
-        costGrowth: 1.56,
-        incomeGrowth: 1.22,
+        baseCost: 4800000,
+        baseIncome: 210000,
+        costGrowth: 1.38,
+        incomeGrowth: 1.33,
         dreamTitle: '🪆 Любит играться с куклами',
         dreamDesc: 'Загадочный коллекционер редких кукол в чёрных очках и балаклаве.',
         animClass: 'anim-float',
@@ -482,10 +495,10 @@
         voiceUrl: null,
         hasVoice: false,
         baseRarity: 6,
-        baseCost: 140000000,
-        baseIncome: 48000,
-        costGrowth: 1.58,
-        incomeGrowth: 1.23,
+        baseCost: 65000000,
+        baseIncome: 2900000,
+        costGrowth: 1.40,
+        incomeGrowth: 1.35,
         dreamTitle: '🎯 Любит играть за снайпера',
         dreamDesc: 'Секретный мастер маскировки. Открывает челлендж «Призрак Бахмута».',
         animClass: 'anim-float',
@@ -497,13 +510,13 @@
     ];
 
     const WORLD2_BUSINESSES_DATA = [
-      { id: 'w2_optika', name: 'Оптика «Не надо»', ownerId: 'ne_nado', icon: '👓', desc: 'Кабинет окулиста и подбор идеальных очков.', baseCost: 90, baseIncome: 1.8, costGrowth: 1.33, stages: ['Кабинет проверки', 'Салон оптики', 'Сеть клиник', 'Институт Зрения'], upgrades: [{ id: 'w2o_1', name: 'Таблица Ш Б М Н К', cost: 480, mult: 1.35, desc: 'Доход x1.35' }, { id: 'w2o_2', name: 'Антибликовые линзы', cost: 2900, mult: 1.50, desc: 'Доход x1.50' }, { id: 'w2o_3', name: 'Лазерная диагностика', cost: 18500, mult: 1.75, desc: 'Доход x1.75' }] },
-      { id: 'w2_lopata_factory', name: 'Завод лопат', ownerId: 'lopata', icon: '🪏', desc: 'Производство самых прочных лопат для челленджей.', baseCost: 1200, baseIncome: 16, costGrowth: 1.35, stages: ['Кузница', 'Литейный цех', 'Завод лопат', 'Мегакомбинат'], upgrades: [{ id: 'w2l_1', name: 'Титановые черенки', cost: 6400, mult: 1.35, desc: 'Доход x1.35' }, { id: 'w2l_2', name: 'Автоштамповка', cost: 39000, mult: 1.50, desc: 'Доход x1.50' }, { id: 'w2l_3', name: 'Золотая серия лопат', cost: 230000, mult: 1.75, desc: 'Доход x1.75' }] },
-      { id: 'w2_privet_center', name: 'Центр приветствий', ownerId: 'pereday_privet', icon: '👋', desc: 'Отправка тёплых приветов и видеопоздравлений.', baseCost: 14000, baseIncome: 125, costGrowth: 1.37, stages: ['Стойка приветов', 'Офис поздравлений', 'Медиацентр', 'Сеть Приветов'], upgrades: [{ id: 'w2p_1', name: 'Громкоговорители', cost: 72000, mult: 1.35, desc: 'Доход x1.35' }, { id: 'w2p_2', name: 'Прямой эфир', cost: 420000, mult: 1.50, desc: 'Доход x1.50' }, { id: 'w2p_3', name: 'Спутник приветов', cost: 2400000, mult: 1.75, desc: 'Доход x1.75' }] },
-      { id: 'w2_fidi_studio', name: 'Музыкальная студия «Фиди миди»', ownerId: 'fidi_midi', icon: '🎙️', desc: 'Запись треков, ремиксов и концертных альбомов.', baseCost: 180000, baseIncome: 1150, costGrowth: 1.39, stages: ['Домашняя студия', 'Звукозапись Pro', 'Лейбл «Фиди миди»', 'Мировая сцена'], upgrades: [{ id: 'w2f_1', name: 'MIDI-контроллер', cost: 920000, mult: 1.35, desc: 'Доход x1.35' }, { id: 'w2f_2', name: 'Золотой микрофон', cost: 5400000, mult: 1.50, desc: 'Доход x1.50' }, { id: 'w2f_3', name: 'Стадионный тур', cost: 32000000, mult: 1.75, desc: 'Доход x1.75' }] },
-      { id: 'w2_doll_shop', name: 'Магазин кукол Максыма Блэднова', ownerId: 'maksym', icon: '🪆', desc: 'Коллекционные фигурки и лимитированные куклы.', baseCost: 2400000, baseIncome: 10500, costGrowth: 1.40, stages: ['Лавка игрушек', 'Бутик кукол', 'Галерея Максыма', 'Империя Кукол'], upgrades: [{ id: 'w2d_1', name: 'Витрины с подсветкой', cost: 12000000, mult: 1.35, desc: 'Доход x1.35' }, { id: 'w2d_2', name: 'Лимитированные серии', cost: 68000000, mult: 1.50, desc: 'Доход x1.50' }, { id: 'w2d_3', name: 'Аукционный дом', cost: 390000000, mult: 1.75, desc: 'Доход x1.75' }] },
-      { id: 'w2_tir', name: 'Игровой тир «Призрак Бахмута»', ownerId: 'prizrak', icon: '🎯', desc: 'Аркадный тир с призовыми мишенями и турнирами.', baseCost: 35000000, baseIncome: 115000, costGrowth: 1.42, stages: ['Лесной тир', 'Аркадный зал', 'Кибер-арена', 'Лига Призрака'], upgrades: [{ id: 'w2t_1', name: 'Подвижные мишени', cost: 175000000, mult: 1.35, desc: 'Доход x1.35' }, { id: 'w2t_2', name: 'Лазерные табло', cost: 960000000, mult: 1.50, desc: 'Доход x1.50' }, { id: 'w2t_3', name: 'Чемпионат Мира 2', cost: 5200000000, mult: 1.75, desc: 'Доход x1.75' }] },
-      { id: 'w2_archive', name: 'Секретный архив «Тайна СВО»', ownerId: 'prizrak', icon: '🗂️', desc: 'Секретная база данных и главный штаб Мира 2.', baseCost: 480000000, baseIncome: 1250000, costGrowth: 1.44, stages: ['Лесной бункер', 'Штаб-архив', 'Центр шифрования', 'Главная Тайна'], upgrades: [{ id: 'w2a_1', name: 'Архивные сейфы', cost: 2400000000, mult: 1.35, desc: 'Доход x1.35' }, { id: 'w2a_2', name: 'Квантовые серверы', cost: 13000000000, mult: 1.50, desc: 'Доход x1.50' }, { id: 'w2a_3', name: 'Полный доступ', cost: 72000000000, mult: 1.75, desc: 'Доход x1.75' }] }
+      { id: 'w2_optika', name: 'Оптика «Не надо»', ownerId: 'ne_nado', icon: '👓', desc: 'Кабинет окулиста и подбор идеальных очков.', baseCost: 80, baseIncome: 2.2, costGrowth: 1.27, stages: ['Кабинет проверки', 'Салон оптики', 'Сеть клиник', 'Институт Зрения'], upgrades: [{ id: 'w2o_1', name: 'Таблица Ш Б М Н К', cost: 340, mult: 1.35, desc: 'Доход x1.35' }, { id: 'w2o_2', name: 'Антибликовые линзы', cost: 2100, mult: 1.50, desc: 'Доход x1.50' }, { id: 'w2o_3', name: 'Лазерная диагностика', cost: 13000, mult: 1.75, desc: 'Доход x1.75' }] },
+      { id: 'w2_lopata_factory', name: 'Завод лопат', ownerId: 'lopata', icon: '🪏', desc: 'Производство самых прочных лопат для челленджей.', baseCost: 950, baseIncome: 19, costGrowth: 1.28, stages: ['Кузница', 'Литейный цех', 'Завод лопат', 'Мегакомбинат'], upgrades: [{ id: 'w2l_1', name: 'Титановые черенки', cost: 4500, mult: 1.35, desc: 'Доход x1.35' }, { id: 'w2l_2', name: 'Автоштамповка', cost: 27000, mult: 1.50, desc: 'Доход x1.50' }, { id: 'w2l_3', name: 'Золотая серия лопат', cost: 160000, mult: 1.75, desc: 'Доход x1.75' }] },
+      { id: 'w2_privet_center', name: 'Центр приветствий', ownerId: 'pereday_privet', icon: '👋', desc: 'Отправка тёплых приветов и видеопоздравлений.', baseCost: 10500, baseIncome: 150, costGrowth: 1.30, stages: ['Стойка приветов', 'Офис поздравлений', 'Медиацентр', 'Сеть Приветов'], upgrades: [{ id: 'w2p_1', name: 'Громкоговорители', cost: 50000, mult: 1.35, desc: 'Доход x1.35' }, { id: 'w2p_2', name: 'Прямой эфир', cost: 290000, mult: 1.50, desc: 'Доход x1.50' }, { id: 'w2p_3', name: 'Спутник приветов', cost: 1650000, mult: 1.75, desc: 'Доход x1.75' }] },
+      { id: 'w2_fidi_studio', name: 'Музыкальная студия «Фиди миди»', ownerId: 'fidi_midi', icon: '🎙️', desc: 'Запись треков, ремиксов и концертных альбомов.', baseCost: 130000, baseIncome: 1350, costGrowth: 1.31, stages: ['Домашняя студия', 'Звукозапись Pro', 'Лейбл «Фиди миди»', 'Мировая сцена'], upgrades: [{ id: 'w2f_1', name: 'MIDI-контроллер', cost: 640000, mult: 1.35, desc: 'Доход x1.35' }, { id: 'w2f_2', name: 'Золотой микрофон', cost: 3800000, mult: 1.50, desc: 'Доход x1.50' }, { id: 'w2f_3', name: 'Стадионный тур', cost: 22000000, mult: 1.75, desc: 'Доход x1.75' }] },
+      { id: 'w2_doll_shop', name: 'Магазин кукол Максыма Блэднова', ownerId: 'maksym', icon: '🪆', desc: 'Коллекционные фигурки и лимитированные куклы.', baseCost: 1700000, baseIncome: 12500, costGrowth: 1.32, stages: ['Лавка игрушек', 'Бутик кукол', 'Галерея Максыма', 'Империя Кукол'], upgrades: [{ id: 'w2d_1', name: 'Витрины с подсветкой', cost: 8400000, mult: 1.35, desc: 'Доход x1.35' }, { id: 'w2d_2', name: 'Лимитированные серии', cost: 48000000, mult: 1.50, desc: 'Доход x1.50' }, { id: 'w2d_3', name: 'Аукционный дом', cost: 270000000, mult: 1.75, desc: 'Доход x1.75' }] },
+      { id: 'w2_tir', name: 'Игровой тир «Призрак Бахмута»', ownerId: 'prizrak', icon: '🎯', desc: 'Аркадный тир с призовыми мишенями и турнирами.', baseCost: 24000000, baseIncome: 135000, costGrowth: 1.34, stages: ['Лесной тир', 'Аркадный зал', 'Кибер-арена', 'Лига Призрака'], upgrades: [{ id: 'w2t_1', name: 'Подвижные мишени', cost: 120000000, mult: 1.35, desc: 'Доход x1.35' }, { id: 'w2t_2', name: 'Лазерные табло', cost: 670000000, mult: 1.50, desc: 'Доход x1.50' }, { id: 'w2t_3', name: 'Чемпионат Мира 2', cost: 3600000000, mult: 1.75, desc: 'Доход x1.75' }] },
+      { id: 'w2_archive', name: 'Секретный архив «Тайна СВО»', ownerId: 'prizrak', icon: '🗂️', desc: 'Секретная база данных и главный штаб Мира 2.', baseCost: 320000000, baseIncome: 1450000, costGrowth: 1.35, stages: ['Лесной бункер', 'Штаб-архив', 'Центр шифрования', 'Главная Тайна'], upgrades: [{ id: 'w2a_1', name: 'Архивные сейфы', cost: 1650000000, mult: 1.35, desc: 'Доход x1.35' }, { id: 'w2a_2', name: 'Квантовые серверы', cost: 9100000000, mult: 1.50, desc: 'Доход x1.50' }, { id: 'w2a_3', name: 'Полный доступ', cost: 49000000000, mult: 1.75, desc: 'Доход x1.75' }] }
     ];
 
     const WORLD2_SECTORS = [
@@ -613,7 +626,7 @@
         completedQuests: [],
         achievements: [],
         daily: { streak: 0, lastClaimDate: null },
-        stats: { totalEarned: 0, casesOpened: 0 },
+        stats: { totalEarned: 0, casesOpened: 0, ronniePizzasBought: 0 },
         world2: createWorld2Default(),
         lastSavedAt: Date.now()
       };
@@ -628,6 +641,8 @@
     let scReady = false;
     let scPlaying = false;
     let scDrawerOpen = false;
+    let scPlaylistLoaded = false;
+    let scPendingPlay = false;
     let activeChallengeRun = null;
     let storageReady = false;
     let storageDiag = { local: false, idb: false, session: false, winName: false, lastError: '' };
@@ -636,7 +651,10 @@
     let serverOnline = true;
     let leaderboardWorld = 1;
     let leaderboardData = { 1: [], 2: [] };
+    let leaderboardMeta = { weekEndsInSec: 0, nextResetAt: null };
     let leaderboardLoading = false;
+    let serverWeeklyRewards = { 1: null, 2: null };
+    let serverTimeOffsetMs = 0;
     let adminSubTab = 'promos';
     let adminCache = { promos: [], users: [], logs: [], stats: { totalPlayers: 0, onlineNow: 0 } };
     const IDB_NAME = 'odintsovo_save_db';
@@ -749,6 +767,11 @@
         merged.resources[k] = Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0;
       });
       merged.stats = { ...def.stats, ...(raw.stats || {}) };
+      if (!Number.isFinite(Number(raw.stats?.ronniePizzasBought))) {
+        merged.stats.ronniePizzasBought = Math.min(15, merged.resources.pizza || 0);
+      } else {
+        merged.stats.ronniePizzasBought = Math.max(0, Math.floor(Number(raw.stats.ronniePizzasBought)));
+      }
       merged.daily = { ...def.daily, ...(raw.daily || {}) };
       merged.inventory = { ...(raw.inventory || {}) };
       merged.caseHistory = Array.isArray(raw.caseHistory) ? raw.caseHistory.slice(0, 25) : [];
@@ -974,21 +997,54 @@
       const b = BUSINESSES_DATA.find(x => x.id === bizId);
       const bs = state.businesses[bizId];
       if (bs.level <= 0) return 0;
-      let inc = b.baseIncome * bs.level * (1 + getBusinessStageIndex(bs.level) * 0.10);
+      let inc = b.baseIncome * bs.level * (1 + getBusinessStageIndex(bs.level) * 0.10) * BUSINESS_INCOME_WEIGHT;
       if (state.chars[b.ownerId].level > 0) inc *= 1.25;
       b.upgrades.forEach(u => { if (bs.upgrades.includes(u.id)) inc *= u.mult; });
       return inc;
     }
 
-    function getW1BaseIncomePerSec() {
+    function getActiveWeeklyReward(worldNum) {
+      const rew = serverWeeklyRewards[worldNum];
+      if (!rew || !rew.expiresAtMs) return null;
+      const serverNow = Date.now() + serverTimeOffsetMs;
+      if (rew.expiresAtMs <= serverNow) {
+        serverWeeklyRewards[worldNum] = null;
+        return null;
+      }
+      return { ...rew, remainingSec: Math.max(0, Math.floor((rew.expiresAtMs - serverNow) / 1000)) };
+    }
+
+    function getWeeklyMultiplier(worldNum) {
+      const rew = getActiveWeeklyReward(worldNum);
+      return rew ? Number(rew.multiplier) || 1 : 1;
+    }
+
+    function getW1RawCharIncome() {
       let sum = 0;
       CHARACTERS_DATA.forEach(c => { sum += getCharacterIncome(c.id); });
+      return sum;
+    }
+
+    function getW1RawBizIncome() {
+      let sum = 0;
       BUSINESSES_DATA.forEach(b => { sum += getBusinessIncome(b.id); });
-      return sum * getW1PermanentMultiplier();
+      return sum;
+    }
+
+    function getW1BaseIncomePerSec() {
+      return (getW1RawCharIncome() + getW1RawBizIncome()) * getW1PermanentMultiplier();
     }
 
     function getW1TotalIncomePerSec() {
-      return getW1BaseIncomePerSec() * getW1TemporaryMultiplier();
+      return getW1BaseIncomePerSec() * getW1TemporaryMultiplier() * getWeeklyMultiplier(1);
+    }
+
+    function getW1CharTotalIncomePerSec() {
+      return getW1RawCharIncome() * getW1PermanentMultiplier() * getW1TemporaryMultiplier() * getWeeklyMultiplier(1);
+    }
+
+    function getW1BizTotalIncomePerSec() {
+      return getW1RawBizIncome() * getW1PermanentMultiplier() * getW1TemporaryMultiplier() * getWeeklyMultiplier(1);
     }
 
     // --- МИР 2 ---
@@ -1033,38 +1089,58 @@
       const b = WORLD2_BUSINESSES_DATA.find(x => x.id === bizId);
       const bs = state.world2.businesses[bizId];
       if (bs.level <= 0) return 0;
-      let inc = b.baseIncome * bs.level * (1 + getBusinessStageIndex(bs.level) * 0.10);
+      let inc = b.baseIncome * bs.level * (1 + getBusinessStageIndex(bs.level) * 0.10) * BUSINESS_INCOME_WEIGHT;
       if (state.world2.chars[b.ownerId].level > 0) inc *= 1.25;
       b.upgrades.forEach(u => { if (bs.upgrades.includes(u.id)) inc *= u.mult; });
       return inc;
     }
 
-    function getW2BaseIncomePerSec() {
+    function getW2RawCharIncome() {
       let sum = 0;
       WORLD2_CHARACTERS_DATA.forEach(c => { sum += getW2CharIncome(c.id); });
+      return sum;
+    }
+
+    function getW2RawBizIncome() {
+      let sum = 0;
       WORLD2_BUSINESSES_DATA.forEach(b => { sum += getW2BizIncome(b.id); });
-      return sum * getW2PermanentMultiplier();
+      return sum;
+    }
+
+    function getW2BaseIncomePerSec() {
+      return (getW2RawCharIncome() + getW2RawBizIncome()) * getW2PermanentMultiplier();
     }
 
     function getW2TotalIncomePerSec() {
-      return getW2BaseIncomePerSec() * getW2TemporaryMultiplier();
+      return getW2BaseIncomePerSec() * getW2TemporaryMultiplier() * getWeeklyMultiplier(2);
     }
 
-    function getXpNeeded(lvl) { return Math.floor(100 * Math.pow(1.42, lvl - 1)); }
+    function getW2CharTotalIncomePerSec() {
+      return getW2RawCharIncome() * getW2PermanentMultiplier() * getW2TemporaryMultiplier() * getWeeklyMultiplier(2);
+    }
+
+    function getW2BizTotalIncomePerSec() {
+      return getW2RawBizIncome() * getW2PermanentMultiplier() * getW2TemporaryMultiplier() * getWeeklyMultiplier(2);
+    }
+
+    function getXpNeeded(lvl, worldNum = 1) {
+      const growth = worldNum === 2 ? 1.34 : 1.42;
+      return Math.floor(100 * Math.pow(growth, lvl - 1));
+    }
 
     function addXp(amount, worldNum = state.activeWorld) {
       if (worldNum === 2) {
         const w2 = state.world2;
         w2.xp += amount;
-        while (w2.xp >= getXpNeeded(w2.playerLevel)) {
-          w2.xp -= getXpNeeded(w2.playerLevel);
+        while (w2.xp >= getXpNeeded(w2.playerLevel, 2)) {
+          w2.xp -= getXpNeeded(w2.playerLevel, 2);
           w2.playerLevel += 1;
           showToast(`Уровень Мира 2: ${w2.playerLevel}! (+3% дохода)`, '⬆️');
         }
       } else {
         state.xp += amount;
-        while (state.xp >= getXpNeeded(state.playerLevel)) {
-          state.xp -= getXpNeeded(state.playerLevel);
+        while (state.xp >= getXpNeeded(state.playerLevel, 1)) {
+          state.xp -= getXpNeeded(state.playerLevel, 1);
           state.playerLevel += 1;
           showToast(`Новый уровень империи: ${state.playerLevel}! (+3% дохода)`, '⬆️');
         }
@@ -1140,12 +1216,22 @@
       const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
       if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
       const resp = await fetch(url, { ...options, headers });
-      const text = await resp.text();
-      let data = {};
-      try { data = text ? JSON.parse(text) : {}; }
-      catch (e) { throw new Error('Сервер аккаунтов недоступен (запустите через Node.js на Render).'); }
+      const data = await resp.json().catch(() => ({}));
       if (!resp.ok) throw new Error(data.error || `Ошибка сервера (${resp.status})`);
       return data;
+    }
+
+    function applyServerWeeklyPayload(data) {
+      if (!data) return;
+      if (Number.isFinite(Number(data.serverNow))) {
+        serverTimeOffsetMs = Number(data.serverNow) - Date.now();
+      }
+      if (data.weeklyRewards && typeof data.weeklyRewards === 'object') {
+        serverWeeklyRewards = {
+          1: data.weeklyRewards[1] || null,
+          2: data.weeklyRewards[2] || null
+        };
+      }
     }
 
     async function syncProgressToServer() {
@@ -1156,6 +1242,7 @@
           body: JSON.stringify({ gameState: state })
         });
         serverOnline = true;
+        applyServerWeeklyPayload(res);
         if (res.patched && res.gameState) {
           state = sanitizeState(res.gameState);
           saveGame(true);
@@ -1175,6 +1262,7 @@
         const data = await apiFetch('/api/auth/me');
         authUser = data.user;
         serverOnline = true;
+        applyServerWeeklyPayload(data);
         if (data.gameState && Object.keys(data.gameState).length > 0) {
           state = sanitizeState(data.gameState);
           processOfflineIncome();
@@ -1268,6 +1356,7 @@
         const data = await apiFetch(endpoint, { method: 'POST', body: JSON.stringify(body) });
         setStoredToken(data.token);
         authUser = data.user;
+        applyServerWeeklyPayload(data);
         if (data.gameState && Object.keys(data.gameState).length > 0) {
           state = sanitizeState(data.gameState);
           saveGame(true);
@@ -1286,6 +1375,7 @@
       try { if (authToken) await apiFetch('/api/auth/logout', { method: 'POST' }); } catch (e) {}
       setStoredToken(null);
       authUser = null;
+      serverWeeklyRewards = { 1: null, 2: null };
       closeModal();
       showToast('Вы вышли из аккаунта', '👋');
       updateHUD();
@@ -1449,6 +1539,16 @@
       try {
         const res = await apiFetch(`/api/leaderboard?world=${worldNum}`);
         leaderboardData[worldNum] = res.leaders || [];
+        if (Number.isFinite(Number(res.serverNow))) {
+          serverTimeOffsetMs = Number(res.serverNow) - Date.now();
+        }
+        leaderboardMeta = {
+          weekEndsInSec: Number(res.weekEndsInSec) || 0,
+          nextResetAt: res.nextResetAt || null
+        };
+        if (res.myWeeklyReward !== undefined) {
+          serverWeeklyRewards[worldNum] = res.myWeeklyReward;
+        }
       } catch (e) {
         leaderboardData[worldNum] = [];
       }
@@ -1456,14 +1556,38 @@
       if (currentTab === 'leaderboard') renderCurrentTab();
     }
 
+    function formatWeekCountdown() {
+      if (!leaderboardMeta.nextResetAt) return '—';
+      const serverNow = Date.now() + serverTimeOffsetMs;
+      const diffSec = Math.max(0, Math.floor((new Date(leaderboardMeta.nextResetAt).getTime() - serverNow) / 1000));
+      const d = Math.floor(diffSec / 86400);
+      const h = Math.floor((diffSec % 86400) / 3600);
+      const m = Math.floor((diffSec % 3600) / 60);
+      return `${d}д ${h}ч ${m}м`;
+    }
+
+    function formatRemainingHours(sec) {
+      const s = Math.max(0, Math.floor(sec));
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      return `${h}ч ${String(m).padStart(2, '0')}м`;
+    }
+
     function renderLeaderboardScreen() {
       const list = leaderboardData[leaderboardWorld] || [];
       const medals = ['🥇', '🥈', '🥉'];
+      const topStyles = [
+        'border-amber-400/80 bg-gradient-to-r from-[#2B2518] to-[#202020]',
+        'border-slate-300/75 bg-gradient-to-r from-[#26282C] to-[#202020]',
+        'border-orange-400/70 bg-gradient-to-r from-[#2B2018] to-[#202020]'
+      ];
+      const activeRew = getActiveWeeklyReward(leaderboardWorld);
+
       return `
         <div class="flex items-end justify-between gap-2">
           <div>
             <h2 class="text-2xl font-extrabold text-white tracking-tight">Таблица лидеров</h2>
-            <p class="text-xs text-[#9A9A9A] mt-0.5">Общий рейтинг всех игроков</p>
+            <p class="text-xs text-[#9A9A9A] mt-0.5">Отдельные рейтинги и награды для каждого мира</p>
           </div>
           <button onclick="syncProgressToServer().then(() => fetchLeaderboard(leaderboardWorld))" class="px-3 py-1.5 rounded-xl btn-soft text-xs font-bold">↻ Обновить</button>
         </div>
@@ -1471,6 +1595,25 @@
         <div class="grid grid-cols-2 gap-1 bg-[#191919] border border-[#2D2D2D] p-1 rounded-2xl">
           <button onclick="fetchLeaderboard(1)" class="py-2 rounded-xl text-xs font-bold ${leaderboardWorld === 1 ? 'bg-white text-[#111111]' : 'text-[#9A9A9A]'}">🏙️ Мир 1 (Одинцово)</button>
           <button onclick="fetchLeaderboard(2)" class="py-2 rounded-xl text-xs font-bold ${leaderboardWorld === 2 ? 'bg-white text-[#111111]' : 'text-[#9A9A9A]'}">🌲 Мир 2 (Тайна СВО)</button>
+        </div>
+
+        <!-- Еженедельные награды Топ-3 -->
+        <div class="ui-card rounded-2xl p-3.5 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-extrabold text-white">🏆 Еженедельные награды (24 ч)</span>
+            <span class="text-[11px] font-bold text-[#C8C8C8] tabular-nums">До итогов: ${formatWeekCountdown()}</span>
+          </div>
+          <div class="grid grid-cols-3 gap-1.5 text-center text-[11px]">
+            <div class="bg-[#181818] border border-amber-400/40 rounded-xl py-1.5"><span class="font-extrabold text-amber-300">🥇 ×3</span></div>
+            <div class="bg-[#181818] border border-slate-300/40 rounded-xl py-1.5"><span class="font-extrabold text-slate-200">🥈 ×2.3</span></div>
+            <div class="bg-[#181818] border border-orange-400/40 rounded-xl py-1.5"><span class="font-extrabold text-orange-300">🥉 ×1.7</span></div>
+          </div>
+          ${activeRew ? `
+            <div class="rounded-xl bg-white text-[#111111] px-3 py-2 flex items-center justify-between text-xs font-extrabold">
+              <span>Ваш бонус: ${activeRew.rank} место (×${activeRew.multiplier})</span>
+              <span class="tabular-nums">Осталось ${formatRemainingHours(activeRew.remainingSec)}</span>
+            </div>
+          ` : ''}
         </div>
 
         ${!authUser ? `
@@ -1494,13 +1637,13 @@
               const isMe = authUser && authUser.nickname === p.nickname;
               const isTop3 = idx < 3;
               return `
-                <div class="ui-card rounded-2xl p-3 flex items-center justify-between gap-2.5 ${isTop3 ? 'border-white/70 bg-[#252525]' : ''} ${isMe ? 'ring-1 ring-white' : ''}">
+                <div class="ui-card rounded-2xl p-3 flex items-center justify-between gap-2.5 ${isTop3 ? topStyles[idx] : ''} ${isMe ? 'ring-1 ring-white' : ''}">
                   <div class="flex items-center gap-2.5 min-w-0">
-                    <div class="w-7 text-center font-black ${isTop3 ? 'text-base' : 'text-xs text-[#8E8E8E]'} shrink-0">${isTop3 ? medals[idx] : `#${p.rank}`}</div>
+                    <div class="w-7 text-center font-black ${isTop3 ? 'text-lg' : 'text-xs text-[#8E8E8E]'} shrink-0">${isTop3 ? medals[idx] : `#${p.rank}`}</div>
                     ${renderAvatarBadge(p.avatar, p.nickname, 'w-10 h-10 text-xs')}
                     <div class="min-w-0">
                       <div class="text-sm font-extrabold text-white truncate">${p.nickname} ${isMe ? '<span class="text-[10px] text-[#A0A0A0]">(вы)</span>' : ''}</div>
-                      <div class="text-[10px] text-[#8E8E8E]">Место #${p.rank}</div>
+                      <div class="text-[10px] text-[#9A9A9A]">Место #${p.rank}${p.prizeMult ? ` · Приз ×${p.prizeMult}` : ''}</div>
                     </div>
                   </div>
                   <div class="text-sm font-extrabold text-white tabular-nums shrink-0">$${formatNum(p.balance)}</div>
@@ -1511,20 +1654,133 @@
         `}
       `;
     }
+    function showSoundCloudError(msg, directUrl = SC_SHORT_PLAYLIST_URL) {
+      const errBox = document.getElementById('sc-error-box');
+      const errTxt = document.getElementById('sc-error-text');
+      const wrap = document.getElementById('sc-iframe-wrap');
+      const link = document.getElementById('sc-direct-link');
+      if (errTxt) errTxt.textContent = msg || 'Плейлист временно недоступен.';
+      if (link) link.href = directUrl || SC_SHORT_PLAYLIST_URL;
+      if (errBox) errBox.classList.remove('hidden');
+      if (wrap) wrap.classList.add('hidden');
+      scReady = false;
+      scPlaying = false;
+      updateBgmUi();
+    }
 
-    // --- АДМИН-ПАНЕЛЬ (ДОСТУПНА ТОЛЬКО ПРИ authUser.isAdmin === true) ---
-    async function openAdminPanel(tab = adminSubTab) {
+    function bindScWidgetEvents() {
+      const iframe = document.getElementById('sc-bgm-iframe');
+      if (!iframe || typeof SC === 'undefined' || !SC.Widget) return;
+      scWidget = SC.Widget(iframe);
+      scWidget.bind(SC.Widget.Events.READY, () => {
+        scReady = true;
+        if (scPendingPlay) {
+          scPendingPlay = false;
+          try { scWidget.play(); } catch (e) {}
+        }
+      });
+      scWidget.bind(SC.Widget.Events.PLAY, () => { scPlaying = true; updateBgmUi(); });
+      scWidget.bind(SC.Widget.Events.PAUSE, () => { scPlaying = false; updateBgmUi(); });
+      scWidget.bind(SC.Widget.Events.FINISH, () => {
+        if (!scWidget) return;
+        scWidget.getCurrentSoundIndex((idx) => {
+          scWidget.getSounds((sounds) => {
+            if (Array.isArray(sounds) && sounds.length > 0 && idx >= sounds.length - 1) {
+              scWidget.skip(0);
+              scWidget.play();
+            }
+          });
+        });
+      });
+      scWidget.bind(SC.Widget.Events.ERROR, () => {
+        showSoundCloudError('Не удалось воспроизвести плейлист SoundCloud.');
+      });
+    }
+
+    async function loadSoundCloudPlaylist(forceRefresh = false) {
+      if (scPlaylistLoaded && !forceRefresh && scReady) return;
+      const errBox = document.getElementById('sc-error-box');
+      const wrap = document.getElementById('sc-iframe-wrap');
+      const titleEl = document.getElementById('sc-playlist-title');
+      const iframe = document.getElementById('sc-bgm-iframe');
+      if (!iframe) return;
+
+      if (errBox) errBox.classList.add('hidden');
+      if (wrap) wrap.classList.remove('hidden');
+      if (titleEl) titleEl.textContent = 'Плейлист Одинцово';
+      scReady = false;
+
+      // Загружаем прямой Embed URL напрямую в браузере (не зависит от IP сервера Render)
+      scPlaylistLoaded = true;
+      iframe.onload = () => { bindScWidgetEvents(); };
+      iframe.src = forceRefresh ? `${SC_EMBED_URL}&_t=${Date.now()}` : SC_EMBED_URL;
+    }
+
+    function initBgMusic() {
+      // Ленивая подгрузка выполняется при открытии панели музыки, чтобы не тормозить старт игры
+    }
+
+    function updateBgmUi() {
+      const dot = document.getElementById('bgm-active-dot');
+      const btn = document.getElementById('btn-sc-playpause');
+      if (dot) dot.classList.toggle('hidden', !scPlaying);
+      if (btn) btn.textContent = scPlaying ? 'Пауза' : 'Играть';
+    }
+
+    function toggleBgMusicDrawer(force) {
+      scDrawerOpen = typeof force === 'boolean' ? force : !scDrawerOpen;
+      const drawer = document.getElementById('sc-player-drawer');
+      if (!drawer) return;
+      if (scDrawerOpen) {
+        drawer.style.maxHeight = '250px';
+        drawer.style.opacity = '1';
+        drawer.style.pointerEvents = 'auto';
+        if (!scPlaylistLoaded) loadSoundCloudPlaylist(false);
+      } else {
+        drawer.style.maxHeight = '0px';
+        drawer.style.opacity = '0';
+        drawer.style.pointerEvents = 'none';
+      }
+    }
+
+    function toggleBgMusic() { toggleBgMusicDrawer(); }
+
+    function toggleBgMusicPlayback() {
+      if (!scPlaylistLoaded) {
+        scPendingPlay = true;
+        loadSoundCloudPlaylist(false);
+        showToast('Загружаем плейлист SoundCloud...', '🎵');
+        return;
+      }
+      if (!scWidget || !scReady) {
+        scPendingPlay = true;
+        showToast('Плеер ещё подключается...', '🎵');
+        return;
+      }
+      if (scPlaying) scWidget.pause();
+      else scWidget.play();
+    }
+
+    // --- АДМИН-ПАНЕЛЬ ---
+    async function openAdminPanel(sub = adminSubTab) {
       if (!authUser || !authUser.isAdmin) return;
-      adminSubTab = tab;
-      openModal(`<div class="py-10 text-center text-xs text-[#9A9A9A]">Загрузка админ-панели...</div>`);
-
+      adminSubTab = sub;
+      openModal(`<div class="py-8 text-center text-xs text-[#A0A0A0]">Загрузка админ-панели...</div>`);
       try {
-        adminCache.stats = await apiFetch('/api/admin/stats');
-        if (tab === 'promos') adminCache.promos = (await apiFetch('/api/admin/promos')).promos || [];
-        if (tab === 'users') adminCache.users = (await apiFetch('/api/admin/users')).users || [];
-        if (tab === 'logs') adminCache.logs = (await apiFetch('/api/admin/logs')).logs || [];
+        const [promosRes, usersRes, logsRes, statsRes] = await Promise.all([
+          apiFetch('/api/admin/promos'),
+          apiFetch('/api/admin/users'),
+          apiFetch('/api/admin/logs'),
+          apiFetch('/api/admin/stats')
+        ]);
+        adminCache.promos = promosRes.promos || [];
+        adminCache.users = usersRes.users || [];
+        adminCache.logs = logsRes.logs || [];
+        adminCache.stats = statsRes || { totalPlayers: 0, onlineNow: 0 };
       } catch (e) {
         showToast(e.message, '❌');
+        closeModal();
+        return;
       }
       renderAdminModalBody();
     }
@@ -1863,45 +2119,6 @@
       }
     }
 
-    function initBgMusic() {
-      const iframe = document.getElementById('sc-bgm-iframe');
-      if (!iframe || typeof SC === 'undefined' || !SC.Widget) return;
-      scWidget = SC.Widget(iframe);
-      scWidget.bind(SC.Widget.Events.READY, () => { scReady = true; });
-      scWidget.bind(SC.Widget.Events.PLAY, () => { scPlaying = true; updateBgmUi(); });
-      scWidget.bind(SC.Widget.Events.PAUSE, () => { scPlaying = false; updateBgmUi(); });
-      scWidget.bind(SC.Widget.Events.FINISH, () => { if (scWidget) { scWidget.seekTo(0); scWidget.play(); } });
-    }
-
-    function updateBgmUi() {
-      const dot = document.getElementById('bgm-active-dot');
-      const btn = document.getElementById('btn-sc-playpause');
-      if (dot) dot.classList.toggle('hidden', !scPlaying);
-      if (btn) btn.textContent = scPlaying ? 'Пауза' : 'Играть';
-    }
-
-    function toggleBgMusicDrawer(force) {
-      scDrawerOpen = typeof force === 'boolean' ? force : !scDrawerOpen;
-      const drawer = document.getElementById('sc-player-drawer');
-      if (!drawer) return;
-      if (scDrawerOpen) {
-        drawer.style.maxHeight = '210px';
-        drawer.style.opacity = '1';
-        drawer.style.pointerEvents = 'auto';
-      } else {
-        drawer.style.maxHeight = '0px';
-        drawer.style.opacity = '0';
-        drawer.style.pointerEvents = 'none';
-      }
-    }
-
-    function toggleBgMusic() { toggleBgMusicDrawer(); }
-
-    function toggleBgMusicPlayback() {
-      if (!scWidget || !scReady) { showToast('Плеер ещё загружается...', '🎵'); return; }
-      if (scPlaying) scWidget.pause(); else scWidget.play();
-    }
-
     // =========================================================================
     // 6. ИЗОБРАЖЕНИЯ ПЕРСОНАЖЕЙ И ФОНЫ (ГОРОД МИРА 1 И ЛЕС МИРА 2)
     // =========================================================================
@@ -2187,45 +2404,19 @@
       if (!r || state.money < r.price) return;
       state.money -= r.price;
       state.resources[key] = (state.resources[key] || 0) + r.amount;
+      if (key === 'pizza') {
+        state.stats.ronniePizzasBought = (state.stats.ronniePizzasBought || 0) + 1;
+      }
       playSound('buy');
-      showToast(`Куплено: ${r.name}`, r.icon);
-      saveGame(true);
-      updateHUD();
-      renderCurrentTab();
-    }
-
-    function buyItem(itemId, worldNum = state.activeWorld) {
-      const catalog = worldNum === 2 ? WORLD2_ITEMS_CATALOG : ITEMS_CATALOG;
-      const bag = worldNum === 2 ? state.world2.inventory : state.inventory;
-      const item = catalog.find(x => x.id === itemId);
-      if (!item || !item.buyable) return;
-      const money = worldNum === 2 ? state.world2.money : state.money;
-      if (money < item.price) return;
-      if (worldNum === 2) state.world2.money -= item.price; else state.money -= item.price;
-      bag[itemId] = (bag[itemId] || 0) + 1;
-      playSound('buy');
-      showToast(`Куплено: ${item.name}`, item.icon);
-      saveGame(true);
-      updateHUD();
-      renderCurrentTab();
-    }
-
-    function useOrSellItem(itemId, action, worldNum = state.activeWorld) {
-      const catalog = worldNum === 2 ? WORLD2_ITEMS_CATALOG : ITEMS_CATALOG;
-      const bag = worldNum === 2 ? state.world2.inventory : state.inventory;
-      const item = catalog.find(x => x.id === itemId);
-      if (!item || (bag[itemId] || 0) <= 0) return;
-      if (action === 'use' && item.type === 'consumable') {
-        bag[itemId] -= 1;
-        const arr = worldNum === 2 ? state.world2.activeBoosts : state.activeBoosts;
-        arr.push({ name: item.name, bonus: item.boostBonus, until: Date.now() + item.boostDuration * 1000 });
-        playSound('skill');
-        showToast(`Активировано: ${item.name}`, item.icon);
-      } else if (action === 'sell') {
-        bag[itemId] -= 1;
-        if (worldNum === 2) state.world2.money += item.sellPrice; else state.money += item.sellPrice;
-        playSound('buy');
-        showToast(`Продано за +$${formatNum(item.sellPrice)}`, '💵');
+      showToast(
+        key === 'pizza'
+          ? `Куплена сырная пицца (${Math.min(15, state.stats.ronniePizzasBought)}/15)`
+          : `Куплено: ${r.name}`,
+        r.icon
+      );
+      if (key === 'pizza' && !state.completedQuests.includes('q_ronnie_pizza') && state.stats.ronniePizzasBought >= 15) {
+        claimQuest('q_ronnie_pizza');
+        return;
       }
       saveGame(true);
       updateHUD();
@@ -2548,17 +2739,21 @@
 
       openModal(`
         <div class="space-y-3">
-          <div class="flex items-center justify-between">
-            <div>
-              <h3 class="text-base font-extrabold text-white">🪏 Лопата челендж</h3>
-              <p class="text-[11px] text-[#9A9A9A]">Уклоняйся от лопат! Свайп, кнопки или A/D</p>
+          <div class="flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <h3 class="text-base font-extrabold text-white truncate">🪏 Лопата челендж</h3>
+              <p class="text-[11px] text-[#9A9A9A]">Веди пальцем по экрану, кнопки или A/D + Пробел</p>
             </div>
-            <span id="ch-lopata-score" class="px-2.5 py-1 rounded-xl bg-white text-[#111111] text-xs font-extrabold tabular-nums">0.0 с</span>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span id="ch-lopata-stars" class="px-2 py-1 rounded-lg bg-[#262626] text-amber-300 text-xs font-extrabold tabular-nums">★ 0</span>
+              <span id="ch-lopata-score" class="px-2.5 py-1 rounded-lg bg-white text-[#111111] text-xs font-extrabold tabular-nums">0.0 с</span>
+            </div>
           </div>
-          <canvas id="lopata-canvas" width="320" height="360" class="w-full rounded-2xl bg-[#131814] border border-[#323232] touch-none"></canvas>
-          <div class="grid grid-cols-2 gap-2">
-            <button id="btn-lop-left" class="py-3 rounded-xl btn-soft font-extrabold text-sm">◀ Влево</button>
-            <button id="btn-lop-right" class="py-3 rounded-xl btn-soft font-extrabold text-sm">Вправо ▶</button>
+          <canvas id="lopata-canvas" width="320" height="370" class="w-full rounded-2xl bg-[#111712] border border-[#323232] touch-none"></canvas>
+          <div class="grid grid-cols-3 gap-2">
+            <button id="btn-lop-left" class="py-3 rounded-xl btn-soft font-extrabold text-xs">◀ Влево</button>
+            <button id="btn-lop-dash" class="py-3 rounded-xl btn-primary font-extrabold text-xs">⚡ Рывок</button>
+            <button id="btn-lop-right" class="py-3 rounded-xl btn-soft font-extrabold text-xs">Вправо ▶</button>
           </div>
         </div>
       `);
@@ -2566,38 +2761,85 @@
       const canvas = document.getElementById('lopata-canvas');
       const ctx = canvas.getContext('2d');
       let playerX = 160;
-      const playerY = 318;
+      let targetTouchX = null;
+      const playerY = 326;
       let moveDir = 0;
+      let lastFaceDir = 1;
+      let hasShield = false;
+      let dashReadyAt = 0;
+      let invulnUntil = 0;
+      let shakeTime = 0;
       let shovels = [];
+      let warnings = [];
+      let pickups = [];
+      let particles = [];
+      let popups = [];
+      let trail = [];
+      let starsCollected = 0;
+      let bonusTime = 0;
       let running = true;
       let elapsed = 0;
-      let spawnTimer = 0;
+      let waveNum = 1;
+      let waveBanner = { text: 'Волна 1: Разминка', until: 2.0 };
+      let spawnTimer = 0.5;
+      let pickupTimer = 3.2;
       let lastTs = performance.now();
       let rafId = null;
 
-      const onKeyDown = (e) => { if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') moveDir = -1; if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') moveDir = 1; };
-      const onKeyUp = (e) => { if (['ArrowLeft', 'ArrowRight', 'a', 'A', 'd', 'D'].includes(e.key)) moveDir = 0; };
+      function triggerDash() {
+        if (!running || elapsed < dashReadyAt) return;
+        dashReadyAt = elapsed + 3.0;
+        const dir = moveDir !== 0 ? moveDir : lastFaceDir;
+        const startX = playerX;
+        playerX = Math.max(24, Math.min(296, playerX + dir * 74));
+        invulnUntil = Math.max(invulnUntil, elapsed + 0.22);
+        for (let k = 0; k < 5; k++) {
+          trail.push({ x: startX + (playerX - startX) * (k / 5), y: playerY, life: 0.26 });
+        }
+        playSound('click');
+      }
+
+      const onKeyDown = (e) => {
+        if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { moveDir = -1; lastFaceDir = -1; targetTouchX = null; }
+        if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { moveDir = 1; lastFaceDir = 1; targetTouchX = null; }
+        if (e.key === ' ' || e.key === 'Shift') { e.preventDefault(); triggerDash(); }
+      };
+      const onKeyUp = (e) => {
+        if (['ArrowLeft', 'ArrowRight', 'a', 'A', 'd', 'D'].includes(e.key)) moveDir = 0;
+      };
       window.addEventListener('keydown', onKeyDown);
       window.addEventListener('keyup', onKeyUp);
 
-      let touchStartX = null;
-      canvas.addEventListener('touchstart', (e) => { touchStartX = e.touches[0].clientX; }, { passive: true });
-      canvas.addEventListener('touchmove', (e) => {
-        if (touchStartX === null) return;
-        const dx = e.touches[0].clientX - touchStartX;
-        playerX = Math.max(24, Math.min(296, playerX + dx * 0.9));
-        touchStartX = e.touches[0].clientX;
-      }, { passive: true });
+      const updatePointerX = (ev) => {
+        const rect = canvas.getBoundingClientRect();
+        const x = (ev.clientX - rect.left) * (320 / rect.width);
+        if (x < playerX - 6) lastFaceDir = -1;
+        else if (x > playerX + 6) lastFaceDir = 1;
+        targetTouchX = Math.max(24, Math.min(296, x));
+      };
+      canvas.addEventListener('pointerdown', (ev) => { updatePointerX(ev); });
+      canvas.addEventListener('pointermove', (ev) => { if (ev.buttons > 0 || ev.pointerType === 'touch') updatePointerX(ev); });
+      canvas.addEventListener('pointerup', () => { targetTouchX = null; });
 
       const bindHold = (id, dir) => {
         const b = document.getElementById(id);
         if (!b) return;
-        b.onpointerdown = () => { moveDir = dir; };
+        b.onpointerdown = () => { moveDir = dir; lastFaceDir = dir; targetTouchX = null; };
         b.onpointerup = () => { moveDir = 0; };
         b.onpointerleave = () => { moveDir = 0; };
       };
       bindHold('btn-lop-left', -1);
       bindHold('btn-lop-right', 1);
+      const dashBtn = document.getElementById('btn-lop-dash');
+      if (dashBtn) dashBtn.onclick = triggerDash;
+
+      function spawnBurst(x, y, color, count = 10) {
+        for (let i = 0; i < count; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 45 + Math.random() * 110;
+          particles.push({ x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, color, life: 0.45 });
+        }
+      }
 
       function cleanup() {
         running = false;
@@ -2610,16 +2852,17 @@
       function finishGame() {
         cleanup();
         activeChallengeRun = null;
-        const score = Number(elapsed.toFixed(1));
-        const baseIncome = Math.max(15, getW2BaseIncomePerSec());
-        const reward = Math.floor(800 + score * 95 + baseIncome * Math.min(score * 3, 180));
+        const totalScore = Number((elapsed + bonusTime).toFixed(1));
+        const isNewRecord = totalScore > (ch.bestScore || 0);
+        const baseIncome = Math.max(20, getW2BaseIncomePerSec());
+        const reward = Math.floor(900 + totalScore * 110 + starsCollected * 350 + baseIncome * Math.min(totalScore * 3.2, 200));
         ch.nextAvailableAt = Date.now() + 2 * 3600 * 1000;
-        if (score > ch.bestScore) ch.bestScore = score;
-        ch.history.unshift({ score: `${score} сек`, reward, at: Date.now() });
+        if (isNewRecord) ch.bestScore = totalScore;
+        ch.history.unshift({ score: `${totalScore} сек (★${starsCollected})`, reward, at: Date.now() });
         if (ch.history.length > 8) ch.history.pop();
         state.world2.money += reward;
         state.world2.stats.totalEarned += reward;
-        addXp(Math.floor(25 + score * 2), 2);
+        addXp(Math.floor(30 + totalScore * 2), 2);
         saveGame(true);
         playSound('reward');
         updateHUD();
@@ -2629,14 +2872,16 @@
           <div class="text-center space-y-4 py-2">
             <div class="text-4xl">🪏</div>
             <div>
-              <h3 class="text-lg font-extrabold text-white">Челлендж завершён!</h3>
-              <p class="text-xs text-[#9A9A9A] mt-1">Время: ${score} сек · Рекорд: ${ch.bestScore} сек</p>
+              <h3 class="text-lg font-extrabold text-white">Лопата челендж завершён!</h3>
+              ${isNewRecord ? '<div class="inline-block mt-1 px-2.5 py-0.5 rounded-full bg-amber-400 text-[#111111] text-[10px] font-black">НОВЫЙ РЕКОРД!</div>' : ''}
+              <p class="text-xs text-[#9A9A9A] mt-1.5">Результат: <b class="text-white">${totalScore} сек</b> · Звёзд: <b class="text-amber-300">★${starsCollected}</b></p>
+              <p class="text-[11px] text-[#7D7D7D] mt-0.5">Лучший рекорд: ${ch.bestScore} сек · Повтор через 2 ч</p>
             </div>
             <div class="bg-[#181818] border border-[#2F2F2F] rounded-2xl p-3.5">
-              <div class="text-[11px] text-[#9A9A9A]">Награда</div>
+              <div class="text-[11px] text-[#9A9A9A]">Награда в Мир 2</div>
               <div class="text-2xl font-extrabold text-white mt-0.5">+$${formatNum(reward)}</div>
             </div>
-            <button onclick="closeModal()" class="w-full py-3 rounded-xl btn-primary font-extrabold text-sm">Отлично</button>
+            <button onclick="closeModal()" class="w-full py-3 rounded-xl btn-primary font-extrabold text-sm">Забрать</button>
           </div>
         `);
       }
@@ -2646,23 +2891,110 @@
         const dt = Math.min(0.05, (ts - lastTs) / 1000);
         lastTs = ts;
         elapsed += dt;
-        const scoreEl = document.getElementById('ch-lopata-score');
-        if (scoreEl) scoreEl.textContent = `${elapsed.toFixed(1)} с`;
+        if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
 
-        playerX = Math.max(24, Math.min(296, playerX + moveDir * 240 * dt));
-
-        spawnTimer -= dt;
-        if (spawnTimer <= 0) {
-          const speed = 135 + elapsed * 14;
-          shovels.push({ x: 24 + Math.random() * 272, y: -20, vy: speed });
-          spawnTimer = Math.max(0.24, 0.72 - elapsed * 0.018);
+        const nextWave = 1 + Math.floor(elapsed / 12);
+        if (nextWave > waveNum) {
+          waveNum = nextWave;
+          waveBanner = { text: `Волна ${waveNum}: ${waveNum === 2 ? 'Косые броски!' : waveNum === 3 ? 'Лопатный шторм!' : 'Макс. скорость!'}`, until: elapsed + 2.2 };
+          playSound('skill');
         }
 
-        ctx.fillStyle = '#131814';
-        ctx.fillRect(0, 0, 320, 360);
+        const scoreEl = document.getElementById('ch-lopata-score');
+        if (scoreEl) scoreEl.textContent = `${(elapsed + bonusTime).toFixed(1)} с`;
+        if (dashBtn) {
+          const cd = Math.max(0, dashReadyAt - elapsed);
+          dashBtn.textContent = cd > 0 ? `⏳ ${cd.toFixed(1)}с` : '⚡ Рывок';
+          dashBtn.disabled = cd > 0;
+        }
 
-        // Ползущий игрок
-        ctx.fillStyle = '#FFFFFF';
+        if (targetTouchX !== null) {
+          const diff = targetTouchX - playerX;
+          playerX += Math.sign(diff) * Math.min(Math.abs(diff), 360 * dt);
+        } else {
+          playerX = Math.max(24, Math.min(296, playerX + moveDir * 270 * dt));
+        }
+
+        // Спавн лопат разных типов
+        spawnTimer -= dt;
+        if (spawnTimer <= 0) {
+          const roll = Math.random();
+          const baseSpd = 140 + elapsed * 11;
+          if (elapsed > 6 && roll < 0.22) {
+            // Быстрая лопата с предупреждением сверху
+            const wx = 28 + Math.random() * 264;
+            warnings.push({ x: wx, ttl: 0.55, speed: baseSpd * 1.65 });
+          } else if (elapsed > 4 && roll < 0.52) {
+            // Косая крутящаяся лопата
+            const sx = 28 + Math.random() * 264;
+            const vx = (sx < 160 ? 1 : -1) * (45 + Math.random() * 55);
+            shovels.push({ x: sx, y: -22, vx, vy: baseSpd * 0.95, rot: 0, vrot: 6, kind: 'angled' });
+          } else {
+            shovels.push({ x: 24 + Math.random() * 272, y: -22, vx: 0, vy: baseSpd, rot: 0, vrot: 0, kind: 'normal' });
+          }
+          spawnTimer = Math.max(0.22, 0.70 - elapsed * 0.015);
+        }
+
+        // Предупреждения -> быстрые лопаты
+        for (let i = warnings.length - 1; i >= 0; i--) {
+          warnings[i].ttl -= dt;
+          if (warnings[i].ttl <= 0) {
+            shovels.push({ x: warnings[i].x, y: -20, vx: 0, vy: warnings[i].speed, rot: 0, vrot: 0, kind: 'fast' });
+            warnings.splice(i, 1);
+          }
+        }
+
+        // Спавн бонусов (звёзды и редкий щит)
+        pickupTimer -= dt;
+        if (pickupTimer <= 0) {
+          const isShield = !hasShield && Math.random() < 0.24;
+          pickups.push({ x: 30 + Math.random() * 260, y: -16, vy: 115, kind: isShield ? 'shield' : 'star' });
+          pickupTimer = 3.6 + Math.random() * 2.4;
+        }
+
+        ctx.save();
+        if (shakeTime > 0) {
+          ctx.translate((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8);
+        }
+
+        // Лесной ночной фон с движущейся сеткой травы
+        ctx.fillStyle = '#111712';
+        ctx.fillRect(0, 0, 320, 370);
+        ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+        ctx.lineWidth = 1;
+        const offset = (elapsed * 70) % 40;
+        for (let y = offset; y < 370; y += 40) {
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(320, y); ctx.stroke();
+        }
+
+        // Следы рывка
+        for (let i = trail.length - 1; i >= 0; i--) {
+          const tr = trail[i];
+          tr.life -= dt;
+          if (tr.life <= 0) { trail.splice(i, 1); continue; }
+          ctx.fillStyle = `rgba(255,255,255,${tr.life * 1.4})`;
+          ctx.beginPath(); ctx.roundRect(tr.x - 16, tr.y - 10, 32, 20, 7); ctx.fill();
+        }
+
+        // Предупреждения сверху
+        warnings.forEach(w => {
+          ctx.fillStyle = 'rgba(248,113,113,0.22)';
+          ctx.fillRect(w.x - 14, 0, 28, 370);
+          ctx.font = 'bold 18px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#F87171';
+          ctx.fillText('⚠️', w.x, 24);
+        });
+
+        // Игрок
+        if (hasShield) {
+          ctx.beginPath();
+          ctx.arc(playerX, playerY, 26, 0, Math.PI * 2);
+          ctx.strokeStyle = '#60A5FA';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+        }
+        ctx.fillStyle = elapsed < invulnUntil ? '#93C5FD' : '#FFFFFF';
         ctx.beginPath();
         ctx.roundRect(playerX - 18, playerY - 12, 36, 24, 8);
         ctx.fill();
@@ -2670,18 +3002,102 @@
         ctx.textAlign = 'center';
         ctx.fillText('🪖', playerX, playerY + 5);
 
+        // Бонусы
+        for (let i = pickups.length - 1; i >= 0; i--) {
+          const p = pickups[i];
+          p.y += p.vy * dt;
+          ctx.font = '20px sans-serif';
+          ctx.fillText(p.kind === 'shield' ? '🛡️' : '⭐', p.x, p.y);
+          if (Math.hypot(p.x - playerX, p.y - playerY) < 26) {
+            if (p.kind === 'shield') {
+              hasShield = true;
+              popups.push({ x: playerX, y: playerY - 20, text: 'ЩИТ!', color: '#60A5FA', life: 0.9 });
+              spawnBurst(p.x, p.y, '#60A5FA', 12);
+            } else {
+              starsCollected += 1;
+              bonusTime += 1.5;
+              const stEl = document.getElementById('ch-lopata-stars');
+              if (stEl) stEl.textContent = `★ ${starsCollected}`;
+              popups.push({ x: playerX, y: playerY - 20, text: '+1.5с ★', color: '#FBBF24', life: 0.9 });
+              spawnBurst(p.x, p.y, '#FBBF24', 10);
+            }
+            playSound('buy');
+            pickups.splice(i, 1);
+            continue;
+          }
+          if (p.y > 390) pickups.splice(i, 1);
+        }
+
         // Летящие лопаты
         for (let i = shovels.length - 1; i >= 0; i--) {
           const s = shovels[i];
+          s.x += s.vx * dt;
           s.y += s.vy * dt;
-          ctx.font = '24px sans-serif';
-          ctx.fillText('🪏', s.x, s.y);
-          if (Math.abs(s.x - playerX) < 24 && Math.abs(s.y - playerY) < 22) {
-            finishGame();
-            return;
+          s.rot += s.vrot * dt;
+          if (s.x < 16 || s.x > 304) s.vx *= -1;
+
+          ctx.save();
+          ctx.translate(s.x, s.y);
+          ctx.rotate(s.rot);
+          if (s.kind === 'fast') {
+            ctx.beginPath(); ctx.arc(0, -6, 15, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(248,113,113,0.28)'; ctx.fill();
           }
-          if (s.y > 385) shovels.splice(i, 1);
+          ctx.font = '24px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('🪏', 0, 8);
+          ctx.restore();
+
+          if (elapsed >= invulnUntil && Math.abs(s.x - playerX) < 22 && Math.abs(s.y - playerY) < 21) {
+            if (hasShield) {
+              hasShield = false;
+              invulnUntil = elapsed + 0.85;
+              shakeTime = 0.25;
+              spawnBurst(playerX, playerY, '#60A5FA', 16);
+              popups.push({ x: playerX, y: playerY - 24, text: 'ЩИТ СПАС!', color: '#60A5FA', life: 1.0 });
+              shovels.splice(i, 1);
+              playSound('error');
+              continue;
+            } else {
+              finishGame();
+              ctx.restore();
+              return;
+            }
+          }
+          if (s.y > 395) shovels.splice(i, 1);
         }
+
+        // Частицы и всплывающий текст
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const pt = particles[i];
+          pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.life -= dt;
+          if (pt.life <= 0) { particles.splice(i, 1); continue; }
+          ctx.fillStyle = pt.color;
+          ctx.globalAlpha = Math.max(0, pt.life * 2);
+          ctx.fillRect(pt.x - 2, pt.y - 2, 4, 4);
+          ctx.globalAlpha = 1;
+        }
+        for (let i = popups.length - 1; i >= 0; i--) {
+          const pp = popups[i];
+          pp.y -= 38 * dt; pp.life -= dt;
+          if (pp.life <= 0) { popups.splice(i, 1); continue; }
+          ctx.font = 'bold 13px Inter, sans-serif';
+          ctx.fillStyle = pp.color;
+          ctx.globalAlpha = Math.min(1, pp.life * 1.5);
+          ctx.fillText(pp.text, pp.x, pp.y);
+          ctx.globalAlpha = 1;
+        }
+
+        // Баннер волны
+        if (elapsed < waveBanner.until) {
+          ctx.fillStyle = 'rgba(17,17,17,0.82)';
+          ctx.beginPath(); ctx.roundRect(44, 44, 232, 30, 10); ctx.fill();
+          ctx.font = 'bold 12px Inter, sans-serif';
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillText(waveBanner.text, 160, 63);
+        }
+
+        ctx.restore();
         rafId = requestAnimationFrame(loop);
       }
       rafId = requestAnimationFrame(loop);
@@ -2694,38 +3110,69 @@
 
       openModal(`
         <div class="space-y-3">
-          <div class="flex items-center justify-between">
-            <div>
-              <h3 class="text-base font-extrabold text-white">🎯 Призрак Бахмута</h3>
-              <p class="text-[11px] text-[#9A9A9A]">Нажимай на мишени как можно быстрее!</p>
+          <div class="flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <h3 class="text-base font-extrabold text-white truncate">🎯 Призрак Бахмута</h3>
+              <p class="text-[11px] text-[#9A9A9A]">Лови цели и золотые (+1.5с), избегай красных ✕</p>
             </div>
-            <div class="flex items-center gap-1.5">
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span id="ch-pr-combo" class="px-2 py-1 rounded-lg bg-[#262626] text-amber-300 text-xs font-extrabold tabular-nums">x1</span>
               <span id="ch-pr-score" class="px-2 py-1 rounded-lg bg-[#262626] text-white text-xs font-extrabold tabular-nums">0</span>
               <span id="ch-pr-time" class="px-2 py-1 rounded-lg bg-white text-[#111111] text-xs font-extrabold tabular-nums">25с</span>
             </div>
           </div>
-          <canvas id="prizrak-canvas" width="320" height="360" class="w-full rounded-2xl bg-[#131814] border border-[#323232] touch-none cursor-crosshair"></canvas>
+          <canvas id="prizrak-canvas" width="320" height="370" class="w-full rounded-2xl bg-[#111712] border border-[#323232] touch-none cursor-crosshair"></canvas>
         </div>
       `);
 
       const canvas = document.getElementById('prizrak-canvas');
       const ctx = canvas.getContext('2d');
       let timeLeft = 25;
+      let elapsed = 0;
       let score = 0;
       let combo = 0;
+      let maxCombo = 0;
+      let shots = 0;
+      let hits = 0;
       let targets = [];
+      let particles = [];
+      let ripples = [];
+      let popups = [];
       let spawnTimer = 0;
       let running = true;
       let lastTs = performance.now();
       let rafId = null;
 
+      function spawnBurst(x, y, color, count = 12) {
+        for (let i = 0; i < count; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 40 + Math.random() * 130;
+          particles.push({ x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, color, life: 0.4 });
+        }
+      }
+
       function spawnTarget() {
-        const radius = Math.max(16, 26 - (25 - timeLeft) * 0.35);
+        const roll = Math.random();
+        let kind = 'normal';
+        if (elapsed > 3 && roll < 0.14) kind = 'golden';
+        else if (elapsed > 4 && roll < 0.30) kind = 'decoy';
+        else if (elapsed > 2 && roll < 0.58) kind = 'moving';
+
+        const radius = kind === 'golden' ? 18 : Math.max(17, 26 - elapsed * 0.28);
+        const maxTtl = kind === 'golden' ? 1.15 : kind === 'decoy' ? 1.4 : Math.max(0.9, 1.65 - elapsed * 0.02);
+        const vx = kind === 'moving' ? (Math.random() < 0.5 ? -1 : 1) * (55 + Math.random() * 65) : 0;
+        const vy = kind === 'moving' ? (Math.random() - 0.5) * 45 : 0;
+
         targets.push({
-          x: radius + 12 + Math.random() * (320 - (radius + 12) * 2),
-          y: radius + 12 + Math.random() * (360 - (radius + 12) * 2),
+          x: radius + 16 + Math.random() * (320 - (radius + 16) * 2),
+          y: radius + 16 + Math.random() * (370 - (radius + 16) * 2),
           r: radius,
-          ttl: Math.max(0.75, 1.5 - (25 - timeLeft) * 0.025)
+          vx,
+          vy,
+          kind,
+          ttl: maxTtl,
+          maxTtl,
+          age: 0
         });
       }
 
@@ -2733,22 +3180,53 @@
         if (!running) return;
         const rect = canvas.getBoundingClientRect();
         const cx = (ev.clientX - rect.left) * (320 / rect.width);
-        const cy = (ev.clientY - rect.top) * (360 / rect.height);
+        const cy = (ev.clientY - rect.top) * (370 / rect.height);
+        shots += 1;
+
         let hit = false;
         for (let i = targets.length - 1; i >= 0; i--) {
           const t = targets[i];
-          if (Math.hypot(cx - t.x, cy - t.y) <= t.r + 8) {
+          if (Math.hypot(cx - t.x, cy - t.y) <= t.r + 10) {
             targets.splice(i, 1);
-            combo += 1;
-            score += 10 + Math.min(20, combo * 2);
             hit = true;
-            playSound('click');
+            if (t.kind === 'decoy') {
+              combo = 0;
+              score = Math.max(0, score - 15);
+              ripples.push({ x: cx, y: cy, r: 6, maxR: 34, color: '#F87171', life: 0.35 });
+              popups.push({ x: cx, y: cy - 10, text: '-15 ✕', color: '#F87171', life: 0.8 });
+              playSound('error');
+            } else {
+              hits += 1;
+              combo += 1;
+              if (combo > maxCombo) maxCombo = combo;
+              const basePts = t.kind === 'golden' ? 50 : t.kind === 'moving' ? 25 : 10;
+              const gained = basePts + Math.min(30, combo * 2);
+              score += gained;
+              if (t.kind === 'golden') {
+                timeLeft = Math.min(30, timeLeft + 1.5);
+                popups.push({ x: cx, y: cy - 18, text: `+${gained} (+1.5с!)`, color: '#FBBF24', life: 0.9 });
+                spawnBurst(t.x, t.y, '#FBBF24', 16);
+                ripples.push({ x: cx, y: cy, r: 6, maxR: 40, color: '#FBBF24', life: 0.4 });
+                playSound('reward');
+              } else {
+                const col = t.kind === 'moving' ? '#38BDF8' : '#FFFFFF';
+                popups.push({ x: cx, y: cy - 12, text: `+${gained}`, color: col, life: 0.75 });
+                spawnBurst(t.x, t.y, col, 10);
+                ripples.push({ x: cx, y: cy, r: 6, maxR: 32, color: col, life: 0.35 });
+                playSound('click');
+              }
+            }
             break;
           }
         }
-        if (!hit) combo = 0;
+        if (!hit) {
+          combo = 0;
+          ripples.push({ x: cx, y: cy, r: 4, maxR: 20, color: '#6B7280', life: 0.25 });
+        }
         const scEl = document.getElementById('ch-pr-score');
+        const cbEl = document.getElementById('ch-pr-combo');
         if (scEl) scEl.textContent = String(score);
+        if (cbEl) cbEl.textContent = `x${Math.max(1, combo)}`;
       };
       canvas.addEventListener('pointerdown', handleHit);
 
@@ -2762,15 +3240,17 @@
       function finishGame() {
         cleanup();
         activeChallengeRun = null;
-        const baseIncome = Math.max(50, getW2BaseIncomePerSec());
-        const reward = Math.floor(15000 + score * 350 + baseIncome * Math.min(score * 1.4, 520));
+        const accuracy = shots > 0 ? Math.round((hits / shots) * 100) : 0;
+        const isNewRecord = score > (ch.bestScore || 0);
+        const baseIncome = Math.max(60, getW2BaseIncomePerSec());
+        const reward = Math.floor(18000 + score * 380 + baseIncome * Math.min(score * 1.5, 560));
         ch.nextAvailableAt = Date.now() + 5 * 3600 * 1000;
-        if (score > ch.bestScore) ch.bestScore = score;
-        ch.history.unshift({ score: `${score} очк.`, reward, at: Date.now() });
+        if (isNewRecord) ch.bestScore = score;
+        ch.history.unshift({ score: `${score} очк. (${accuracy}%)`, reward, at: Date.now() });
         if (ch.history.length > 8) ch.history.pop();
         state.world2.money += reward;
         state.world2.stats.totalEarned += reward;
-        addXp(Math.floor(80 + score * 0.6), 2);
+        addXp(Math.floor(85 + score * 0.6), 2);
         saveGame(true);
         playSound('reward');
         updateHUD();
@@ -2780,14 +3260,16 @@
           <div class="text-center space-y-4 py-2">
             <div class="text-4xl">🎯</div>
             <div>
-              <h3 class="text-lg font-extrabold text-white">Челлендж завершён!</h3>
-              <p class="text-xs text-[#9A9A9A] mt-1">Очки: ${score} · Рекорд: ${ch.bestScore}</p>
+              <h3 class="text-lg font-extrabold text-white">Призрак Бахмута завершён!</h3>
+              ${isNewRecord ? '<div class="inline-block mt-1 px-2.5 py-0.5 rounded-full bg-amber-400 text-[#111111] text-[10px] font-black">НОВЫЙ РЕКОРД!</div>' : ''}
+              <p class="text-xs text-[#9A9A9A] mt-1.5">Очки: <b class="text-white">${score}</b> · Точность: <b class="text-white">${accuracy}%</b> · Макс. комбо: <b class="text-amber-300">x${maxCombo}</b></p>
+              <p class="text-[11px] text-[#7D7D7D] mt-0.5">Лучший рекорд: ${ch.bestScore} · Повтор через 5 ч</p>
             </div>
             <div class="bg-[#181818] border border-[#2F2F2F] rounded-2xl p-3.5">
-              <div class="text-[11px] text-[#9A9A9A]">Повышенная награда (5 ч)</div>
+              <div class="text-[11px] text-[#9A9A9A]">Повышенная награда в Мир 2</div>
               <div class="text-2xl font-extrabold text-white mt-0.5">+$${formatNum(reward)}</div>
             </div>
-            <button onclick="closeModal()" class="w-full py-3 rounded-xl btn-primary font-extrabold text-sm">Отлично</button>
+            <button onclick="closeModal()" class="w-full py-3 rounded-xl btn-primary font-extrabold text-sm">Забрать</button>
           </div>
         `);
       }
@@ -2796,39 +3278,109 @@
         if (!running) return;
         const dt = Math.min(0.05, (ts - lastTs) / 1000);
         lastTs = ts;
+        elapsed += dt;
         timeLeft = Math.max(0, timeLeft - dt);
         const tmEl = document.getElementById('ch-pr-time');
         if (tmEl) tmEl.textContent = `${Math.ceil(timeLeft)}с`;
         if (timeLeft <= 0) { finishGame(); return; }
 
         spawnTimer -= dt;
-        if (spawnTimer <= 0 && targets.length < 4) {
+        if (spawnTimer <= 0 && targets.length < 5) {
           spawnTarget();
-          spawnTimer = Math.max(0.32, 0.72 - (25 - timeLeft) * 0.015);
+          spawnTimer = Math.max(0.28, 0.66 - elapsed * 0.012);
         }
 
-        ctx.fillStyle = '#131814';
-        ctx.fillRect(0, 0, 320, 360);
+        // Фон тактического прицела
+        ctx.fillStyle = '#111712';
+        ctx.fillRect(0, 0, 320, 370);
+        ctx.strokeStyle = 'rgba(255,255,255,0.045)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(160, 0); ctx.lineTo(160, 370);
+        ctx.moveTo(0, 185); ctx.lineTo(320, 185);
+        ctx.stroke();
 
+        // Мишени
         for (let i = targets.length - 1; i >= 0; i--) {
           const t = targets[i];
+          t.age += dt;
           t.ttl -= dt;
-          if (t.ttl <= 0) { targets.splice(i, 1); combo = 0; continue; }
+          t.x += t.vx * dt;
+          t.y += t.vy * dt;
+          if (t.x < t.r + 10 || t.x > 310 - t.r) t.vx *= -1;
+          if (t.y < t.r + 10 || t.y > 360 - t.r) t.vy *= -1;
+          if (t.ttl <= 0) {
+            if (t.kind !== 'decoy') combo = 0;
+            targets.splice(i, 1);
+            continue;
+          }
+
+          const popScale = Math.min(1, t.age / 0.12);
+          const rDraw = t.r * popScale;
+          const pct = Math.max(0, t.ttl / t.maxTtl);
+
+          // Внешнее кольцо оставшегося времени
           ctx.beginPath();
-          ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2);
-          ctx.strokeStyle = '#FFFFFF';
-          ctx.lineWidth = 3;
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.arc(t.x, t.y, t.r * 0.55, 0, Math.PI * 2);
-          ctx.strokeStyle = '#9CA3AF';
+          ctx.arc(t.x, t.y, rDraw + 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pct);
+          ctx.strokeStyle = t.kind === 'golden' ? '#FBBF24' : t.kind === 'moving' ? '#38BDF8' : t.kind === 'decoy' ? '#F87171' : 'rgba(255,255,255,0.45)';
           ctx.lineWidth = 2;
           ctx.stroke();
-          ctx.beginPath();
-          ctx.arc(t.x, t.y, 4, 0, Math.PI * 2);
-          ctx.fillStyle = '#FFFFFF';
-          ctx.fill();
+
+          if (t.kind === 'decoy') {
+            ctx.beginPath(); ctx.arc(t.x, t.y, rDraw, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(239,68,68,0.22)'; ctx.fill();
+            ctx.strokeStyle = '#F87171'; ctx.lineWidth = 2.5; ctx.stroke();
+            ctx.font = 'bold 16px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#F87171';
+            ctx.fillText('✕', t.x, t.y + 6);
+          } else {
+            const mainCol = t.kind === 'golden' ? '#FBBF24' : t.kind === 'moving' ? '#38BDF8' : '#FFFFFF';
+            ctx.beginPath(); ctx.arc(t.x, t.y, rDraw, 0, Math.PI * 2);
+            ctx.fillStyle = t.kind === 'golden' ? 'rgba(251,191,36,0.18)' : 'rgba(255,255,255,0.06)';
+            ctx.fill();
+            ctx.strokeStyle = mainCol; ctx.lineWidth = 2.5; ctx.stroke();
+
+            ctx.beginPath(); ctx.arc(t.x, t.y, rDraw * 0.52, 0, Math.PI * 2);
+            ctx.strokeStyle = mainCol; ctx.lineWidth = 1.6; ctx.stroke();
+
+            ctx.beginPath(); ctx.arc(t.x, t.y, 3.5, 0, Math.PI * 2);
+            ctx.fillStyle = mainCol; ctx.fill();
+          }
         }
+
+        // Кольца попаданий, частицы, всплывающие очки
+        for (let i = ripples.length - 1; i >= 0; i--) {
+          const rp = ripples[i];
+          rp.life -= dt;
+          rp.r += (rp.maxR - rp.r) * 10 * dt;
+          if (rp.life <= 0) { ripples.splice(i, 1); continue; }
+          ctx.beginPath(); ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
+          ctx.strokeStyle = rp.color;
+          ctx.globalAlpha = Math.max(0, rp.life * 2.4);
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const pt = particles[i];
+          pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.life -= dt;
+          if (pt.life <= 0) { particles.splice(i, 1); continue; }
+          ctx.fillStyle = pt.color;
+          ctx.globalAlpha = Math.max(0, pt.life * 2.2);
+          ctx.fillRect(pt.x - 2, pt.y - 2, 4, 4);
+          ctx.globalAlpha = 1;
+        }
+        for (let i = popups.length - 1; i >= 0; i--) {
+          const pp = popups[i];
+          pp.y -= 36 * dt; pp.life -= dt;
+          if (pp.life <= 0) { popups.splice(i, 1); continue; }
+          ctx.font = 'bold 13px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = pp.color;
+          ctx.globalAlpha = Math.min(1, pp.life * 1.6);
+          ctx.fillText(pp.text, pp.x, pp.y);
+          ctx.globalAlpha = 1;
+        }
+
         rafId = requestAnimationFrame(loop);
       }
       spawnTarget();
@@ -2954,7 +3506,7 @@
                 <div>
                   <div class="flex items-baseline justify-between gap-2">
                     <h3 class="text-lg font-extrabold text-white">${c.name}</h3>
-                    <span class="text-xs font-bold text-[#E0E0E0] tabular-nums">${cs.level > 0 ? `$${formatNum(inc)} / сек` : `+$${formatNum(c.baseIncome)} / сек`}</span>
+                    <span class="text-xs font-bold text-[#E0E0E0] tabular-nums">${cs.level > 0 ? `$${formatNum(inc)} / сек` : `+$${formatNum(c.baseIncome * rarity.mult)} / сек`}</span>
                   </div>
                   <p class="text-xs text-[#9A9A9A] mt-0.5">${c.dreamTitle}</p>
                   <p class="text-[11px] text-[#7D7D7D] mt-0.5">${c.dreamDesc}</p>
@@ -3021,7 +3573,7 @@
                       <h3 class="text-base font-bold text-white leading-tight">${b.name}</h3>
                       <p class="text-[11px] text-[#8E8E8E] mt-0.5">${b.desc}</p>
                       <div class="flex flex-wrap items-center gap-1.5 mt-1">
-                        <span class="text-xs font-semibold text-[#E0E0E0] tabular-nums">${bs.level > 0 ? `$${formatNum(inc)} / сек` : `Старт: +$${formatNum(b.baseIncome)} / сек`}</span>
+                        <span class="text-xs font-semibold text-[#E0E0E0] tabular-nums">${bs.level > 0 ? `$${formatNum(inc)} / сек` : `Старт: +$${formatNum(b.baseIncome * BUSINESS_INCOME_WEIGHT)} / сек`}</span>
                         ${hasSyn && owner ? `<span class="text-[10px] font-semibold text-white bg-[#323232] px-2 py-0.5 rounded-md">+25% · ${owner.name.split(' ')[0]}</span>` : ''}
                       </div>
                     </div>
@@ -3241,52 +3793,99 @@
             ${items.filter(it => it.buyable).map(it => {
               const count = bag[it.id] || 0;
               return `
-                <div class="ui-card rounded-2xl p-3.5 space-y-2.5">
-                  <div class="flex items-start justify-between gap-2">
-                    <div class="flex items-center gap-2.5 min-w-0">
-                      <span class="text-2xl">${it.icon}</span>
-                      <div class="min-w-0">
-                        <div class="text-xs font-extrabold text-white">${it.name}</div>
-                        <div class="text-[11px] text-[#9A9A9A]">${it.desc}</div>
-                      </div>
+                <div class="ui-card rounded-2xl p-3.5 flex items-center justify-between gap-3">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <span class="text-2xl">${it.icon}</span>
+                    <div class="min-w-0">
+                      <div class="text-xs font-bold text-white">${it.name} ${count > 0 ? `<span class="text-[#9A9A9A]">(x${count})</span>` : ''}</div>
+                      <div class="text-[11px] text-[#8E8E8E]">${it.desc}</div>
                     </div>
-                    ${count > 0 ? `<span class="px-2 py-0.5 rounded-lg bg-[#181818] text-[10px] font-bold text-[#D4D4D4] shrink-0">x${count}</span>` : ''}
                   </div>
-                  <button onclick="buyItem('${it.id}', ${worldNum})" ${money < it.price ? 'disabled' : ''} class="w-full py-2.5 rounded-xl btn-gray text-xs font-bold flex justify-between px-3.5">
-                    <span>Купить</span><span class="tabular-nums font-extrabold">$${formatNum(it.price)}</span>
-                  </button>
+                  <button onclick="buyItem('${it.id}', ${worldNum})" ${money < it.price ? 'disabled' : ''} class="px-3 py-2 rounded-xl btn-primary text-xs font-extrabold shrink-0">$${formatNum(it.price)}</button>
                 </div>
               `;
             }).join('')}
           </div>
         ` : `
           <div class="space-y-2.5">
-            ${ownedItems.length > 0 ? ownedItems.map(it => {
-              const cnt = bag[it.id] || 0;
+            ${ownedItems.length === 0 ? `
+              <div class="ui-card rounded-2xl p-6 text-center space-y-1">
+                <div class="text-2xl">🎒</div>
+                <div class="text-sm font-bold text-white">Инвентарь пуст</div>
+                <div class="text-xs text-[#9A9A9A]">Открывайте кейсы или покупайте предметы в магазине</div>
+              </div>
+            ` : ownedItems.map(it => {
+              const qty = bag[it.id] || 0;
               return `
-                <div class="ui-card rounded-2xl p-3.5 space-y-2.5">
-                  <div class="flex items-center justify-between gap-2">
-                    <div class="flex items-center gap-2.5 min-w-0">
-                      <span class="text-2xl">${it.icon}</span>
-                      <div class="min-w-0"><div class="text-xs font-extrabold text-white">${it.name} (x${cnt})</div><div class="text-[11px] text-[#9A9A9A]">${it.desc}</div></div>
+                <div class="ui-card rounded-2xl p-3.5 flex items-center justify-between gap-3">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <span class="text-2xl">${it.icon}</span>
+                    <div class="min-w-0">
+                      <div class="text-xs font-bold text-white">${it.name} <span class="text-[#A0A0A0]">×${qty}</span></div>
+                      <div class="text-[11px] text-[#8E8E8E]">${it.desc}</div>
                     </div>
                   </div>
-                  <div class="grid grid-cols-2 gap-2">
-                    ${it.type === 'consumable' ? `<button onclick="useOrSellItem('${it.id}','use',${worldNum})" class="py-2 rounded-xl btn-primary text-xs font-extrabold">Активировать</button>` : `<div class="py-2 rounded-xl bg-[#181818] text-center text-[11px] font-bold text-[#9A9A9A]">Активно (+${Math.round(it.incomeBonus * 100)}%)</div>`}
-                    <button onclick="useOrSellItem('${it.id}','sell',${worldNum})" class="py-2 rounded-xl btn-soft text-xs font-bold">Продать ($${formatNum(it.sellPrice)})</button>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    ${it.type === 'consumable' ? `
+                      <button onclick="useOrSellItem('${it.id}', 'use', ${worldNum})" class="px-2.5 py-1.5 rounded-xl btn-primary text-xs font-extrabold">Исп.</button>
+                    ` : ''}
+                    <button onclick="useOrSellItem('${it.id}', 'sell', ${worldNum})" class="px-2.5 py-1.5 rounded-xl btn-soft text-xs font-bold">$${formatNum(it.sellPrice)}</button>
                   </div>
                 </div>
               `;
-            }).join('') : `
-              <div class="ui-card rounded-2xl p-6 text-center space-y-1.5">
-                <div class="text-2xl">🎒</div>
-                <div class="text-sm font-bold text-white">Инвентарь пуст</div>
-                <div class="text-xs text-[#9A9A9A]">Открывайте кейсы или покупайте предметы в магазине.</div>
-              </div>
-            `}
+            }).join('')}
           </div>
         `}
       `;
+    }
+
+    function buyItem(itemId, worldNum = state.activeWorld) {
+      const isW2 = worldNum === 2;
+      const list = isW2 ? WORLD2_ITEMS_CATALOG : ITEMS_CATALOG;
+      const it = list.find(x => x.id === itemId);
+      if (!it || !it.buyable) return;
+      const money = isW2 ? state.world2.money : state.money;
+      if (money < it.price) { playSound('error'); return; }
+      if (isW2) {
+        state.world2.money -= it.price;
+        state.world2.inventory[itemId] = (state.world2.inventory[itemId] || 0) + 1;
+      } else {
+        state.money -= it.price;
+        state.inventory[itemId] = (state.inventory[itemId] || 0) + 1;
+      }
+      playSound('buy');
+      showToast(`Куплено: ${it.name}`, it.icon);
+      saveGame(true);
+      updateHUD();
+      renderCurrentTab();
+    }
+
+    function useOrSellItem(itemId, action, worldNum = state.activeWorld) {
+      const isW2 = worldNum === 2;
+      const list = isW2 ? WORLD2_ITEMS_CATALOG : ITEMS_CATALOG;
+      const bag = isW2 ? state.world2.inventory : state.inventory;
+      const it = list.find(x => x.id === itemId);
+      if (!it || (bag[itemId] || 0) <= 0) return;
+
+      if (action === 'use' && it.type === 'consumable') {
+        bag[itemId] -= 1;
+        if (bag[itemId] <= 0) delete bag[itemId];
+        const boostObj = { id: it.id, name: it.name, bonus: it.boostBonus, until: Date.now() + it.boostDuration * 1000 };
+        if (isW2) state.world2.activeBoosts.push(boostObj);
+        else state.activeBoosts.push(boostObj);
+        playSound('skill');
+        showToast(`Активировано: ${it.name}`, it.icon);
+      } else if (action === 'sell') {
+        bag[itemId] -= 1;
+        if (bag[itemId] <= 0) delete bag[itemId];
+        if (isW2) state.world2.money += it.sellPrice;
+        else state.money += it.sellPrice;
+        playSound('buy');
+        showToast(`Продано за $${formatNum(it.sellPrice)}`, '💵');
+      }
+      saveGame(true);
+      updateHUD();
+      renderCurrentTab();
     }
 
     function openSettingsModal() {
@@ -3369,30 +3968,52 @@
     // =========================================================================
     function updateHUD() {
       const isW2 = state.activeWorld === 2;
+      const worldNum = isW2 ? 2 : 1;
       const money = isW2 ? state.world2.money : state.money;
       const inc = isW2 ? getW2TotalIncomePerSec() : getW1TotalIncomePerSec();
+      const charInc = isW2 ? getW2CharTotalIncomePerSec() : getW1CharTotalIncomePerSec();
+      const bizInc = isW2 ? getW2BizTotalIncomePerSec() : getW1BizTotalIncomePerSec();
       const lvl = isW2 ? state.world2.playerLevel : state.playerLevel;
       const xp = isW2 ? state.world2.xp : state.xp;
-      const mult = isW2 ? getW2PermanentMultiplier() * getW2TemporaryMultiplier() : getW1PermanentMultiplier() * getW1TemporaryMultiplier();
+      const weeklyRew = getActiveWeeklyReward(worldNum);
+      const mult = (isW2 ? getW2PermanentMultiplier() * getW2TemporaryMultiplier() : getW1PermanentMultiplier() * getW1TemporaryMultiplier()) * (weeklyRew ? weeklyRew.multiplier : 1);
 
       const elMoney = document.getElementById('hud-money');
       const elInc = document.getElementById('hud-income');
+      const elSplit = document.getElementById('hud-income-split');
       const elLvl = document.getElementById('hud-level-badge');
       const elXp = document.getElementById('hud-xp-bar');
       const elMult = document.getElementById('hud-mult-badge');
       const elWorld = document.getElementById('hud-world-pill');
       const elTab4 = document.getElementById('nav-tab4-label');
       const elBadge = document.getElementById('quest-badge');
+      const elBanner = document.getElementById('active-event-banner');
 
       if (elMoney) elMoney.textContent = `$${formatNum(money)}`;
       if (elInc) elInc.textContent = `$${formatNum(inc)} / сек`;
+      if (elSplit) elSplit.textContent = `Герои: $${formatNum(charInc)}/с · Бизнес: $${formatNum(bizInc)}/с`;
       if (elLvl) elLvl.textContent = String(lvl);
-      if (elXp) elXp.style.width = `${Math.min(100, Math.max(4, Math.floor((xp / getXpNeeded(lvl)) * 100)))}%`;
+      if (elXp) elXp.style.width = `${Math.min(100, Math.max(4, Math.floor((xp / getXpNeeded(lvl, worldNum)) * 100)))}%`;
       if (elWorld) elWorld.textContent = isW2 ? '🌲 Мир 2' : '🌍 Мир 1';
       if (elTab4) elTab4.textContent = isW2 ? 'Челленджи' : 'Задания';
       if (elMult) {
         if (mult > 1.01) { elMult.classList.remove('hidden'); elMult.textContent = `x${mult.toFixed(2)}`; }
         else elMult.classList.add('hidden');
+      }
+      if (elBanner) {
+        if (weeklyRew) {
+          elBanner.classList.remove('hidden');
+          const bIcon = document.getElementById('event-banner-icon');
+          const bTitle = document.getElementById('event-banner-title');
+          const bDesc = document.getElementById('event-banner-desc');
+          const bTimer = document.getElementById('event-banner-timer');
+          if (bIcon) bIcon.textContent = '🏆';
+          if (bTitle) bTitle.textContent = `Топ-${weeklyRew.rank} недели · Множитель ×${weeklyRew.multiplier}`;
+          if (bDesc) bDesc.textContent = `Действует на героев и бизнесы (Мир ${worldNum})`;
+          if (bTimer) bTimer.textContent = formatRemainingHours(weeklyRew.remainingSec);
+        } else {
+          elBanner.classList.add('hidden');
+        }
       }
       if (elBadge) {
         const hasReady = isW2

@@ -11,6 +11,9 @@ const PORT = process.env.PORT || 3000;
 const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 const ADMIN_LOGIN = 'KOCHBRATAN';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
+const SC_PLAYLIST_SHORT_URL = 'https://soundcloud.com/nikita-piterskij/sets/kobildzhon-golda-plejlist';
+const WEEKLY_MULTIPLIERS = { 1: 3.0, 2: 2.3, 3: 1.7 };
+const WEEKLY_DURATION_MS = 24 * 3600 * 1000;
 
 // Допустимые сущности игры (серверная валидация, чтобы нельзя было выдать несуществующие объекты)
 const VALID_W1_CHARS = ['koch', 'kabel', 'tymofey', 'ronnie', 'panther'];
@@ -85,7 +88,7 @@ let pool = null;
 // Локальное хранилище, если DATABASE_URL не задан (для локального запуска)
 const DATA_DIR = path.join(__dirname, 'data');
 const LOCAL_DB_FILE = path.join(DATA_DIR, 'db.json');
-let localDb = { users: [], sessions: [], promos: [], promo_redemptions: [], admin_logs: [], visitors: [], nextId: 1 };
+let localDb = { users: [], sessions: [], promos: [], promo_redemptions: [], admin_logs: [], visitors: [], weekly_rewards: [], weekly_snapshots: [], nextId: 1 };
 const activeVisitors = new Map(); // visitorId -> lastSeenTimestamp (онлайн сейчас)
 const knownVisitors = new Set();  // кэш уже записанных в БД посетителей
 
@@ -95,6 +98,8 @@ function loadLocalDb() {
     if (fs.existsSync(LOCAL_DB_FILE)) {
       localDb = JSON.parse(fs.readFileSync(LOCAL_DB_FILE, 'utf8'));
       if (!Array.isArray(localDb.visitors)) localDb.visitors = [];
+      if (!Array.isArray(localDb.weekly_rewards)) localDb.weekly_rewards = [];
+      if (!Array.isArray(localDb.weekly_snapshots)) localDb.weekly_snapshots = [];
     }
   } catch (e) {
     console.error('Ошибка чтения локальной БД:', e);
@@ -172,6 +177,25 @@ async function initDatabase() {
         first_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
+      CREATE TABLE IF NOT EXISTS weekly_snapshots (
+        week_key VARCHAR(16) NOT NULL,
+        world INTEGER NOT NULL,
+        finalized_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (week_key, world)
+      );
+      CREATE TABLE IF NOT EXISTS weekly_rewards (
+        id SERIAL PRIMARY KEY,
+        week_key VARCHAR(16) NOT NULL,
+        world INTEGER NOT NULL,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        rank INTEGER NOT NULL,
+        multiplier DOUBLE PRECISION NOT NULL,
+        awarded_at TIMESTAMPTZ,
+        expires_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (week_key, world, user_id),
+        UNIQUE (week_key, world, rank)
+      );
     `);
     console.log('✅ Подключено к PostgreSQL');
   } else {
@@ -180,6 +204,7 @@ async function initDatabase() {
   }
 
   await ensureAdminAccount();
+  await ensureWeeklyRewardsFinalized();
 }
 
 async function ensureAdminAccount() {
@@ -315,6 +340,212 @@ function sanitizeUserPublic(u) {
     w2Balance: Math.max(0, Number(u.w2_balance ?? gs.world2?.money) || 0),
     createdAt: u.created_at
   };
+}
+
+// =========================================================================
+// 3.5. ЕДИНОЕ СЕРВЕРНОЕ РАСПИСАНИЕ НЕДЕЛЬ И ЕЖЕНЕДЕЛЬНЫЕ НАГРАДЫ ТОП-3
+// =========================================================================
+function formatUtcDateKey(dateObj) {
+  const y = dateObj.getUTCFullYear();
+  const m = String(dateObj.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(dateObj.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getServerWeekInfo(nowDate = new Date()) {
+  const utcDay = nowDate.getUTCDay(); // 0=Sun, 1=Mon, ...
+  const daysSinceMonday = (utcDay + 6) % 7;
+  const currentMonday = new Date(Date.UTC(
+    nowDate.getUTCFullYear(),
+    nowDate.getUTCMonth(),
+    nowDate.getUTCDate() - daysSinceMonday,
+    0, 0, 0, 0
+  ));
+  const nextMonday = new Date(currentMonday.getTime() + 7 * 24 * 3600 * 1000);
+  const prevMonday = new Date(currentMonday.getTime() - 7 * 24 * 3600 * 1000);
+  return {
+    serverNow: nowDate.getTime(),
+    currentWeekKey: formatUtcDateKey(currentMonday),
+    previousWeekKey: formatUtcDateKey(prevMonday),
+    nextResetAt: nextMonday.toISOString(),
+    weekEndsInSec: Math.max(0, Math.floor((nextMonday.getTime() - nowDate.getTime()) / 1000))
+  };
+}
+
+// Автоматическое подведение итогов завершившейся недели (раздельно для Мира 1 и Мира 2)
+// Правило разрешения ничьей: больший баланс -> более ранняя дата регистрации -> меньший ID
+async function ensureWeeklyRewardsFinalized() {
+  const { previousWeekKey } = getServerWeekInfo();
+
+  for (const world of [1, 2]) {
+    if (usePostgres) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const snap = await client.query(
+          'SELECT 1 FROM weekly_snapshots WHERE week_key = $1 AND world = $2 FOR UPDATE',
+          [previousWeekKey, world]
+        );
+        if (snap.rows.length > 0) {
+          await client.query('COMMIT');
+          continue;
+        }
+        const col = world === 2 ? 'w2_balance' : 'w1_balance';
+        const top = await client.query(
+          `SELECT id FROM users
+           WHERE ${col} > 0
+           ORDER BY ${col} DESC, created_at ASC, id ASC
+           LIMIT 3`
+        );
+        for (let i = 0; i < top.rows.length; i++) {
+          const rank = i + 1;
+          const mult = WEEKLY_MULTIPLIERS[rank];
+          await client.query(
+            `INSERT INTO weekly_rewards (week_key, world, user_id, rank, multiplier)
+             VALUES ($1, $2, $3, $4, $5)
+             ON CONFLICT (week_key, world, user_id) DO NOTHING`,
+            [previousWeekKey, world, top.rows[i].id, rank, mult]
+          );
+        }
+        await client.query(
+          'INSERT INTO weekly_snapshots (week_key, world) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+          [previousWeekKey, world]
+        );
+        await client.query('COMMIT');
+      } catch (err) {
+        await client.query('ROLLBACK');
+        console.error(`Weekly finalize error (W${world}):`, err);
+      } finally {
+        client.release();
+      }
+    } else {
+      const exists = localDb.weekly_snapshots.some(s => s.week_key === previousWeekKey && s.world === world);
+      if (exists) continue;
+      const top = [...localDb.users]
+        .filter(u => Number(world === 2 ? u.w2_balance : u.w1_balance) > 0)
+        .sort((a, b) => {
+          const balDiff = Number(world === 2 ? b.w2_balance : b.w1_balance) - Number(world === 2 ? a.w2_balance : a.w1_balance);
+          if (balDiff !== 0) return balDiff;
+          const timeDiff = new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+          if (timeDiff !== 0) return timeDiff;
+          return a.id - b.id;
+        })
+        .slice(0, 3);
+      top.forEach((u, idx) => {
+        const rank = idx + 1;
+        localDb.weekly_rewards.push({
+          id: localDb.nextId++,
+          week_key: previousWeekKey,
+          world,
+          user_id: u.id,
+          rank,
+          multiplier: WEEKLY_MULTIPLIERS[rank],
+          awarded_at: null,
+          expires_at: null,
+          created_at: new Date().toISOString()
+        });
+      });
+      localDb.weekly_snapshots.push({ week_key: previousWeekKey, world, finalized_at: new Date().toISOString() });
+      saveLocalDb();
+    }
+  }
+}
+
+// Активация (один раз!) и получение активных еженедельных наград игрока по серверному времени
+async function getAndActivateUserWeeklyRewards(userId) {
+  await ensureWeeklyRewardsFinalized();
+  const nowMs = Date.now();
+  const active = { 1: null, 2: null };
+  const newlyActivated = [];
+
+  if (usePostgres) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      // Активируем ещё не полученные награды (24 часа с момента первого получения)
+      const pending = await client.query(
+        `SELECT * FROM weekly_rewards
+         WHERE user_id = $1 AND expires_at IS NULL
+         ORDER BY created_at DESC
+         FOR UPDATE`,
+        [userId]
+      );
+      for (const row of pending.rows) {
+        const awardedAt = new Date(nowMs);
+        const expiresAt = new Date(nowMs + WEEKLY_DURATION_MS);
+        await client.query(
+          'UPDATE weekly_rewards SET awarded_at = $1, expires_at = $2 WHERE id = $3',
+          [awardedAt, expiresAt, row.id]
+        );
+        newlyActivated.push({
+          world: row.world,
+          rank: row.rank,
+          multiplier: Number(row.multiplier),
+          weekKey: row.week_key
+        });
+      }
+
+      const activeRes = await client.query(
+        `SELECT * FROM weekly_rewards
+         WHERE user_id = $1 AND expires_at > NOW()
+         ORDER BY multiplier DESC, expires_at DESC`,
+        [userId]
+      );
+      for (const row of activeRes.rows) {
+        if (!active[row.world]) {
+          const expMs = new Date(row.expires_at).getTime();
+          active[row.world] = {
+            weekKey: row.week_key,
+            world: row.world,
+            rank: row.rank,
+            multiplier: Number(row.multiplier),
+            awardedAt: row.awarded_at,
+            expiresAt: row.expires_at,
+            expiresAtMs: expMs,
+            remainingSec: Math.max(0, Math.floor((expMs - nowMs) / 1000))
+          };
+        }
+      }
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK');
+      console.error('Weekly reward activation error:', err);
+    } finally {
+      client.release();
+    }
+  } else {
+    let changed = false;
+    for (const r of localDb.weekly_rewards) {
+      if (r.user_id === userId && !r.expires_at) {
+        r.awarded_at = new Date(nowMs).toISOString();
+        r.expires_at = new Date(nowMs + WEEKLY_DURATION_MS).toISOString();
+        changed = true;
+        newlyActivated.push({ world: r.world, rank: r.rank, multiplier: Number(r.multiplier), weekKey: r.week_key });
+      }
+    }
+    if (changed) saveLocalDb();
+
+    for (const world of [1, 2]) {
+      const match = localDb.weekly_rewards
+        .filter(r => r.user_id === userId && r.world === world && r.expires_at && new Date(r.expires_at).getTime() > nowMs)
+        .sort((a, b) => Number(b.multiplier) - Number(a.multiplier))[0];
+      if (match) {
+        const expMs = new Date(match.expires_at).getTime();
+        active[world] = {
+          weekKey: match.week_key,
+          world: match.world,
+          rank: match.rank,
+          multiplier: Number(match.multiplier),
+          awardedAt: match.awarded_at,
+          expiresAt: match.expires_at,
+          expiresAtMs: expMs,
+          remainingSec: Math.max(0, Math.floor((expMs - nowMs) / 1000))
+        };
+      }
+    }
+  }
+
+  return { active, newlyActivated, serverNow: nowMs };
 }
 
 function validateNickname(nick) {
@@ -521,7 +752,19 @@ app.post('/api/auth/login', async (req, res) => {
     }
 
     const token = await createSession(user.id);
-    res.json({ token, user: sanitizeUserPublic(user), gameState: user.game_state, notifications: notes });
+    const weekly = await getAndActivateUserWeeklyRewards(user.id);
+    const allNotes = [...notes];
+    weekly.newlyActivated.forEach(w => {
+      allNotes.push(`🏆 Недельная награда (Мир ${w.world}): ${w.rank} место — множитель ×${w.multiplier} на 24 часа!`);
+    });
+    res.json({
+      token,
+      user: sanitizeUserPublic(user),
+      gameState: user.game_state,
+      notifications: allNotes,
+      weeklyRewards: weekly.active,
+      serverNow: weekly.serverNow
+    });
   } catch (e) {
     console.error('Login error:', e);
     res.status(500).json({ error: 'Ошибка входа.' });
@@ -562,7 +805,18 @@ app.get('/api/auth/me', requireAuth, async (req, res) => {
         saveLocalDb();
       }
     }
-    res.json({ user: sanitizeUserPublic({ ...user, w1_balance: bal.w1, w2_balance: bal.w2 }), gameState: patchedState, notifications: notes });
+    const weekly = await getAndActivateUserWeeklyRewards(user.id);
+    const allNotes = [...notes];
+    weekly.newlyActivated.forEach(w => {
+      allNotes.push(`🏆 Недельная награда (Мир ${w.world}): ${w.rank} место — множитель ×${w.multiplier} на 24 часа!`);
+    });
+    res.json({
+      user: sanitizeUserPublic({ ...user, w1_balance: bal.w1, w2_balance: bal.w2 }),
+      gameState: patchedState,
+      notifications: allNotes,
+      weeklyRewards: weekly.active,
+      serverNow: weekly.serverNow
+    });
   } catch (e) {
     res.status(500).json({ error: 'Ошибка загрузки профиля.' });
   }
@@ -576,20 +830,23 @@ app.post('/api/game/sync', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'Некорректные данные сохранения.' });
     }
 
+    let finalState = incoming;
+    let notes = [];
     if (usePostgres) {
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
         const row = await client.query('SELECT pending_patches FROM users WHERE id = $1 FOR UPDATE', [req.user.id]);
         const patches = row.rows[0]?.pending_patches || [];
-        const { state: finalState, notes } = applyAllPatches(incoming, patches);
+        const applied = applyAllPatches(incoming, patches);
+        finalState = applied.state;
+        notes = applied.notes;
         const bal = extractBalances(finalState);
         await client.query(
           `UPDATE users SET game_state = $1::jsonb, pending_patches = '[]'::jsonb, w1_balance = $2, w2_balance = $3, updated_at = NOW() WHERE id = $4`,
           [JSON.stringify(finalState), bal.w1, bal.w2, req.user.id]
         );
         await client.query('COMMIT');
-        res.json({ ok: true, patched: notes.length > 0, gameState: notes.length > 0 ? finalState : undefined, notifications: notes });
       } catch (err) {
         await client.query('ROLLBACK');
         throw err;
@@ -598,7 +855,9 @@ app.post('/api/game/sync', requireAuth, async (req, res) => {
       }
     } else {
       const u = localDb.users.find(x => x.id === req.user.id);
-      const { state: finalState, notes } = applyAllPatches(incoming, u.pending_patches);
+      const applied = applyAllPatches(incoming, u.pending_patches);
+      finalState = applied.state;
+      notes = applied.notes;
       const bal = extractBalances(finalState);
       u.game_state = finalState;
       u.pending_patches = [];
@@ -606,8 +865,21 @@ app.post('/api/game/sync', requireAuth, async (req, res) => {
       u.w2_balance = bal.w2;
       u.updated_at = new Date().toISOString();
       saveLocalDb();
-      res.json({ ok: true, patched: notes.length > 0, gameState: notes.length > 0 ? finalState : undefined, notifications: notes });
     }
+
+    const weekly = await getAndActivateUserWeeklyRewards(req.user.id);
+    const allNotes = [...notes];
+    weekly.newlyActivated.forEach(w => {
+      allNotes.push(`🏆 Недельная награда (Мир ${w.world}): ${w.rank} место — множитель ×${w.multiplier} на 24 часа!`);
+    });
+    res.json({
+      ok: true,
+      patched: notes.length > 0,
+      gameState: notes.length > 0 ? finalState : undefined,
+      notifications: allNotes,
+      weeklyRewards: weekly.active,
+      serverNow: weekly.serverNow
+    });
   } catch (e) {
     res.status(500).json({ error: 'Ошибка синхронизации.' });
   }
@@ -797,40 +1069,135 @@ app.post('/api/promo/redeem', requireAuth, async (req, res) => {
 // =========================================================================
 app.get('/api/leaderboard', async (req, res) => {
   try {
+    await ensureWeeklyRewardsFinalized();
     const world = Number(req.query.world) === 2 ? 2 : 1;
+    const weekInfo = getServerWeekInfo();
+
+    let myWeeklyReward = null;
+    const token = getTokenFromReq(req);
+    if (token) {
+      const authUser = await getUserByToken(token);
+      if (authUser) {
+        const weekly = await getAndActivateUserWeeklyRewards(authUser.id);
+        myWeeklyReward = weekly.active[world] || null;
+      }
+    }
+
     if (usePostgres) {
       const col = world === 2 ? 'w2_balance' : 'w1_balance';
       const r = await pool.query(
         `SELECT id, nickname, avatar, ${col} AS balance
          FROM users
-         ORDER BY ${col} DESC, id ASC
+         ORDER BY ${col} DESC, created_at ASC, id ASC
          LIMIT 50`
       );
       res.json({
         world,
+        serverNow: weekInfo.serverNow,
+        weekEndsInSec: weekInfo.weekEndsInSec,
+        nextResetAt: weekInfo.nextResetAt,
+        myWeeklyReward,
         leaders: r.rows.map((row, idx) => ({
           rank: idx + 1,
           nickname: row.nickname,
           avatar: row.avatar || null,
-          balance: Number(row.balance) || 0
+          balance: Number(row.balance) || 0,
+          prizeMult: WEEKLY_MULTIPLIERS[idx + 1] || null
         }))
       });
     } else {
       const sorted = [...localDb.users]
-        .sort((a, b) => (world === 2 ? (b.w2_balance - a.w2_balance) : (b.w1_balance - a.w1_balance)))
+        .sort((a, b) => {
+          const balDiff = Number(world === 2 ? b.w2_balance : b.w1_balance) - Number(world === 2 ? a.w2_balance : a.w1_balance);
+          if (balDiff !== 0) return balDiff;
+          const timeDiff = new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+          if (timeDiff !== 0) return timeDiff;
+          return a.id - b.id;
+        })
         .slice(0, 50);
       res.json({
         world,
+        serverNow: weekInfo.serverNow,
+        weekEndsInSec: weekInfo.weekEndsInSec,
+        nextResetAt: weekInfo.nextResetAt,
+        myWeeklyReward,
         leaders: sorted.map((u, idx) => ({
           rank: idx + 1,
           nickname: u.nickname,
           avatar: u.avatar || null,
-          balance: Number(world === 2 ? u.w2_balance : u.w1_balance) || 0
+          balance: Number(world === 2 ? u.w2_balance : u.w1_balance) || 0,
+          prizeMult: WEEKLY_MULTIPLIERS[idx + 1] || null
         }))
       });
     }
   } catch (e) {
     res.status(500).json({ error: 'Ошибка загрузки таблицы лидеров.' });
+  }
+});
+
+// =========================================================================
+// 7.5. РЕЗОЛВЕР ПЛЕЙЛИСТА SOUNDCLOUD (КОРОТКАЯ ССЫЛКА -> OEMBED EMBED URL)
+// =========================================================================
+let scPlaylistCache = { data: null, expiresAt: 0 };
+
+app.get('/api/music/playlist', async (req, res) => {
+  const directUrl = SC_PLAYLIST_SHORT_URL;
+  const fallbackEmbedUrl = `https://w.soundcloud.com/player/?url=${encodeURIComponent(directUrl)}&color=%23666666&auto_play=false&hide_related=true&show_comments=false&show_user=false&show_reposts=false&show_teaser=false&visual=false`;
+  try {
+    const force = req.query.refresh === '1';
+    if (!force && scPlaylistCache.data && Date.now() < scPlaylistCache.expiresAt) {
+      return res.json(scPlaylistCache.data);
+    }
+
+    let title = 'Плейлист Одинцово';
+    let author = '';
+    let embedUrl = fallbackEmbedUrl;
+
+    try {
+      const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
+      const oembedUrl = `https://soundcloud.com/oembed?format=json&url=${encodeURIComponent(directUrl)}&auto_play=false&hide_related=true&show_comments=false&show_user=false&show_reposts=false&show_teaser=false&visual=false&color=666666`;
+      const oembedResp = await fetch(oembedUrl, {
+        headers: { 'User-Agent': ua, 'Accept': 'application/json' }
+      });
+      if (oembedResp.ok) {
+        const oembed = await oembedResp.json();
+        if (oembed.title) title = oembed.title;
+        if (oembed.author_name) author = oembed.author_name;
+        const srcMatch = typeof oembed.html === 'string' ? oembed.html.match(/src="([^"]+)"/) : null;
+        if (srcMatch) {
+          const u = new URL(srcMatch[1].replace(/&amp;/g, '&'));
+          u.searchParams.set('color', '#666666');
+          u.searchParams.set('auto_play', 'false');
+          u.searchParams.set('hide_related', 'true');
+          u.searchParams.set('show_comments', 'false');
+          u.searchParams.set('show_user', 'false');
+          u.searchParams.set('show_reposts', 'false');
+          u.searchParams.set('show_teaser', 'false');
+          u.searchParams.set('visual', 'false');
+          embedUrl = u.toString();
+        }
+      }
+    } catch (e) {}
+
+    const payload = {
+      ok: true,
+      title,
+      author,
+      resolvedUrl: directUrl,
+      originalUrl: directUrl,
+      embedUrl
+    };
+    scPlaylistCache = { data: payload, expiresAt: Date.now() + 20 * 60 * 1000 };
+    res.json(payload);
+  } catch (e) {
+    res.json({
+      ok: true,
+      title: 'Плейлист Одинцово',
+      author: '',
+      resolvedUrl: directUrl,
+      originalUrl: directUrl,
+      embedUrl: fallbackEmbedUrl
+    });
   }
 });
 
@@ -1192,6 +1559,7 @@ app.get('*', (req, res) => {
 
 initDatabase()
   .then(() => {
+    setInterval(() => { ensureWeeklyRewardsFinalized().catch(() => {}); }, 60 * 1000);
     app.listen(PORT, () => {
       console.log(`🚀 Сервер «Мобильная игра из Одинцово» запущен на порту ${PORT}`);
     });
