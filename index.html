@@ -240,6 +240,7 @@
     const OFFLINE_RATE = 0.10;             // Ровно 10% от обычного дохода
     const BUSINESS_STAGE_LEVELS = [1, 5, 15, 30];
     const BUSINESS_INCOME_WEIGHT = 0.35;   // Бизнесы — дополнительный источник дохода, главный — персонажи
+    const MAX_CHAR_LEVEL = 100;            // Максимальный уровень прокачки персонажа
     const AUTH_TOKEN_KEY = 'odintsovo_auth_token_v1';
     const SC_SHORT_PLAYLIST_URL = 'https://soundcloud.com/nikita-piterskij/sets/kobildzhon-golda-plejlist';
     const SC_EMBED_URL = `https://w.soundcloud.com/player/?url=${encodeURIComponent(SC_SHORT_PLAYLIST_URL)}&color=%23666666&auto_play=false&hide_related=true&show_comments=false&show_user=false&show_reposts=false&show_teaser=false&visual=false`;
@@ -657,6 +658,8 @@
     let serverTimeOffsetMs = 0;
     let adminSubTab = 'promos';
     let adminCache = { promos: [], users: [], logs: [], stats: { totalPlayers: 0, onlineNow: 0 } };
+    let isMassUpgrading = false;
+    let adminDelState = { nickname: '', world: 1, user: null, characters: [], error: '' };
     const IDB_NAME = 'odintsovo_save_db';
     const IDB_STORE = 'saves';
     const IDB_KEY = 'main';
@@ -1235,7 +1238,7 @@
     }
 
     async function syncProgressToServer() {
-      if (!authToken || !authUser || !storageReady) return;
+      if (!authToken || !authUser || !storageReady || isMassUpgrading) return;
       try {
         const res = await apiFetch('/api/game/sync', {
           method: 'POST',
@@ -1864,6 +1867,35 @@
             </div>
 
             <div class="space-y-2 bg-[#161616] border border-[#2E2E2E] rounded-2xl p-3">
+              <div class="text-xs font-extrabold text-white">🗑 Удалить персонажа у игрока</div>
+              <div class="flex gap-2">
+                <input id="adm-del-nick" type="text" value="${adminDelState.nickname}" placeholder="Логин игрока" class="flex-1 px-3 py-2 rounded-xl bg-[#111111] border border-[#333333] text-xs text-white" />
+                <button onclick="adminLoadUserCharsForDelete()" class="px-3 py-2 rounded-xl btn-primary text-xs font-extrabold shrink-0">Найти</button>
+              </div>
+              <select id="adm-del-world" onchange="adminLoadUserCharsForDelete()" class="w-full px-2.5 py-2 rounded-xl bg-[#111111] border border-[#333333] text-xs text-white">
+                <option value="1" ${adminDelState.world === 1 ? 'selected' : ''}>Мир 1 — Одинцово</option>
+                <option value="2" ${adminDelState.world === 2 ? 'selected' : ''}>Мир 2 — Тайна СВО</option>
+              </select>
+              ${adminDelState.error ? `<div class="text-[11px] text-red-400">${adminDelState.error}</div>` : ''}
+              ${adminDelState.user ? `
+                <div class="space-y-1.5 pt-1">
+                  <div class="text-[11px] text-[#A0A0A0]">Игрок: <b class="text-white">${adminDelState.user.nickname}</b> (${adminDelState.world === 2 ? 'Тайна СВО' : 'Одинцово'})</div>
+                  ${adminDelState.characters.length === 0 ? `
+                    <div class="text-[11px] text-[#8E8E8E] bg-[#111111] border border-[#2A2A2A] rounded-xl p-2.5 text-center">У игрока нет персонажей в этом мире</div>
+                  ` : adminDelState.characters.map(ch => `
+                    <div class="bg-[#111111] border border-[#2C2C2C] rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+                      <div class="min-w-0">
+                        <div class="text-xs font-bold text-white truncate">${ch.name}</div>
+                        <div class="text-[10px] text-[#8E8E8E]">Ур. ${ch.level}</div>
+                      </div>
+                      <button onclick="openAdminDeleteCharConfirm('${adminDelState.user.nickname.replace(/'/g, "\\'")}', ${adminDelState.world}, '${ch.id}', '${ch.name.replace(/'/g, "\\'")}')" class="px-2.5 py-1.5 rounded-lg bg-[#2A1818] border border-[#522A2A] text-red-300 text-[11px] font-bold shrink-0">Удалить</button>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : ''}
+            </div>
+
+            <div class="space-y-2 bg-[#161616] border border-[#2E2E2E] rounded-2xl p-3">
               <div class="text-xs font-extrabold text-white">Выдать предмет / ресурс</div>
               <input id="adm-it-nick" type="text" placeholder="Никнейм игрока" class="w-full px-3 py-2 rounded-xl bg-[#111111] border border-[#333333] text-xs text-white" />
               <div class="grid grid-cols-2 gap-2">
@@ -1875,7 +1907,7 @@
                 <input id="adm-it-qty" type="number" value="1" min="1" placeholder="Кол-во" class="px-3 py-2 rounded-xl bg-[#111111] border border-[#333333] text-xs text-white" />
               </div>
               <select id="adm-it-id" class="w-full px-2.5 py-2 rounded-xl bg-[#111111] border border-[#333333] text-xs text-white"></select>
-              <button onclick="adminGiveItem()" class="w-full py-2.5 rounded-xl btn-gray text-xs font-extrabold">Выдать предмет</button>
+              <button onclick="adminGiveItem()" class="w-full py-2.5 rounded-xl btn-primary text-xs font-extrabold">Выдать предмет</button>
             </div>
           </div>
         `;
@@ -2039,6 +2071,77 @@
         const res = await apiFetch('/api/admin/character', { method: 'POST', body: JSON.stringify({ nickname, world, charId }) });
         showToast(res.message, '⭐');
       } catch (e) { showToast(e.message, '❌'); }
+    }
+
+    async function adminLoadUserCharsForDelete() {
+      const nickInput = document.getElementById('adm-del-nick');
+      const worldInput = document.getElementById('adm-del-world');
+      const nickname = (nickInput ? nickInput.value : adminDelState.nickname).trim();
+      const world = Number(worldInput ? worldInput.value : adminDelState.world) === 2 ? 2 : 1;
+      adminDelState.nickname = nickname;
+      adminDelState.world = world;
+      if (!nickname) {
+        adminDelState.user = null;
+        adminDelState.characters = [];
+        adminDelState.error = 'Введите логин игрока.';
+        renderAdminModalBody();
+        return;
+      }
+      try {
+        const res = await apiFetch(`/api/admin/user-characters?nickname=${encodeURIComponent(nickname)}&world=${world}`);
+        adminDelState.user = res.user;
+        adminDelState.characters = res.characters || [];
+        adminDelState.error = '';
+      } catch (e) {
+        adminDelState.user = null;
+        adminDelState.characters = [];
+        adminDelState.error = e.message;
+      }
+      renderAdminModalBody();
+    }
+
+    function openAdminDeleteCharConfirm(nickname, world, charId, charName) {
+      const worldLabel = world === 2 ? 'Мир 2 — Тайна СВО' : 'Мир 1 — Одинцово';
+      openModal(`
+        <div class="space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-extrabold text-white">Подтверждение удаления</h3>
+            <button onclick="openAdminPanel('grant')" class="w-8 h-8 rounded-xl bg-[#262626] text-[#A0A0A0] font-bold">✕</button>
+          </div>
+          <div class="bg-[#181818] border border-[#383838] rounded-2xl p-3.5 space-y-1.5 text-xs">
+            <div class="flex justify-between"><span class="text-[#9A9A9A]">Логин игрока:</span><span class="font-extrabold text-white">${nickname}</span></div>
+            <div class="flex justify-between"><span class="text-[#9A9A9A]">Мир:</span><span class="font-bold text-[#D4D4D4]">${worldLabel}</span></div>
+            <div class="flex justify-between"><span class="text-[#9A9A9A]">Персонаж:</span><span class="font-extrabold text-red-300">${charName}</span></div>
+          </div>
+          <p class="text-[11px] text-[#9A9A9A] leading-relaxed">
+            Персонаж будет удалён из коллекции игрока и перестанет приносить пассивный доход. Остальные персонажи, деньги и прогресс не будут затронуты.
+          </p>
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="openAdminPanel('grant')" class="py-3 rounded-xl btn-soft text-xs font-bold">Отмена</button>
+            <button onclick="executeAdminDeleteChar('${nickname.replace(/'/g, "\\'")}', ${world}, '${charId}')" class="py-3 rounded-xl bg-[#3A1E1E] border border-[#6E3434] text-red-200 text-xs font-extrabold">Удалить</button>
+          </div>
+        </div>
+      `);
+    }
+
+    async function executeAdminDeleteChar(nickname, world, charId) {
+      try {
+        const res = await apiFetch('/api/admin/character/remove', {
+          method: 'POST',
+          body: JSON.stringify({ nickname, world, charId })
+        });
+        showToast(res.message, '🗑');
+        if (authUser && authUser.nickname.toLowerCase() === nickname.toLowerCase()) {
+          await syncProgressToServer();
+        }
+        adminDelState.nickname = nickname;
+        adminDelState.world = world;
+        await openAdminPanel('grant');
+        await adminLoadUserCharsForDelete();
+      } catch (e) {
+        showToast(e.message, '❌');
+        openAdminPanel('grant');
+      }
     }
 
     async function adminGiveItem() {
@@ -2262,6 +2365,7 @@
 
     function buyOrUpgradeCharacter(charId) {
       const c = CHARACTERS_DATA.find(x => x.id === charId);
+      if (state.chars[charId].level >= MAX_CHAR_LEVEL) { showToast(`${c.name} уже на макс. уровне (${MAX_CHAR_LEVEL})`, '⭐'); return; }
       const cost = getCharacterCost(charId);
       if (state.money < cost) { playSound('error'); return; }
       state.money -= cost;
@@ -2360,6 +2464,7 @@
     // --- МИР 2 ПОКУПКИ ---
     function buyOrUpgradeW2Char(charId) {
       const c = WORLD2_CHARACTERS_DATA.find(x => x.id === charId);
+      if (state.world2.chars[charId].level >= MAX_CHAR_LEVEL) { showToast(`${c.name} уже на макс. уровне (${MAX_CHAR_LEVEL})`, '⭐'); return; }
       const cost = getW2CharCost(charId);
       if (state.world2.money < cost) { playSound('error'); return; }
       state.world2.money -= cost;
@@ -2409,7 +2514,7 @@
     function buyW2BizUpgrade(bizId, upgId) {
       const b = WORLD2_BUSINESSES_DATA.find(x => x.id === bizId);
       const bs = state.world2.businesses[bizId];
-      const u = b.upgrades.find(x => x.id === upgId);
+      const u = b ? b.upgrades.find(x => x.id === upgId) : null;
       if (!u || bs.level <= 0 || bs.upgrades.includes(upgId) || state.world2.money < u.cost) return;
       state.world2.money -= u.cost;
       bs.upgrades.push(upgId);
@@ -2419,6 +2524,193 @@
       saveGame(true);
       updateHUD();
       renderCurrentTab();
+    }
+
+    // --- ОБЩЕДОСТУПНАЯ МАССОВАЯ ПРОКАЧКА ВСЕХ КУПЛЕННЫХ ПЕРСОНАЖЕЙ ---
+    function runLocalMassUpgrade(worldNum) {
+      const isW2 = worldNum === 2;
+      const list = isW2 ? WORLD2_CHARACTERS_DATA : CHARACTERS_DATA;
+      const charsObj = isW2 ? state.world2.chars : state.chars;
+      let money = Math.max(0, isW2 ? state.world2.money : state.money);
+      const owned = list.filter(c => (charsObj[c.id]?.level || 0) > 0);
+      const upgradedIds = new Set();
+      const newlyMaxedNames = [];
+      let totalUpgrades = 0;
+      let totalSpent = 0;
+      let safety = 0;
+
+      while (safety < 5000) {
+        safety++;
+        let boughtInPass = false;
+        for (const c of owned) {
+          const cs = charsObj[c.id];
+          if (!cs || cs.level <= 0 || cs.level >= MAX_CHAR_LEVEL) continue;
+          const cost = Math.floor(c.baseCost * Math.pow(c.costGrowth, cs.level));
+          if (!Number.isFinite(cost) || cost <= 0) continue;
+          if (money >= cost) {
+            money = Math.max(0, money - cost);
+            cs.level += 1;
+            totalSpent += cost;
+            totalUpgrades += 1;
+            upgradedIds.add(c.id);
+            addXp(15, worldNum);
+            if (cs.level >= MAX_CHAR_LEVEL) newlyMaxedNames.push(c.name);
+            boughtInPass = true;
+          }
+        }
+        if (!boughtInPass) break;
+      }
+
+      if (isW2) state.world2.money = money;
+      else state.money = money;
+
+      const maxedChars = owned.filter(c => (charsObj[c.id]?.level || 0) >= MAX_CHAR_LEVEL).map(c => c.name);
+      let minNextCost = null;
+      for (const c of owned) {
+        const lvl = charsObj[c.id]?.level || 0;
+        if (lvl > 0 && lvl < MAX_CHAR_LEVEL) {
+          const cost = Math.floor(c.baseCost * Math.pow(c.costGrowth, lvl));
+          if (minNextCost === null || cost < minNextCost) minNextCost = cost;
+        }
+      }
+
+      return {
+        world: worldNum,
+        ownedCount: owned.length,
+        upgradedCharsCount: upgradedIds.size,
+        totalUpgrades,
+        totalSpent,
+        remainingMoney: money,
+        maxedChars,
+        newlyMaxedChars: newlyMaxedNames,
+        minNextCost
+      };
+    }
+
+    function openMassUpgradeConfirmModal() {
+      if (isMassUpgrading) return;
+      const isW2 = state.activeWorld === 2;
+      const worldNum = isW2 ? 2 : 1;
+      const worldName = isW2 ? 'Тайна СВО' : 'Одинцово';
+      const list = isW2 ? WORLD2_CHARACTERS_DATA : CHARACTERS_DATA;
+      const charsObj = isW2 ? state.world2.chars : state.chars;
+      const money = isW2 ? state.world2.money : state.money;
+      const ownedCount = list.filter(c => (charsObj[c.id]?.level || 0) > 0).length;
+
+      if (ownedCount === 0) {
+        showToast('Сначала наймите хотя бы одного персонажа в этом мире', '⚠️');
+        return;
+      }
+
+      openModal(`
+        <div class="space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-base font-extrabold text-white">Прокачать всех персонажей?</h3>
+              <p class="text-[11px] text-[#9A9A9A] mt-0.5">Мир ${worldNum} — ${worldName}</p>
+            </div>
+            <button onclick="closeModal()" class="w-8 h-8 rounded-xl bg-[#262626] text-[#A0A0A0] font-bold">✕</button>
+          </div>
+          <div class="bg-[#181818] border border-[#2F2F2F] rounded-2xl p-3.5 space-y-1.5 text-xs">
+            <div class="flex justify-between"><span class="text-[#9A9A9A]">Доступно героев:</span><span class="font-bold text-white">${ownedCount}</span></div>
+            <div class="flex justify-between"><span class="text-[#9A9A9A]">Текущий баланс:</span><span class="font-extrabold text-white tabular-nums">$${formatNum(money)}</span></div>
+            <div class="flex justify-between"><span class="text-[#9A9A9A]">Макс. уровень героя:</span><span class="font-bold text-[#D4D4D4]">Ур. ${MAX_CHAR_LEVEL}</span></div>
+          </div>
+          <p class="text-[11px] text-[#A0A0A0] leading-relaxed">
+            Будут автоматически потрачены ваши деньги в текущем мире на последовательное улучшение всех купленных персонажей, пока хватает средств или пока не будет достигнут максимальный уровень.
+          </p>
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="closeModal()" class="py-3 rounded-xl btn-soft text-xs font-bold">Отмена</button>
+            <button id="btn-confirm-mass-upg" onclick="executeMassUpgrade(${worldNum})" class="py-3 rounded-xl btn-primary text-xs font-extrabold">Прокачать</button>
+          </div>
+        </div>
+      `);
+    }
+
+    async function executeMassUpgrade(worldNum) {
+      if (isMassUpgrading) return;
+      isMassUpgrading = true;
+      const btn = document.getElementById('btn-confirm-mass-upg');
+      if (btn) { btn.disabled = true; btn.textContent = 'Прокачка...'; }
+
+      try {
+        let report = null;
+        if (authToken && authUser) {
+          // Сначала синхронизируем накопленный локально пассивный доход, затем сервер атомарно выполняет прокачку
+          try {
+            await apiFetch('/api/game/sync', { method: 'POST', body: JSON.stringify({ gameState: state }) });
+          } catch (e) {}
+          const res = await apiFetch('/api/game/upgrade-all-chars', {
+            method: 'POST',
+            body: JSON.stringify({ world: worldNum })
+          });
+          if (res.gameState) {
+            state = sanitizeState(res.gameState);
+          }
+          report = res.report;
+        } else {
+          report = runLocalMassUpgrade(worldNum);
+        }
+
+        checkAchievements();
+        saveGame(true);
+        updateHUD();
+        renderCurrentTab();
+        playSound(report && report.totalUpgrades > 0 ? 'buy' : 'click');
+        showMassUpgradeReportModal(report);
+      } catch (e) {
+        playSound('error');
+        showToast(e.message || 'Не удалось выполнить прокачку', '❌');
+        closeModal();
+      } finally {
+        isMassUpgrading = false;
+      }
+    }
+
+    function showMassUpgradeReportModal(r) {
+      if (!r) { closeModal(); return; }
+      const worldName = r.world === 2 ? 'Тайна СВО' : 'Одинцово';
+      const noUpgradesReason = r.ownedCount === 0
+        ? 'В этом мире у вас пока нет купленных персонажей.'
+        : (r.minNextCost === null
+            ? `Все ваши персонажи уже достигли максимального уровня (Ур. ${MAX_CHAR_LEVEL}).`
+            : `Недостаточно денег для следующего улучшения (нужно минимум $${formatNum(r.minNextCost)}).`);
+
+      openModal(`
+        <div class="space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-base font-extrabold text-white">Итог прокачки</h3>
+              <p class="text-[11px] text-[#9A9A9A] mt-0.5">Мир ${r.world} — ${worldName}</p>
+            </div>
+            <button onclick="closeModal()" class="w-8 h-8 rounded-xl bg-[#262626] text-[#A0A0A0] font-bold">✕</button>
+          </div>
+
+          ${r.totalUpgrades === 0 ? `
+            <div class="bg-[#181818] border border-[#323232] rounded-2xl p-4 text-center space-y-1.5">
+              <div class="text-2xl">💸</div>
+              <div class="text-xs font-bold text-white">Улучшения не куплены</div>
+              <div class="text-[11px] text-[#A0A0A0]">${noUpgradesReason}</div>
+            </div>
+          ` : `
+            <div class="bg-[#181818] border border-[#2F2F2F] rounded-2xl p-3.5 space-y-2 text-xs">
+              <div class="flex justify-between"><span class="text-[#9A9A9A]">Улучшено персонажей:</span><span class="font-extrabold text-white tabular-nums">${r.upgradedCharsCount}</span></div>
+              <div class="flex justify-between"><span class="text-[#9A9A9A]">Куплено улучшений:</span><span class="font-extrabold text-white tabular-nums">${r.totalUpgrades}</span></div>
+              <div class="flex justify-between"><span class="text-[#9A9A9A]">Потрачено денег:</span><span class="font-extrabold text-white tabular-nums">$${formatNum(r.totalSpent)}</span></div>
+              <div class="flex justify-between border-t border-[#2A2A2A] pt-2"><span class="text-[#9A9A9A]">Осталось денег:</span><span class="font-extrabold text-white tabular-nums">$${formatNum(r.remainingMoney)}</span></div>
+            </div>
+          `}
+
+          ${r.maxedChars && r.maxedChars.length > 0 ? `
+            <div class="bg-[#181818] border border-[#343434] rounded-2xl p-3 space-y-1">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-[#9A9A9A]">Максимальный уровень (Ур. ${MAX_CHAR_LEVEL})</div>
+              <div class="text-xs font-bold text-white">${r.maxedChars.join(', ')}</div>
+            </div>
+          ` : ''}
+
+          <button onclick="closeModal()" class="w-full py-3 rounded-xl btn-primary text-xs font-extrabold">Закрыть</button>
+        </div>
+      `);
     }
 
     function buyQuestResource(key) {
@@ -3496,19 +3788,27 @@
       const charsState = isW2 ? state.world2.chars : state.chars;
       const money = isW2 ? state.world2.money : state.money;
       const now = Date.now();
+      const ownedCount = list.filter(c => (charsState[c.id]?.level || 0) > 0).length;
 
       return `
-        <div>
-          <h2 class="text-2xl font-extrabold text-white tracking-tight">Персонажи</h2>
-          <p class="text-xs text-[#9A9A9A] mt-0.5">${isW2 ? '6 героев Мира 2 «Тайна СВО»' : '5 легенд Одинцово'}</p>
+        <div class="space-y-3">
+          <div>
+            <h2 class="text-2xl font-extrabold text-white tracking-tight">Персонажи</h2>
+            <p class="text-xs text-[#9A9A9A] mt-0.5">${isW2 ? '6 героев Мира 2 «Тайна СВО»' : '5 легенд Одинцово'}</p>
+          </div>
+          <button onclick="openMassUpgradeConfirmModal()" ${ownedCount === 0 || isMassUpgrading ? 'disabled' : ''} class="w-full py-3.5 px-4 rounded-2xl btn-gray font-extrabold text-xs flex items-center justify-between gap-2">
+            <span>⚡ Прокачать всех персонажей</span>
+            <span class="text-[11px] font-bold text-[#C8C8C8] tabular-nums">${ownedCount > 0 ? `Героев: ${ownedCount}` : 'Нет героев'}</span>
+          </button>
         </div>
         <div class="space-y-4">
           ${list.map(c => {
             const cs = charsState[c.id];
             const rarity = RARITIES[cs.rarity];
+            const isMaxed = cs.level >= MAX_CHAR_LEVEL;
             const cost = isW2 ? getW2CharCost(c.id) : getCharacterCost(c.id);
             const inc = isW2 ? getW2CharIncome(c.id) : getCharacterIncome(c.id);
-            const canBuy = money >= cost;
+            const canBuy = !isMaxed && money >= cost;
             const skillLeft = Math.max(0, Math.ceil(((cs.skillReadyAt || 0) - now) / 1000));
             const buyFn = isW2 ? `buyOrUpgradeW2Char('${c.id}')` : `buyOrUpgradeCharacter('${c.id}')`;
             const skillFn = isW2 ? `activateW2Skill('${c.id}')` : `activateCharacterSkill('${c.id}')`;
@@ -3519,7 +3819,7 @@
                   <span class="px-2.5 py-1 rounded-lg text-[10px] font-bold border border-[#383838] ${rarity.bg}" style="color:${rarity.color}">${rarity.name}</span>
                   <div class="flex items-center gap-1.5">
                     <button onclick="playCharacterVoice('${c.id}', true)" class="px-2.5 py-1 rounded-xl bg-[#181818] border border-[#303030] text-[11px] font-semibold text-[#D4D4D4] active:scale-95 transition">🔊</button>
-                    <span class="px-2.5 py-1 rounded-xl bg-[#181818] border border-[#303030] text-xs font-bold text-[#D4D4D4] tabular-nums">Ур. ${cs.level}</span>
+                    <span class="px-2.5 py-1 rounded-xl bg-[#181818] border border-[#303030] text-xs font-bold text-[#D4D4D4] tabular-nums">Ур. ${cs.level}${isMaxed ? ' (MAX)' : ''}</span>
                   </div>
                 </div>
                 <div class="h-44 rounded-2xl portrait-stage border border-[#2F2F2F] flex items-end justify-center p-2 overflow-hidden">
@@ -3535,8 +3835,8 @@
                 </div>
                 <div class="space-y-2">
                   <button onclick="${buyFn}" ${!canBuy ? 'disabled' : ''} class="w-full py-3.5 px-4 rounded-2xl ${cs.level === 0 ? 'btn-primary' : 'btn-gray'} font-bold text-sm flex items-center justify-between">
-                    <span>${cs.level === 0 ? 'Нанять персонажа' : 'Улучшить уровень'}</span>
-                    <span class="tabular-nums font-extrabold">$${formatNum(cost)}</span>
+                    <span>${isMaxed ? 'Максимальный уровень' : cs.level === 0 ? 'Нанять персонажа' : 'Улучшить уровень'}</span>
+                    <span class="tabular-nums font-extrabold">${isMaxed ? `Ур. ${MAX_CHAR_LEVEL}` : `$${formatNum(cost)}`}</span>
                   </button>
                   ${cs.level > 0 ? `
                     <button onclick="${skillFn}" ${skillLeft > 0 ? 'disabled' : ''} class="w-full py-2.5 px-4 rounded-xl btn-soft font-semibold text-xs flex items-center justify-between">

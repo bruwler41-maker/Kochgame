@@ -18,6 +18,26 @@ const WEEKLY_DURATION_MS = 24 * 3600 * 1000;
 // Допустимые сущности игры (серверная валидация, чтобы нельзя было выдать несуществующие объекты)
 const VALID_W1_CHARS = ['koch', 'kabel', 'tymofey', 'ronnie', 'panther'];
 const VALID_W2_CHARS = ['ne_nado', 'lopata', 'pereday_privet', 'fidi_midi', 'maksym', 'prizrak'];
+const MAX_CHAR_LEVEL = 100;
+
+// Конфигурации персонажей для серверной автопрокачки (точно совпадают с клиентом)
+const W1_CHAR_CONFIGS = [
+  { id: 'koch',    name: 'Коч Братан',      baseCost: 100,      costGrowth: 1.38 },
+  { id: 'kabel',   name: 'Кабэль',          baseCost: 2500,     costGrowth: 1.40 },
+  { id: 'tymofey', name: 'Тымофэй',         baseCost: 45000,    costGrowth: 1.42 },
+  { id: 'ronnie',  name: 'Ронни Макаронни', baseCost: 750000,   costGrowth: 1.44 },
+  { id: 'panther', name: 'Пантера',         baseCost: 12000000, costGrowth: 1.46 }
+];
+const W2_CHAR_CONFIGS = [
+  { id: 'ne_nado',        name: 'Не надо',         baseCost: 100,      costGrowth: 1.32 },
+  { id: 'lopata',         name: 'Лопата челендж',  baseCost: 1600,     costGrowth: 1.34 },
+  { id: 'pereday_privet', name: 'Передай привет',  baseCost: 24000,    costGrowth: 1.35 },
+  { id: 'fidi_midi',      name: 'Фиди миди',       baseCost: 350000,   costGrowth: 1.37 },
+  { id: 'maksym',         name: 'Максым Блэднов',  baseCost: 4800000,  costGrowth: 1.38 },
+  { id: 'prizrak',        name: 'Призрак Бахмута', baseCost: 65000000, costGrowth: 1.40 }
+];
+const activeUpgradeLocks = new Set();
+
 const VALID_W1_RESOURCES = ['venik', 'gold', 'silver', 'pizza', 'cottage'];
 const VALID_W1_ITEMS = [
   'item_birch_leaf', 'item_school_badge', 'item_gold_coin', 'item_silver_ring',
@@ -292,6 +312,21 @@ function applyPatchToState(rawState, patch) {
     } else {
       if (!s.chars[cid]) s.chars[cid] = { level: 0, rarity: 1, skillReadyAt: 0, skillActiveUntil: 0 };
       if ((s.chars[cid].level || 0) <= 0) s.chars[cid].level = 1;
+    }
+  } else if (patch.type === 'remove_char') {
+    const cid = patch.charId;
+    if (patch.world === 2) {
+      if (s.world2.chars[cid]) {
+        s.world2.chars[cid].level = 0;
+        s.world2.chars[cid].skillReadyAt = 0;
+        s.world2.chars[cid].skillActiveUntil = 0;
+      }
+    } else {
+      if (s.chars[cid]) {
+        s.chars[cid].level = 0;
+        s.chars[cid].skillReadyAt = 0;
+        s.chars[cid].skillActiveUntil = 0;
+      }
     }
   } else if (patch.type === 'item') {
     const qty = Math.max(1, Math.floor(Number(patch.amount) || 1));
@@ -898,6 +933,169 @@ app.post('/api/game/sync', requireAuth, async (req, res) => {
   }
 });
 
+// Последовательная массовая прокачка всех купленных персонажей игрока (атомарно на сервере)
+function applyXpServer(targetObj, amount, worldNum) {
+  const growth = worldNum === 2 ? 1.34 : 1.42;
+  targetObj.xp = Math.max(0, Number(targetObj.xp) || 0) + amount;
+  targetObj.playerLevel = Math.max(1, Math.floor(Number(targetObj.playerLevel) || 1));
+  let guard = 0;
+  while (guard < 500) {
+    guard++;
+    const needed = Math.floor(100 * Math.pow(growth, targetObj.playerLevel - 1));
+    if (targetObj.xp >= needed) {
+      targetObj.xp -= needed;
+      targetObj.playerLevel += 1;
+    } else {
+      break;
+    }
+  }
+}
+
+function runServerMassUpgrade(rawState, worldNum) {
+  const s = ensureStateSkeleton(rawState);
+  const isW2 = worldNum === 2;
+  const configs = isW2 ? W2_CHAR_CONFIGS : W1_CHAR_CONFIGS;
+  const worldObj = isW2 ? s.world2 : s;
+  const charsObj = worldObj.chars;
+
+  let money = Math.max(0, Number(worldObj.money) || 0);
+  const ownedConfigs = configs.filter(c => (charsObj[c.id]?.level || 0) > 0);
+  const upgradedIds = new Set();
+  const newlyMaxedNames = [];
+  let totalUpgrades = 0;
+  let totalSpent = 0;
+  let safety = 0;
+
+  while (safety < 5000) {
+    safety++;
+    let boughtInPass = false;
+
+    for (const c of ownedConfigs) {
+      const cs = charsObj[c.id];
+      const lvl = Math.floor(Number(cs.level) || 0);
+      if (lvl <= 0 || lvl >= MAX_CHAR_LEVEL) continue;
+
+      const cost = Math.floor(c.baseCost * Math.pow(c.costGrowth, lvl));
+      if (!Number.isFinite(cost) || cost <= 0) continue;
+
+      if (money >= cost) {
+        money = Math.max(0, money - cost);
+        cs.level = lvl + 1;
+        totalSpent += cost;
+        totalUpgrades += 1;
+        upgradedIds.add(c.id);
+        applyXpServer(worldObj, 15, worldNum);
+        if (cs.level >= MAX_CHAR_LEVEL) {
+          newlyMaxedNames.push(c.name);
+        }
+        boughtInPass = true;
+      }
+    }
+
+    if (!boughtInPass) break;
+  }
+
+  worldObj.money = money;
+
+  const allMaxedNames = ownedConfigs
+    .filter(c => (charsObj[c.id]?.level || 0) >= MAX_CHAR_LEVEL)
+    .map(c => c.name);
+
+  let minNextCost = null;
+  for (const c of ownedConfigs) {
+    const lvl = Math.floor(Number(charsObj[c.id]?.level) || 0);
+    if (lvl > 0 && lvl < MAX_CHAR_LEVEL) {
+      const cost = Math.floor(c.baseCost * Math.pow(c.costGrowth, lvl));
+      if (minNextCost === null || cost < minNextCost) minNextCost = cost;
+    }
+  }
+
+  return {
+    state: s,
+    report: {
+      world: worldNum,
+      ownedCount: ownedConfigs.length,
+      upgradedCharsCount: upgradedIds.size,
+      totalUpgrades,
+      totalSpent,
+      remainingMoney: money,
+      maxedChars: allMaxedNames,
+      newlyMaxedChars: newlyMaxedNames,
+      minNextCost
+    }
+  };
+}
+
+app.post('/api/game/upgrade-all-chars', requireAuth, async (req, res) => {
+  const userId = req.user.id;
+  if (activeUpgradeLocks.has(userId)) {
+    return res.status(429).json({ error: 'Прокачка уже выполняется, подождите секунду.' });
+  }
+  activeUpgradeLocks.add(userId);
+
+  try {
+    const worldNum = Number(req.body?.world) === 2 ? 2 : 1;
+    let resultState = null;
+    let report = null;
+
+    if (usePostgres) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const row = await client.query('SELECT game_state, pending_patches FROM users WHERE id = $1 FOR UPDATE', [userId]);
+        const current = row.rows[0];
+        if (!current) {
+          await client.query('ROLLBACK');
+          return res.status(404).json({ error: 'Аккаунт не найден.' });
+        }
+        const baseState = applyAllPatches(current.game_state, current.pending_patches).state;
+        if (worldNum === 2 && !baseState.world2Unlocked) {
+          await client.query('ROLLBACK');
+          return res.status(400).json({ error: 'Второй мир ещё не открыт.' });
+        }
+        const out = runServerMassUpgrade(baseState, worldNum);
+        resultState = out.state;
+        report = out.report;
+        const bal = extractBalances(resultState);
+        await client.query(
+          `UPDATE users SET game_state = $1::jsonb, pending_patches = '[]'::jsonb, w1_balance = $2, w2_balance = $3, updated_at = NOW() WHERE id = $4`,
+          [JSON.stringify(resultState), bal.w1, bal.w2, userId]
+        );
+        await client.query('COMMIT');
+      } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+      } finally {
+        client.release();
+      }
+    } else {
+      const u = localDb.users.find(x => x.id === userId);
+      if (!u) return res.status(404).json({ error: 'Аккаунт не найден.' });
+      const baseState = applyAllPatches(u.game_state, u.pending_patches).state;
+      if (worldNum === 2 && !baseState.world2Unlocked) {
+        return res.status(400).json({ error: 'Второй мир ещё не открыт.' });
+      }
+      const out = runServerMassUpgrade(baseState, worldNum);
+      resultState = out.state;
+      report = out.report;
+      const bal = extractBalances(resultState);
+      u.game_state = resultState;
+      u.pending_patches = [];
+      u.w1_balance = bal.w1;
+      u.w2_balance = bal.w2;
+      u.updated_at = new Date().toISOString();
+      saveLocalDb();
+    }
+
+    res.json({ ok: true, gameState: resultState, report });
+  } catch (e) {
+    console.error('Mass upgrade error:', e);
+    res.status(500).json({ error: 'Ошибка при массовой прокачке персонажей.' });
+  } finally {
+    activeUpgradeLocks.delete(userId);
+  }
+});
+
 // Смена никнейма
 app.put('/api/profile/nickname', requireAuth, async (req, res) => {
   try {
@@ -1425,6 +1623,82 @@ app.post('/api/admin/character', requireAuth, requireStaff, async (req, res) => 
     res.json({ ok: true, message: `Персонаж ${charId} выдан игроку ${result.target.nickname}.` });
   } catch (e) {
     res.status(500).json({ error: 'Ошибка выдачи персонажа.' });
+  }
+});
+
+// Просмотр персонажей конкретного игрока в выбранном мире (для удаления через админ-панель)
+app.get('/api/admin/user-characters', requireAuth, requireStaff, async (req, res) => {
+  try {
+    const q = typeof req.query.nickname === 'string' ? req.query.nickname.trim().toLowerCase() : '';
+    const world = Number(req.query.world) === 2 ? 2 : 1;
+    if (!q) return res.status(400).json({ error: 'Введите логин игрока.' });
+
+    let target = null;
+    if (usePostgres) {
+      const exact = await pool.query('SELECT id, nickname, role, game_state, pending_patches FROM users WHERE nickname_lower = $1 LIMIT 1', [q]);
+      if (exact.rows[0]) {
+        target = exact.rows[0];
+      } else {
+        const partial = await pool.query('SELECT id, nickname, role, game_state, pending_patches FROM users WHERE nickname_lower LIKE $1 ORDER BY id ASC LIMIT 1', [`%${q}%`]);
+        target = partial.rows[0] || null;
+      }
+    } else {
+      target = localDb.users.find(u => u.nickname_lower === q) || localDb.users.find(u => u.nickname_lower.includes(q)) || null;
+    }
+
+    if (!target) return res.status(404).json({ error: 'Игрок с таким логином не найден.' });
+
+    const merged = applyAllPatches(target.game_state, target.pending_patches).state;
+    const configs = world === 2 ? W2_CHAR_CONFIGS : W1_CHAR_CONFIGS;
+    const charsObj = world === 2 ? (merged.world2?.chars || {}) : (merged.chars || {});
+    const owned = configs
+      .filter(c => (charsObj[c.id]?.level || 0) > 0)
+      .map(c => ({ id: c.id, name: c.name, level: Math.floor(Number(charsObj[c.id].level) || 0) }));
+
+    res.json({
+      user: { id: target.id, nickname: target.nickname, role: target.role || 'user' },
+      world,
+      characters: owned
+    });
+  } catch (e) {
+    res.status(500).json({ error: 'Ошибка загрузки персонажей игрока.' });
+  }
+});
+
+// Удаление персонажа у игрока (только через защищённую админ-панель)
+app.post('/api/admin/character/remove', requireAuth, requireStaff, async (req, res) => {
+  try {
+    const { nickname, world, charId } = req.body || {};
+    const w = Number(world) === 2 ? 2 : 1;
+    const configs = w === 2 ? W2_CHAR_CONFIGS : W1_CHAR_CONFIGS;
+    const charCfg = configs.find(c => c.id === charId);
+    if (!charCfg) return res.status(400).json({ error: 'Выбран несуществующий персонаж.' });
+
+    const worldName = w === 2 ? 'Тайна СВО' : 'Одинцово';
+    const result = await applyAdminPatchToUser(
+      nickname,
+      { type: 'remove_char', world: w, charId, note: `Администратор удалил персонажа «${charCfg.name}» (${worldName})` },
+      (s) => {
+        const owned = w === 2 ? (s.world2?.chars?.[charId]?.level || 0) : (s.chars?.[charId]?.level || 0);
+        if (owned <= 0) return 'У этого игрока нет данного персонажа.';
+        return null;
+      }
+    );
+    if (result.error) return res.status(result.status).json({ error: result.error });
+
+    await addAdminLog(
+      req.user.nickname,
+      result.target.nickname,
+      'REMOVE_CHAR',
+      `Удалён персонаж «${charCfg.name}» (${charId}) в мире «${worldName}»`
+    );
+    res.json({
+      ok: true,
+      message: `Персонаж «${charCfg.name}» удалён у игрока ${result.target.nickname} (${worldName}).`
+    });
+  } catch (e) {
+    console.error('Remove char error:', e);
+    res.status(500).json({ error: 'Ошибка удаления персонажа.' });
   }
 });
 
