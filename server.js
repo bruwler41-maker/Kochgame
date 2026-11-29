@@ -297,6 +297,48 @@ function applyPatchToState(rawState, patch) {
   const s = ensureStateSkeleton(rawState);
   let note = patch.note || '';
 
+  if (patch.type === 'reset_all') {
+    return {
+      state: {
+        saveVersion: 3,
+        activeWorld: 1,
+        world2Unlocked: false,
+        money: 120,
+        xp: 0,
+        playerLevel: 1,
+        chars: {},
+        businesses: {},
+        resources: { venik: 0, gold: 0, silver: 0, pizza: 0, cottage: 0 },
+        inventory: {},
+        caseHistory: [],
+        permCaseBonus: 0,
+        activeBoosts: [],
+        completedQuests: [],
+        achievements: [],
+        daily: { streak: 0, lastClaimDate: null },
+        stats: { totalEarned: 0, casesOpened: 0, ronniePizzasBought: 0 },
+        world2: {
+          money: 250,
+          xp: 0,
+          playerLevel: 1,
+          chars: {},
+          businesses: {},
+          inventory: {},
+          caseHistory: [],
+          permCaseBonus: 0,
+          activeBoosts: [],
+          challenges: {
+            lopata: { nextAvailableAt: 0, bestScore: 0, history: [] },
+            prizrak: { nextAvailableAt: 0, bestScore: 0, history: [] }
+          },
+          stats: { totalEarned: 0, casesOpened: 0 }
+        },
+        lastSavedAt: Date.now()
+      },
+      note
+    };
+  }
+
   if (patch.type === 'money') {
     const amt = Number(patch.amount) || 0;
     if (patch.world === 2) {
@@ -1730,6 +1772,28 @@ app.post('/api/admin/item', requireAuth, requireStaff, async (req, res) => {
     res.json({ ok: true, message: `Выдано ${itemId} ×${qty} игроку ${result.target.nickname}.` });
   } catch (e) {
     res.status(500).json({ error: 'Ошибка выдачи предмета.' });
+  }
+});
+
+// Полный сброс прогресса игрока по никнейму
+app.post('/api/admin/reset-player', requireAuth, requireStaff, async (req, res) => {
+  try {
+    const { nickname } = req.body || {};
+    const result = await applyAdminPatchToUser(nickname, {
+      type: 'reset_all',
+      note: 'Администратор сбросил весь прогресс аккаунта'
+    });
+    if (result.error) return res.status(result.status).json({ error: result.error });
+
+    await addAdminLog(
+      req.user.nickname,
+      result.target.nickname,
+      'RESET_PLAYER',
+      'Полностью сброшен весь игровой прогресс (Мир 1 и Мир 2)'
+    );
+    res.json({ ok: true, message: `Весь прогресс игрока ${result.target.nickname} сброшен.` });
+  } catch (e) {
+    res.status(500).json({ error: 'Ошибка сброса прогресса игрока.' });
   }
 });
 
