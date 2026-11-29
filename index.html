@@ -434,7 +434,7 @@
       {
         id: 'pereday_privet',
         name: 'Передай привет',
-        photo: 'https://i.ibb.co/G4ZjQ9fY/IMG-0690.png',
+        photo: 'https://i.ibb.co/GQGhkLDL/IMG-0690.png',
         voiceUrl: 'https://www.dropbox.com/scl/fi/o4zfvj1ra93wyp5moiagz/ScreenRecording_11-26-2026-13-14-06_1.mov?rlkey=gqk0jcn9srindvrmqntuvxqh8&st=204icgv7&raw=1',
         hasVoice: true,
         baseRarity: 3,
@@ -1396,7 +1396,7 @@
           <div class="bg-[#161616] border border-[#2E2E2E] rounded-2xl p-3.5 flex items-center gap-3">
             ${renderAvatarBadge(authUser.avatar, authUser.nickname, 'w-14 h-14 text-xl')}
             <div class="min-w-0 flex-1">
-              <div class="text-base font-extrabold text-white truncate">${authUser.nickname} ${authUser.isAdmin ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-white text-[#111111] ml-1">ADMIN</span>' : ''}</div>
+              <div class="text-base font-extrabold text-white truncate">${authUser.nickname} ${authUser.isAdmin ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-white text-[#111111] ml-1">ADMIN</span>' : authUser.isModerator ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-[#3A3A3A] text-white ml-1">MODER</span>' : ''}</div>
               <div class="text-[11px] text-[#9A9A9A] mt-0.5">Регистрация: ${regDate}</div>
               <div class="text-[11px] text-[#D4D4D4] mt-1">Мир 1: <b>$${formatNum(state.money)}</b> · Мир 2: <b>$${formatNum(state.world2.money)}</b></div>
             </div>
@@ -1763,7 +1763,7 @@
 
     // --- АДМИН-ПАНЕЛЬ ---
     async function openAdminPanel(sub = adminSubTab) {
-      if (!authUser || !authUser.isAdmin) return;
+      if (!authUser || (!authUser.isAdmin && !authUser.isModerator)) return;
       adminSubTab = sub;
       openModal(`<div class="py-8 text-center text-xs text-[#A0A0A0]">Загрузка админ-панели...</div>`);
       try {
@@ -1882,6 +1882,16 @@
       } else if (adminSubTab === 'users') {
         content = `
           <div class="space-y-2.5">
+            ${authUser.isAdmin ? `
+              <div class="space-y-2 bg-[#161616] border border-[#2E2E2E] rounded-2xl p-3">
+                <div class="text-xs font-extrabold text-white">🛡️ Управление модеркой</div>
+                <input id="adm-mod-nick" type="text" placeholder="Никнейм аккаунта" class="w-full px-3 py-2 rounded-xl bg-[#111111] border border-[#333333] text-xs text-white" />
+                <div class="grid grid-cols-2 gap-2">
+                  <button onclick="adminModeratorOp('give')" class="py-2 rounded-xl btn-primary text-xs font-extrabold">+ Выдать модерку</button>
+                  <button onclick="adminModeratorOp('take')" class="py-2 rounded-xl bg-[#2A1818] border border-[#522A2A] text-red-300 text-xs font-extrabold">− Забрать модерку</button>
+                </div>
+              </div>
+            ` : ''}
             <div class="flex gap-2">
               <input id="adm-search-q" type="text" placeholder="Поиск по никнейму..." class="flex-1 px-3 py-2 rounded-xl bg-[#141414] border border-[#333333] text-xs text-white" />
               <button onclick="adminSearchUsers()" class="px-3.5 py-2 rounded-xl btn-primary text-xs font-extrabold">Найти</button>
@@ -1891,7 +1901,7 @@
                 <div class="bg-[#161616] border border-[#2E2E2E] rounded-xl p-2.5 flex items-start gap-2.5 text-xs">
                   ${renderAvatarBadge(u.avatar, u.nickname, 'w-9 h-9 text-xs')}
                   <div class="min-w-0 flex-1">
-                    <div class="font-extrabold text-white truncate">${u.nickname}</div>
+                    <div class="font-extrabold text-white truncate">${u.nickname} ${u.role === 'admin' ? '<span class="text-[9px] px-1.5 py-0.5 rounded bg-white text-[#111111] ml-1">ADMIN</span>' : u.role === 'moderator' ? '<span class="text-[9px] px-1.5 py-0.5 rounded bg-[#3A3A3A] text-white ml-1">MODER</span>' : ''}</div>
                     <div class="text-[11px] text-[#C8C8C8]">М1: $${formatNum(u.w1Balance)} · М2: $${formatNum(u.w2Balance)}</div>
                     <div class="text-[10px] text-[#8E8E8E] mt-0.5">Герои М1: ${u.w1Chars.length ? u.w1Chars.join(', ') : 'нет'}</div>
                     <div class="text-[10px] text-[#8E8E8E]">Герои М2: ${u.w2Chars.length ? u.w2Chars.join(', ') : 'нет'}</div>
@@ -1921,7 +1931,7 @@
         <div class="space-y-3">
           <div class="flex items-center justify-between">
             <div>
-              <h3 class="text-base font-extrabold text-white">👑 Админ-панель</h3>
+              <h3 class="text-base font-extrabold text-white">${authUser.isAdmin ? '👑 Админ-панель' : '🛡️ Модер-панель'}</h3>
               <p class="text-[10px] text-[#9A9A9A]">Серверное управление (${authUser.nickname})</p>
             </div>
             <button onclick="closeModal()" class="w-8 h-8 rounded-xl bg-[#262626] text-[#A0A0A0] font-bold">✕</button>
@@ -2052,8 +2062,19 @@
       } catch (e) { showToast(e.message, '❌'); }
     }
 
+    async function adminModeratorOp(mode) {
+      if (!authUser || !authUser.isAdmin) return;
+      const nickname = document.getElementById('adm-mod-nick')?.value.trim();
+      if (!nickname) { showToast('Введите никнейм аккаунта', '⚠️'); return; }
+      try {
+        const res = await apiFetch('/api/admin/moderator', { method: 'POST', body: JSON.stringify({ nickname, mode }) });
+        showToast(res.message, '🛡️');
+        openAdminPanel('users');
+      } catch (e) { showToast(e.message, '❌'); }
+    }
+
     // =========================================================================
-    // 5. ЗВУКИ, ГОЛОСА ПЕРСОНАЖЕЙ (AUDIO БЕЗ ВИДЕО) И SOUNDCLOUD
+    // 5. ЗВУКИ И ОЗВУЧКА ПЕРСОНАЖЕЙ
     // =========================================================================
     const voiceAudioPool = {};
     let activeVoiceAudio = null;
@@ -2062,11 +2083,12 @@
       const container = document.getElementById('char-voice-players');
       if (!container) return;
       container.innerHTML = '';
-      [...CHARACTERS_DATA, ...WORLD2_CHARACTERS_DATA].forEach(c => {
+      const allChars = [...CHARACTERS_DATA, ...WORLD2_CHARACTERS_DATA];
+      allChars.forEach(c => {
         if (!c.voiceUrl) return;
         const audio = document.createElement('audio');
         audio.src = c.voiceUrl;
-        audio.preload = 'auto';
+        audio.preload = 'none';
         audio.playsInline = true;
         container.appendChild(audio);
         voiceAudioPool[c.id] = audio;
@@ -3936,9 +3958,9 @@
             <div id="settings-promo-msg" class="text-xs"></div>
           </div>
 
-          ${authUser && authUser.isAdmin ? `
+          ${authUser && (authUser.isAdmin || authUser.isModerator) ? `
             <button onclick="openAdminPanel('promos')" class="w-full py-3 rounded-xl bg-white text-[#111111] font-extrabold text-xs">
-              👑 Админ-панель
+              ${authUser.isAdmin ? '👑 Админ-панель' : '🛡️ Модер-панель'}
             </button>
           ` : ''}
 

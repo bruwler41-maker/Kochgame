@@ -335,7 +335,9 @@ function sanitizeUserPublic(u) {
     id: u.id,
     nickname: u.nickname,
     avatar: u.avatar || null,
+    role: u.role || 'user',
     isAdmin: u.role === 'admin',
+    isModerator: u.role === 'moderator',
     w1Balance: Math.max(0, Number(u.w1_balance ?? gs.money) || 0),
     w2Balance: Math.max(0, Number(u.w2_balance ?? gs.world2?.money) || 0),
     createdAt: u.created_at
@@ -605,18 +607,29 @@ function requireAdmin(req, res, next) {
   next();
 }
 
+function requireStaff(req, res, next) {
+  if (!req.user || (req.user.role !== 'admin' && req.user.role !== 'moderator')) {
+    return res.status(403).json({ error: 'Доступ запрещён. Только для администратора или модератора.' });
+  }
+  next();
+}
+
 async function createSession(userId) {
   const token = generateSessionToken();
   const tokenHash = hashToken(token);
-  const expiresAt = new Date(Date.now() + 30 * 24 * 3600 * 1000); // 30 дней
-
+  const expiresAt = new Date(Date.now() + 30 * 24 * 3600 * 1000);
   if (usePostgres) {
     await pool.query(
       'INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)',
       [tokenHash, userId, expiresAt]
     );
   } else {
-    localDb.sessions.push({ token_hash: tokenHash, user_id: userId, created_at: new Date().toISOString(), expires_at: expiresAt.toISOString() });
+    localDb.sessions.push({
+      token_hash: tokenHash,
+      user_id: userId,
+      created_at: new Date().toISOString(),
+      expires_at: expiresAt.toISOString()
+    });
     saveLocalDb();
   }
   return token;
@@ -1204,7 +1217,7 @@ app.get('/api/music/playlist', async (req, res) => {
 // =========================================================================
 // 8. АДМИН-ПАНЕЛЬ (ПРОВЕРКА ПРАВ НА СЕРВЕРЕ ДЛЯ КАЖДОГО ЗАПРОСА)
 // =========================================================================
-app.get('/api/admin/promos', requireAuth, requireAdmin, async (req, res) => {
+app.get('/api/admin/promos', requireAuth, requireStaff, async (req, res) => {
   try {
     if (usePostgres) {
       const r = await pool.query('SELECT * FROM promos ORDER BY created_at DESC');
@@ -1217,7 +1230,7 @@ app.get('/api/admin/promos', requireAuth, requireAdmin, async (req, res) => {
   }
 });
 
-app.post('/api/admin/promos', requireAuth, requireAdmin, async (req, res) => {
+app.post('/api/admin/promos', requireAuth, requireStaff, async (req, res) => {
   try {
     const { code, rewardType, rewardWorld, rewardTarget, rewardAmount, maxUses } = req.body || {};
     const cleanCode = typeof code === 'string' ? code.trim().toUpperCase() : '';
@@ -1275,7 +1288,7 @@ app.post('/api/admin/promos', requireAuth, requireAdmin, async (req, res) => {
   }
 });
 
-app.patch('/api/admin/promos/:id/toggle', requireAuth, requireAdmin, async (req, res) => {
+app.patch('/api/admin/promos/:id/toggle', requireAuth, requireStaff, async (req, res) => {
   try {
     const id = Number(req.params.id);
     if (usePostgres) {
@@ -1295,7 +1308,7 @@ app.patch('/api/admin/promos/:id/toggle', requireAuth, requireAdmin, async (req,
   }
 });
 
-app.delete('/api/admin/promos/:id', requireAuth, requireAdmin, async (req, res) => {
+app.delete('/api/admin/promos/:id', requireAuth, requireStaff, async (req, res) => {
   try {
     const id = Number(req.params.id);
     if (usePostgres) {
@@ -1368,7 +1381,7 @@ async function applyAdminPatchToUser(targetNickname, patch, validatorFn) {
 }
 
 // Выдача / снятие валюты
-app.post('/api/admin/currency', requireAuth, requireAdmin, async (req, res) => {
+app.post('/api/admin/currency', requireAuth, requireStaff, async (req, res) => {
   try {
     const { nickname, amount, world, mode } = req.body || {};
     const num = Number(amount);
@@ -1390,7 +1403,7 @@ app.post('/api/admin/currency', requireAuth, requireAdmin, async (req, res) => {
 });
 
 // Выдача персонажа
-app.post('/api/admin/character', requireAuth, requireAdmin, async (req, res) => {
+app.post('/api/admin/character', requireAuth, requireStaff, async (req, res) => {
   try {
     const { nickname, world, charId } = req.body || {};
     const w = Number(world) === 2 ? 2 : 1;
@@ -1416,46 +1429,88 @@ app.post('/api/admin/character', requireAuth, requireAdmin, async (req, res) => 
 });
 
 // Выдача предметов / ресурсов
-app.post('/api/admin/item', requireAuth, requireAdmin, async (req, res) => {
+app.post('/api/admin/item', requireAuth, requireStaff, async (req, res) => {
   try {
     const { nickname, world, rewardType, itemId, amount } = req.body || {};
     const w = Number(world) === 2 ? 2 : 1;
     const qty = Math.max(1, Math.min(1000, Math.floor(Number(amount) || 1)));
-    const type = rewardType === 'resource' ? 'resource' : 'item';
 
-    if (type === 'resource' && !VALID_W1_RESOURCES.includes(itemId)) {
-      return res.status(400).json({ error: 'Несуществующий ресурс.' });
-    }
-    if (type === 'item') {
+    if (rewardType === 'resource') {
+      if (!VALID_W1_RESOURCES.includes(itemId)) return res.status(400).json({ error: 'Выбран несуществующий ресурс.' });
+    } else {
       const valid = w === 2 ? VALID_W2_ITEMS : VALID_W1_ITEMS;
-      if (!valid.includes(itemId)) return res.status(400).json({ error: 'Несуществующий предмет.' });
+      if (!valid.includes(itemId)) return res.status(400).json({ error: 'Выбран несуществующий предмет.' });
     }
 
+    const patchType = rewardType === 'resource' ? 'resource' : 'item';
     const result = await applyAdminPatchToUser(nickname, {
-      type,
-      world: type === 'resource' ? 1 : w,
+      type: patchType,
+      world: w,
       itemId,
       amount: qty,
-      note: `Администратор выдал ${itemId} (x${qty})`
+      note: `Администратор выдал ${itemId} ×${qty} (Мир ${w})`
     });
     if (result.error) return res.status(result.status).json({ error: result.error });
 
-    await addAdminLog(req.user.nickname, result.target.nickname, 'GIVE_ITEM', `Выдано ${itemId} x${qty} (${type}, Мир ${w})`);
-    res.json({ ok: true, message: `Выдано ${itemId} (x${qty}) игроку ${result.target.nickname}.` });
+    await addAdminLog(req.user.nickname, result.target.nickname, 'GIVE_ITEM', `Выдано ${itemId} ×${qty} (Мир ${w})`);
+    res.json({ ok: true, message: `Выдано ${itemId} ×${qty} игроку ${result.target.nickname}.` });
   } catch (e) {
     res.status(500).json({ error: 'Ошибка выдачи предмета.' });
   }
 });
 
+// Выдача / снятие модерки (ТОЛЬКО для администратора)
+app.post('/api/admin/moderator', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const { nickname, mode } = req.body || {};
+    const lower = typeof nickname === 'string' ? nickname.trim().toLowerCase() : '';
+    if (!lower) return res.status(400).json({ error: 'Укажите никнейм аккаунта.' });
+    if (mode !== 'give' && mode !== 'take') return res.status(400).json({ error: 'Неверный режим операции.' });
+
+    const newRole = mode === 'give' ? 'moderator' : 'user';
+    let targetNick = '';
+
+    if (usePostgres) {
+      const r = await pool.query('SELECT id, nickname, role FROM users WHERE nickname_lower = $1', [lower]);
+      const target = r.rows[0];
+      if (!target) return res.status(404).json({ error: 'Игрок с таким никнеймом не найден.' });
+      if (target.role === 'admin') return res.status(400).json({ error: 'Нельзя изменить роль администратора.' });
+      await pool.query('UPDATE users SET role = $1, updated_at = NOW() WHERE id = $2', [newRole, target.id]);
+      targetNick = target.nickname;
+    } else {
+      const target = localDb.users.find(u => u.nickname_lower === lower);
+      if (!target) return res.status(404).json({ error: 'Игрок с таким никнеймом не найден.' });
+      if (target.role === 'admin') return res.status(400).json({ error: 'Нельзя изменить роль администратора.' });
+      target.role = newRole;
+      target.updated_at = new Date().toISOString();
+      saveLocalDb();
+      targetNick = target.nickname;
+    }
+
+    await addAdminLog(
+      req.user.nickname,
+      targetNick,
+      mode === 'give' ? 'GIVE_MODERATOR' : 'TAKE_MODERATOR',
+      mode === 'give' ? 'Выдана модерка' : 'Снята модерка'
+    );
+    res.json({
+      ok: true,
+      message: mode === 'give' ? `Модерка выдана игроку ${targetNick}.` : `Модерка снята с игрока ${targetNick}.`
+    });
+  } catch (e) {
+    res.status(500).json({ error: 'Ошибка изменения роли.' });
+  }
+});
+
 // Поиск игроков по базе
-app.get('/api/admin/users', requireAuth, requireAdmin, async (req, res) => {
+app.get('/api/admin/users', requireAuth, requireStaff, async (req, res) => {
   try {
     const q = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase() : '';
     let rows = [];
     if (usePostgres) {
       const r = q
-        ? await pool.query('SELECT id, nickname, avatar, w1_balance, w2_balance, game_state, created_at FROM users WHERE nickname_lower LIKE $1 ORDER BY w1_balance DESC LIMIT 30', [`%${q}%`])
-        : await pool.query('SELECT id, nickname, avatar, w1_balance, w2_balance, game_state, created_at FROM users ORDER BY created_at DESC LIMIT 30');
+        ? await pool.query('SELECT id, nickname, role, avatar, w1_balance, w2_balance, game_state, created_at FROM users WHERE nickname_lower LIKE $1 ORDER BY w1_balance DESC LIMIT 30', [`%${q}%`])
+        : await pool.query('SELECT id, nickname, role, avatar, w1_balance, w2_balance, game_state, created_at FROM users ORDER BY created_at DESC LIMIT 30');
       rows = r.rows;
     } else {
       rows = localDb.users
@@ -1470,6 +1525,7 @@ app.get('/api/admin/users', requireAuth, requireAdmin, async (req, res) => {
       return {
         id: u.id,
         nickname: u.nickname,
+        role: u.role || 'user',
         avatar: u.avatar || null,
         w1Balance: Number(u.w1_balance) || 0,
         w2Balance: Number(u.w2_balance) || 0,
@@ -1485,7 +1541,7 @@ app.get('/api/admin/users', requireAuth, requireAdmin, async (req, res) => {
 });
 
 // Журнал действий администратора
-app.get('/api/admin/logs', requireAuth, requireAdmin, async (req, res) => {
+app.get('/api/admin/logs', requireAuth, requireStaff, async (req, res) => {
   try {
     if (usePostgres) {
       const r = await pool.query('SELECT * FROM admin_logs ORDER BY created_at DESC LIMIT 80');
@@ -1528,7 +1584,7 @@ app.post('/api/stats/ping', async (req, res) => {
 });
 
 // Статистика игроков для админ-панели (всего за всё время + онлайн сейчас)
-app.get('/api/admin/stats', requireAuth, requireAdmin, async (req, res) => {
+app.get('/api/admin/stats', requireAuth, requireStaff, async (req, res) => {
   try {
     const cutoff = Date.now() - 45000;
     for (const [id, ts] of activeVisitors.entries()) {
