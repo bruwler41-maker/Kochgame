@@ -1924,6 +1924,13 @@
                 </div>
               </div>
             ` : ''}
+            <div class="space-y-2 bg-[#161616] border border-[#3E2424] rounded-2xl p-3">
+              <div class="text-xs font-extrabold text-white">⚠️ Сбросить всё игроку</div>
+              <div class="flex gap-2">
+                <input id="adm-reset-nick" type="text" placeholder="Никнейм игрока" class="flex-1 px-3 py-2 rounded-xl bg-[#111111] border border-[#333333] text-xs text-white" />
+                <button onclick="openAdminResetConfirm()" class="px-3.5 py-2 rounded-xl bg-[#3A1E1E] border border-[#6E3434] text-red-200 text-xs font-extrabold shrink-0">Сбросить всё</button>
+              </div>
+            </div>
             <div class="flex gap-2">
               <input id="adm-search-q" type="text" placeholder="Поиск по никнейму..." class="flex-1 px-3 py-2 rounded-xl bg-[#141414] border border-[#333333] text-xs text-white" />
               <button onclick="adminSearchUsers()" class="px-3.5 py-2 rounded-xl btn-primary text-xs font-extrabold">Найти</button>
@@ -2174,6 +2181,46 @@
         showToast(res.message, '🛡️');
         openAdminPanel('users');
       } catch (e) { showToast(e.message, '❌'); }
+    }
+
+    function openAdminResetConfirm() {
+      const nickname = document.getElementById('adm-reset-nick')?.value.trim();
+      if (!nickname) { showToast('Введите никнейм игрока', '⚠️'); return; }
+      openModal(`
+        <div class="space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-extrabold text-white">Подтверждение сброса</h3>
+            <button onclick="openAdminPanel('users')" class="w-8 h-8 rounded-xl bg-[#262626] text-[#A0A0A0] font-bold">✕</button>
+          </div>
+          <div class="bg-[#181818] border border-[#4A2626] rounded-2xl p-3.5 space-y-1.5 text-xs">
+            <div class="flex justify-between"><span class="text-[#9A9A9A]">Никнейм:</span><span class="font-extrabold text-red-300">${nickname}</span></div>
+          </div>
+          <p class="text-[11px] text-[#A0A0A0] leading-relaxed">
+            Будут полностью сброшены деньги, персонажи, бизнесы, предметы, квесты и оба мира у этого игрока. Действие нельзя отменить.
+          </p>
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="openAdminPanel('users')" class="py-3 rounded-xl btn-soft text-xs font-bold">Отмена</button>
+            <button onclick="executeAdminReset('${nickname.replace(/'/g, "\\'")}')" class="py-3 rounded-xl bg-[#3A1E1E] border border-[#6E3434] text-red-200 text-xs font-extrabold">Сбросить всё</button>
+          </div>
+        </div>
+      `);
+    }
+
+    async function executeAdminReset(nickname) {
+      try {
+        const res = await apiFetch('/api/admin/reset-player', {
+          method: 'POST',
+          body: JSON.stringify({ nickname })
+        });
+        showToast(res.message, '⚠️');
+        if (authUser && authUser.nickname.toLowerCase() === nickname.toLowerCase()) {
+          await syncProgressToServer();
+        }
+        openAdminPanel('users');
+      } catch (e) {
+        showToast(e.message, '❌');
+        openAdminPanel('users');
+      }
     }
 
     // =========================================================================
