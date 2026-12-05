@@ -240,6 +240,9 @@
     const OFFLINE_RATE = 0.10;             // Ровно 10% от обычного дохода
     const BUSINESS_STAGE_LEVELS = [1, 5, 15, 30];
     const BUSINESS_INCOME_WEIGHT = 0.35;   // Бизнесы — дополнительный источник дохода, главный — персонажи
+    const CHAR_INCOME_WEIGHT = 0.5;        // Множитель дохода персонажей (оба мира). 1.0 = как раньше
+    const BUSINESS_MIN_PLAYER_LEVEL = 5;   // С какого уровня игрока можно ОТКРЫВАТЬ бизнесы
+    const BUSINESS_OFFLINE_RATE = 1.5;     // Множитель офлайн-дохода бизнесов (бизнесы платят ТОЛЬКО офлайн, персонажи — ТОЛЬКО онлайн)
     const MAX_CHAR_LEVEL = 100;            // Максимальный уровень прокачки персонажа
     const AUTH_TOKEN_KEY = 'odintsovo_auth_token_v1';
     const SC_SHORT_PLAYLIST_URL = 'https://soundcloud.com/nikita-piterskij/sets/kobildzhon-golda-plejlist';
@@ -988,7 +991,7 @@
       const cs = state.chars[charId];
       if (cs.level <= 0) return 0;
       const rarMult = RARITIES[cs.rarity].mult;
-      return c.baseIncome * Math.pow(c.incomeGrowth, cs.level - 1) * rarMult;
+      return c.baseIncome * Math.pow(c.incomeGrowth, cs.level - 1) * rarMult * CHAR_INCOME_WEIGHT;
     }
 
     function getBusinessCost(bizId) {
@@ -1034,8 +1037,14 @@
       return sum;
     }
 
+    // Онлайн-доход = только персонажи. Бизнесы платят исключительно офлайн.
     function getW1BaseIncomePerSec() {
-      return (getW1RawCharIncome() + getW1RawBizIncome()) * getW1PermanentMultiplier();
+      return getW1RawCharIncome() * getW1PermanentMultiplier();
+    }
+
+    // Офлайн-доход бизнесов в секунду (уже с учётом доли офлайна)
+    function getW1BizOfflinePerSec() {
+      return getW1RawBizIncome() * getW1PermanentMultiplier() * BUSINESS_OFFLINE_RATE;
     }
 
     function getW1TotalIncomePerSec() {
@@ -1080,7 +1089,7 @@
       const c = WORLD2_CHARACTERS_DATA.find(x => x.id === charId);
       const cs = state.world2.chars[charId];
       if (cs.level <= 0) return 0;
-      return c.baseIncome * Math.pow(c.incomeGrowth, cs.level - 1) * RARITIES[cs.rarity].mult;
+      return c.baseIncome * Math.pow(c.incomeGrowth, cs.level - 1) * RARITIES[cs.rarity].mult * CHAR_INCOME_WEIGHT;
     }
 
     function getW2BizCost(bizId) {
@@ -1111,7 +1120,11 @@
     }
 
     function getW2BaseIncomePerSec() {
-      return (getW2RawCharIncome() + getW2RawBizIncome()) * getW2PermanentMultiplier();
+      return getW2RawCharIncome() * getW2PermanentMultiplier();
+    }
+
+    function getW2BizOfflinePerSec() {
+      return getW2RawBizIncome() * getW2PermanentMultiplier() * BUSINESS_OFFLINE_RATE;
     }
 
     function getW2TotalIncomePerSec() {
@@ -1150,7 +1163,7 @@
       }
     }
 
-    // ОФЛАЙН-ДОХОД (СТРОГО ДО 3 ЧАСОВ, БЕЗ ПОВТОРНОГО НАЧИСЛЕНИЯ)
+    // ОФЛАЙН-ДОХОД: ТОЛЬКО ОТ БИЗНЕСОВ (СТРОГО ДО 3 ЧАСОВ, БЕЗ ПОВТОРНОГО НАЧИСЛЕНИЯ)
     let pendingOfflineReport = null;
     function processOfflineIncome() {
       const now = Date.now();
@@ -1160,8 +1173,8 @@
       if (elapsedSec < 60) return;
 
       const cappedSec = Math.min(elapsedSec, OFFLINE_MAX_SEC);
-      const earnW1 = Math.floor(getW1BaseIncomePerSec() * cappedSec * OFFLINE_RATE);
-      const earnW2 = state.world2Unlocked ? Math.floor(getW2BaseIncomePerSec() * cappedSec * OFFLINE_RATE) : 0;
+      const earnW1 = Math.floor(getW1BizOfflinePerSec() * cappedSec);
+      const earnW2 = state.world2Unlocked ? Math.floor(getW2BizOfflinePerSec() * cappedSec) : 0;
 
       if (earnW1 > 0) {
         state.money += earnW1;
@@ -1187,7 +1200,7 @@
         <div class="space-y-4 text-center">
           <div class="text-3xl">🌙</div>
           <div>
-            <h3 class="text-xl font-extrabold text-white">Офлайн-доход (10%)</h3>
+            <h3 class="text-xl font-extrabold text-white">Офлайн-доход бизнесов</h3>
             <p class="text-xs text-[#9A9A9A] mt-1">Начислено за ${h > 0 ? `${h} ч ` : ''}${m} мин ${r.wasCapped ? '(макс. лимит 3 часа)' : ''}</p>
           </div>
           <div class="space-y-2 text-left">
@@ -2481,6 +2494,9 @@
     function buyOrUpgradeBusiness(bizId) {
       const b = BUSINESSES_DATA.find(x => x.id === bizId);
       const cost = getBusinessCost(bizId);
+      if (state.businesses[bizId].level === 0 && state.playerLevel < BUSINESS_MIN_PLAYER_LEVEL) {
+        showToast(`Бизнесы открываются с ${BUSINESS_MIN_PLAYER_LEVEL} уровня`, '🔒'); playSound('error'); return;
+      }
       if (state.money < cost) { playSound('error'); return; }
       state.money -= cost;
       const wasZero = state.businesses[bizId].level === 0;
@@ -2547,6 +2563,9 @@
 
     function buyOrUpgradeW2Biz(bizId) {
       const cost = getW2BizCost(bizId);
+      if (state.world2.businesses[bizId].level === 0 && state.world2.playerLevel < BUSINESS_MIN_PLAYER_LEVEL) {
+        showToast(`Бизнесы открываются с ${BUSINESS_MIN_PLAYER_LEVEL} уровня`, '🔒'); playSound('error'); return;
+      }
       if (state.world2.money < cost) { playSound('error'); return; }
       state.world2.money -= cost;
       const wasZero = state.world2.businesses[bizId].level === 0;
@@ -3143,13 +3162,13 @@
       let waveNum = 1;
       let waveBanner = { text: 'Волна 1: Разминка', until: 2.0 };
       let spawnTimer = 0.5;
-      let pickupTimer = 3.2;
+      let pickupTimer = 4.5;
       let lastTs = performance.now();
       let rafId = null;
 
       function triggerDash() {
         if (!running || elapsed < dashReadyAt) return;
-        dashReadyAt = elapsed + 3.0;
+        dashReadyAt = elapsed + 4.5;
         const dir = moveDir !== 0 ? moveDir : lastFaceDir;
         const startX = playerX;
         playerX = Math.max(24, Math.min(296, playerX + dir * 74));
@@ -3254,7 +3273,7 @@
         elapsed += dt;
         if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
 
-        const nextWave = 1 + Math.floor(elapsed / 12);
+        const nextWave = 1 + Math.floor(elapsed / 9);
         if (nextWave > waveNum) {
           waveNum = nextWave;
           waveBanner = { text: `Волна ${waveNum}: ${waveNum === 2 ? 'Косые броски!' : waveNum === 3 ? 'Лопатный шторм!' : 'Макс. скорость!'}`, until: elapsed + 2.2 };
@@ -3280,20 +3299,20 @@
         spawnTimer -= dt;
         if (spawnTimer <= 0) {
           const roll = Math.random();
-          const baseSpd = 140 + elapsed * 11;
-          if (elapsed > 6 && roll < 0.22) {
+          const baseSpd = 175 + elapsed * 14;
+          if (elapsed > 4 && roll < 0.28) {
             // Быстрая лопата с предупреждением сверху
             const wx = 28 + Math.random() * 264;
-            warnings.push({ x: wx, ttl: 0.55, speed: baseSpd * 1.65 });
-          } else if (elapsed > 4 && roll < 0.52) {
+            warnings.push({ x: wx, ttl: 0.40, speed: baseSpd * 1.75 });
+          } else if (elapsed > 3 && roll < 0.58) {
             // Косая крутящаяся лопата
             const sx = 28 + Math.random() * 264;
-            const vx = (sx < 160 ? 1 : -1) * (45 + Math.random() * 55);
+            const vx = (sx < 160 ? 1 : -1) * (60 + Math.random() * 70);
             shovels.push({ x: sx, y: -22, vx, vy: baseSpd * 0.95, rot: 0, vrot: 6, kind: 'angled' });
           } else {
             shovels.push({ x: 24 + Math.random() * 272, y: -22, vx: 0, vy: baseSpd, rot: 0, vrot: 0, kind: 'normal' });
           }
-          spawnTimer = Math.max(0.22, 0.70 - elapsed * 0.015);
+          spawnTimer = Math.max(0.15, 0.58 - elapsed * 0.018);
         }
 
         // Предупреждения -> быстрые лопаты
@@ -3308,9 +3327,9 @@
         // Спавн бонусов (звёзды и редкий щит)
         pickupTimer -= dt;
         if (pickupTimer <= 0) {
-          const isShield = !hasShield && Math.random() < 0.24;
+          const isShield = !hasShield && Math.random() < 0.12;
           pickups.push({ x: 30 + Math.random() * 260, y: -16, vy: 115, kind: isShield ? 'shield' : 'star' });
-          pickupTimer = 3.6 + Math.random() * 2.4;
+          pickupTimer = 5.0 + Math.random() * 3.0;
         }
 
         ctx.save();
@@ -3376,10 +3395,10 @@
               spawnBurst(p.x, p.y, '#60A5FA', 12);
             } else {
               starsCollected += 1;
-              bonusTime += 1.5;
+              bonusTime += 1.0;
               const stEl = document.getElementById('ch-lopata-stars');
               if (stEl) stEl.textContent = `★ ${starsCollected}`;
-              popups.push({ x: playerX, y: playerY - 20, text: '+1.5с ★', color: '#FBBF24', life: 0.9 });
+              popups.push({ x: playerX, y: playerY - 20, text: '+1с ★', color: '#FBBF24', life: 0.9 });
               spawnBurst(p.x, p.y, '#FBBF24', 10);
             }
             playSound('buy');
@@ -3474,12 +3493,12 @@
           <div class="flex items-center justify-between gap-2">
             <div class="min-w-0">
               <h3 class="text-base font-extrabold text-white truncate">🎯 Призрак Бахмута</h3>
-              <p class="text-[11px] text-[#9A9A9A]">Лови цели и золотые (+1.5с), избегай красных ✕</p>
+              <p class="text-[11px] text-[#9A9A9A]">Лови цели и золотые (+1с), избегай красных ✕</p>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
               <span id="ch-pr-combo" class="px-2 py-1 rounded-lg bg-[#262626] text-amber-300 text-xs font-extrabold tabular-nums">x1</span>
               <span id="ch-pr-score" class="px-2 py-1 rounded-lg bg-[#262626] text-white text-xs font-extrabold tabular-nums">0</span>
-              <span id="ch-pr-time" class="px-2 py-1 rounded-lg bg-white text-[#111111] text-xs font-extrabold tabular-nums">25с</span>
+              <span id="ch-pr-time" class="px-2 py-1 rounded-lg bg-white text-[#111111] text-xs font-extrabold tabular-nums">20с</span>
             </div>
           </div>
           <canvas id="prizrak-canvas" width="320" height="370" class="w-full rounded-2xl bg-[#111712] border border-[#323232] touch-none cursor-crosshair"></canvas>
@@ -3488,7 +3507,7 @@
 
       const canvas = document.getElementById('prizrak-canvas');
       const ctx = canvas.getContext('2d');
-      let timeLeft = 25;
+      let timeLeft = 20;
       let elapsed = 0;
       let score = 0;
       let combo = 0;
@@ -3515,13 +3534,13 @@
       function spawnTarget() {
         const roll = Math.random();
         let kind = 'normal';
-        if (elapsed > 3 && roll < 0.14) kind = 'golden';
-        else if (elapsed > 4 && roll < 0.30) kind = 'decoy';
-        else if (elapsed > 2 && roll < 0.58) kind = 'moving';
+        if (elapsed > 3 && roll < 0.10) kind = 'golden';
+        else if (elapsed > 3 && roll < 0.36) kind = 'decoy';
+        else if (elapsed > 2 && roll < 0.68) kind = 'moving';
 
-        const radius = kind === 'golden' ? 18 : Math.max(17, 26 - elapsed * 0.28);
-        const maxTtl = kind === 'golden' ? 1.15 : kind === 'decoy' ? 1.4 : Math.max(0.9, 1.65 - elapsed * 0.02);
-        const vx = kind === 'moving' ? (Math.random() < 0.5 ? -1 : 1) * (55 + Math.random() * 65) : 0;
+        const radius = kind === 'golden' ? 15 : Math.max(13, 22 - elapsed * 0.35);
+        const maxTtl = kind === 'golden' ? 0.95 : kind === 'decoy' ? 1.2 : Math.max(0.65, 1.3 - elapsed * 0.03);
+        const vx = kind === 'moving' ? (Math.random() < 0.5 ? -1 : 1) * (85 + Math.random() * 90) : 0;
         const vy = kind === 'moving' ? (Math.random() - 0.5) * 45 : 0;
 
         targets.push({
@@ -3547,14 +3566,14 @@
         let hit = false;
         for (let i = targets.length - 1; i >= 0; i--) {
           const t = targets[i];
-          if (Math.hypot(cx - t.x, cy - t.y) <= t.r + 10) {
+          if (Math.hypot(cx - t.x, cy - t.y) <= t.r + 6) {
             targets.splice(i, 1);
             hit = true;
             if (t.kind === 'decoy') {
               combo = 0;
-              score = Math.max(0, score - 15);
+              score = Math.max(0, score - 25);
               ripples.push({ x: cx, y: cy, r: 6, maxR: 34, color: '#F87171', life: 0.35 });
-              popups.push({ x: cx, y: cy - 10, text: '-15 ✕', color: '#F87171', life: 0.8 });
+              popups.push({ x: cx, y: cy - 10, text: '-25 ✕', color: '#F87171', life: 0.8 });
               playSound('error');
             } else {
               hits += 1;
@@ -3564,8 +3583,8 @@
               const gained = basePts + Math.min(30, combo * 2);
               score += gained;
               if (t.kind === 'golden') {
-                timeLeft = Math.min(30, timeLeft + 1.5);
-                popups.push({ x: cx, y: cy - 18, text: `+${gained} (+1.5с!)`, color: '#FBBF24', life: 0.9 });
+                timeLeft = Math.min(22, timeLeft + 1.0);
+                popups.push({ x: cx, y: cy - 18, text: `+${gained} (+1с!)`, color: '#FBBF24', life: 0.9 });
                 spawnBurst(t.x, t.y, '#FBBF24', 16);
                 ripples.push({ x: cx, y: cy, r: 6, maxR: 40, color: '#FBBF24', life: 0.4 });
                 playSound('reward');
@@ -3648,7 +3667,7 @@
         spawnTimer -= dt;
         if (spawnTimer <= 0 && targets.length < 5) {
           spawnTarget();
-          spawnTimer = Math.max(0.28, 0.66 - elapsed * 0.012);
+          spawnTimer = Math.max(0.22, 0.55 - elapsed * 0.015);
         }
 
         // Фон тактического прицела
@@ -3843,10 +3862,6 @@
             <h2 class="text-2xl font-extrabold text-white tracking-tight">Персонажи</h2>
             <p class="text-xs text-[#9A9A9A] mt-0.5">${isW2 ? '6 героев Мира 2 «Тайна СВО»' : '5 легенд Одинцово'}</p>
           </div>
-          <button onclick="openMassUpgradeConfirmModal()" ${ownedCount === 0 || isMassUpgrading ? 'disabled' : ''} class="w-full py-3.5 px-4 rounded-2xl btn-gray font-extrabold text-xs flex items-center justify-between gap-2">
-            <span>⚡ Прокачать всех персонажей</span>
-            <span class="text-[11px] font-bold text-[#C8C8C8] tabular-nums">${ownedCount > 0 ? `Героев: ${ownedCount}` : 'Нет героев'}</span>
-          </button>
         </div>
         <div class="space-y-4">
           ${list.map(c => {
@@ -3875,7 +3890,7 @@
                 <div>
                   <div class="flex items-baseline justify-between gap-2">
                     <h3 class="text-lg font-extrabold text-white">${c.name}</h3>
-                    <span class="text-xs font-bold text-[#E0E0E0] tabular-nums">${cs.level > 0 ? `$${formatNum(inc)} / сек` : `+$${formatNum(c.baseIncome * rarity.mult)} / сек`}</span>
+                    <span class="text-xs font-bold text-[#E0E0E0] tabular-nums">${cs.level > 0 ? `$${formatNum(inc)} / сек` : `+$${formatNum(c.baseIncome * rarity.mult * CHAR_INCOME_WEIGHT)} / сек`}</span>
                   </div>
                   <p class="text-xs text-[#9A9A9A] mt-0.5">${c.dreamTitle}</p>
                   <p class="text-[11px] text-[#7D7D7D] mt-0.5">${c.dreamDesc}</p>
@@ -3907,12 +3922,15 @@
       const charsState = isW2 ? state.world2.chars : state.chars;
       const money = isW2 ? state.world2.money : state.money;
       const opened = list.filter(b => bizState[b.id].level > 0).length;
+      const curPlayerLevel = isW2 ? state.world2.playerLevel : state.playerLevel;
+      const bizOfflineMult = (isW2 ? getW2PermanentMultiplier() : getW1PermanentMultiplier()) * BUSINESS_OFFLINE_RATE;
 
       return `
         <div class="flex items-end justify-between">
           <div>
             <h2 class="text-2xl font-extrabold text-white tracking-tight">Бизнес</h2>
             <p class="text-xs text-[#9A9A9A] mt-0.5">${isW2 ? 'Предприятия Мира 2 «Тайна СВО»' : 'Предприятия Одинцово'}</p>
+            <p class="text-[11px] text-[#7D7D7D] mt-0.5">Доход приносят только пока вы офлайн (до ${OFFLINE_MAX_SEC / 3600} ч) · Открытие с ${BUSINESS_MIN_PLAYER_LEVEL} ур.</p>
           </div>
           <span class="text-xs font-semibold text-[#D4D4D4] bg-[#202020] border border-[#303030] px-3 py-1.5 rounded-xl tabular-nums">${opened} / ${list.length}</span>
         </div>
@@ -3942,7 +3960,7 @@
                       <h3 class="text-base font-bold text-white leading-tight">${b.name}</h3>
                       <p class="text-[11px] text-[#8E8E8E] mt-0.5">${b.desc}</p>
                       <div class="flex flex-wrap items-center gap-1.5 mt-1">
-                        <span class="text-xs font-semibold text-[#E0E0E0] tabular-nums">${bs.level > 0 ? `$${formatNum(inc)} / сек` : `Старт: +$${formatNum(b.baseIncome * BUSINESS_INCOME_WEIGHT)} / сек`}</span>
+                        <span class="text-xs font-semibold text-[#E0E0E0] tabular-nums">${bs.level > 0 ? `$${formatNum(inc * bizOfflineMult)} / сек офлайн` : `Старт: +$${formatNum(b.baseIncome * BUSINESS_INCOME_WEIGHT * bizOfflineMult)} / сек офлайн`}</span>
                         ${hasSyn && owner ? `<span class="text-[10px] font-semibold text-white bg-[#323232] px-2 py-0.5 rounded-md">+25% · ${owner.name.split(' ')[0]}</span>` : ''}
                       </div>
                     </div>
@@ -3955,8 +3973,8 @@
                     <div class="grid grid-cols-4 gap-1">${BUSINESS_STAGE_LEVELS.map((_, i) => `<div class="h-1.5 rounded-full ${i <= stIdx ? 'bg-white' : 'bg-[#2E2E2E]'}"></div>`).join('')}</div>
                   </div>
                 ` : ''}
-                <button onclick="${buyFn}" ${money < cost ? 'disabled' : ''} class="w-full py-3.5 px-4 rounded-2xl ${bs.level === 0 ? 'btn-primary' : 'btn-gray'} font-bold text-sm flex items-center justify-between">
-                  <span>${bs.level === 0 ? 'Открыть предприятие' : 'Повысить уровень'}</span>
+                <button onclick="${buyFn}" ${money < cost || (bs.level === 0 && curPlayerLevel < BUSINESS_MIN_PLAYER_LEVEL) ? 'disabled' : ''} class="w-full py-3.5 px-4 rounded-2xl ${bs.level === 0 ? 'btn-primary' : 'btn-gray'} font-bold text-sm flex items-center justify-between">
+                  <span>${bs.level === 0 ? (curPlayerLevel < BUSINESS_MIN_PLAYER_LEVEL ? `🔒 С ${BUSINESS_MIN_PLAYER_LEVEL} уровня` : 'Открыть предприятие') : 'Повысить уровень'}</span>
                   <span class="tabular-nums font-extrabold">$${formatNum(cost)}</span>
                 </button>
                 ${nextUpg ? `
@@ -4010,7 +4028,7 @@
           <div class="flex items-start justify-between gap-2">
             <div>
               <h3 class="text-base font-extrabold text-white">🎯 Призрак Бахмута</h3>
-              <p class="text-xs text-[#9A9A9A] mt-0.5">Аркада на реакцию и меткость по мишеням (25 сек). Повышенная награда, перезарядка: 5 часов.</p>
+              <p class="text-xs text-[#9A9A9A] mt-0.5">Аркада на реакцию и меткость по мишеням (20 сек). Повышенная награда, перезарядка: 5 часов.</p>
             </div>
             <span class="px-2.5 py-1 rounded-xl bg-[#181818] border border-[#303030] text-[11px] font-bold tabular-nums shrink-0">Рекорд: ${chP.bestScore}</span>
           </div>
@@ -4327,7 +4345,7 @@
           <div class="bg-[#181818] border border-[#2C2C2C] rounded-xl p-2.5 text-[11px] text-[#B5B5B5] text-center">
             Хранилище: <span class="text-white font-semibold">${storageStatusText}</span>
           </div>
-          <div class="text-[11px] text-[#8E8E8E] text-center">Версия сохранений: v${SAVE_VERSION} · Офлайн-доход: 10% (макс. 3 ч)</div>
+          <div class="text-[11px] text-[#8E8E8E] text-center">Версия сохранений: v${SAVE_VERSION} · Офлайн-доход: только бизнесы (макс. 3 ч)</div>
         </div>
       `);
     }
@@ -4341,7 +4359,7 @@
       const money = isW2 ? state.world2.money : state.money;
       const inc = isW2 ? getW2TotalIncomePerSec() : getW1TotalIncomePerSec();
       const charInc = isW2 ? getW2CharTotalIncomePerSec() : getW1CharTotalIncomePerSec();
-      const bizInc = isW2 ? getW2BizTotalIncomePerSec() : getW1BizTotalIncomePerSec();
+      const bizInc = isW2 ? getW2BizOfflinePerSec() : getW1BizOfflinePerSec();
       const lvl = isW2 ? state.world2.playerLevel : state.playerLevel;
       const xp = isW2 ? state.world2.xp : state.xp;
       const weeklyRew = getActiveWeeklyReward(worldNum);
@@ -4360,7 +4378,7 @@
 
       if (elMoney) elMoney.textContent = `$${formatNum(money)}`;
       if (elInc) elInc.textContent = `$${formatNum(inc)} / сек`;
-      if (elSplit) elSplit.textContent = `Герои: $${formatNum(charInc)}/с · Бизнес: $${formatNum(bizInc)}/с`;
+      if (elSplit) elSplit.textContent = `Герои: $${formatNum(charInc)}/с · Бизнес (офлайн): $${formatNum(bizInc)}/с`;
       if (elLvl) elLvl.textContent = String(lvl);
       if (elXp) elXp.style.width = `${Math.min(100, Math.max(4, Math.floor((xp / getXpNeeded(lvl, worldNum)) * 100)))}%`;
       if (elWorld) elWorld.textContent = isW2 ? '🌲 Мир 2' : '🌍 Мир 1';
