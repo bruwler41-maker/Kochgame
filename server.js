@@ -8,7 +8,26 @@ const { Pool } = require('pg');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+
+// Секрет для подписи токенов сессий должен быть стабильным между рестартами,
+// иначе все игроки разлогиниваются при каждом обновлении сервера.
+function getSessionSecret() {
+  if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;
+  const secretFile = path.join(__dirname, 'data', '.session_secret');
+  try {
+    if (fs.existsSync(secretFile)) {
+      const existing = fs.readFileSync(secretFile, 'utf8').trim();
+      if (existing) return existing;
+    }
+    const generated = crypto.randomBytes(32).toString('hex');
+    fs.mkdirSync(path.dirname(secretFile), { recursive: true });
+    fs.writeFileSync(secretFile, generated, { mode: 0o600 });
+    return generated;
+  } catch (e) {
+    return crypto.randomBytes(32).toString('hex');
+  }
+}
+const SESSION_SECRET = getSessionSecret();
 const ADMIN_LOGIN = 'KOCHBRATAN';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 const SC_PLAYLIST_SHORT_URL = 'https://soundcloud.com/nikita-piterskij/sets/kobildzhon-golda-plejlist';
@@ -37,6 +56,33 @@ const W2_CHAR_CONFIGS = [
   { id: 'prizrak',        name: 'Призрак Бахмута', baseCost: 65000000, costGrowth: 1.40 }
 ];
 const activeUpgradeLocks = new Set();
+
+// =========================================================================
+// ПАСХАЛКИ: единый часовой пояс и каталог секретов
+// =========================================================================
+const KYIV_TZ = 'Europe/Kyiv';
+
+// Награды и редкости. Часовые пасхалки (clock_*) проверяются только на сервере
+// по киевскому времени. Остальные (secret_*) открываются взаимодействием в UI.
+const EASTER_EGGS = {
+  clock_match:    { key: 'clock_match',    name: 'Совпадение',                 rarity: 'common',    percent: 10, limit: 'repeat' },
+  clock_sequence: { key: 'clock_sequence', name: 'Числовая последовательность', rarity: 'uncommon',  percent: 12, limit: 'repeat' },
+  clock_perfect:  { key: 'clock_perfect',  name: 'Идеальный порядок',           rarity: 'uncommon',  percent: 17, limit: 'repeat',  boost: { bonus: 0.05, durationSec: 600 } },
+  clock_midnight: { key: 'clock_midnight', name: 'Полночь',                     rarity: 'mythic',    percent: 50, limit: 'monthly', boost: { bonus: 0.50, durationSec: 900 } },
+  secret_dot:      { key: 'secret_dot',      name: 'Точка на радаре',   rarity: 'rare',      percent: 12, limit: 'once' },
+  secret_cat:      { key: 'secret_cat',      name: 'Кот на крыше',      rarity: 'uncommon',  percent: 10, limit: 'once' },
+  secret_seven:    { key: 'secret_seven',    name: 'Счастливая семёрка', rarity: 'epic',      percent: 17, limit: 'once', boost: { bonus: 0.17, durationSec: 600 } },
+  secret_code:     { key: 'secret_code',     name: 'Код Братана',        rarity: 'legendary', percent: 25, limit: 'once', boost: { bonus: 0.25, durationSec: 900 } },
+  secret_elements: { key: 'secret_elements', name: 'Пять стихий',        rarity: 'rare',      percent: 30, limit: 'once' }
+};
+const CLOCK_EGG_KEYS = new Set(['clock_match', 'clock_sequence', 'clock_perfect', 'clock_midnight']);
+
+// Тестовый хук: позволяет проверить часовые пасхалки, не меняя системное время сервера.
+// Работает ТОЛЬКО при EGG_TEST_MODE=1 (в продакшене переменная не задаётся).
+let eggTimeOverrideMs = null;
+function getEggNowMs() {
+  return Number.isFinite(eggTimeOverrideMs) ? eggTimeOverrideMs : Date.now();
+}
 
 const VALID_W1_RESOURCES = ['venik', 'gold', 'silver', 'pizza', 'cottage'];
 const VALID_W1_ITEMS = [
@@ -108,7 +154,7 @@ let pool = null;
 // Локальное хранилище, если DATABASE_URL не задан (для локального запуска)
 const DATA_DIR = path.join(__dirname, 'data');
 const LOCAL_DB_FILE = path.join(DATA_DIR, 'db.json');
-let localDb = { users: [], sessions: [], promos: [], promo_redemptions: [], admin_logs: [], visitors: [], weekly_rewards: [], weekly_snapshots: [], nextId: 1 };
+let localDb = { users: [], sessions: [], promos: [], promo_redemptions: [], admin_logs: [], visitors: [], weekly_rewards: [], weekly_snapshots: [], easter_eggs: [], nextId: 1 };
 const activeVisitors = new Map(); // visitorId -> lastSeenTimestamp (онлайн сейчас)
 const knownVisitors = new Set();  // кэш уже записанных в БД посетителей
 
@@ -120,6 +166,12 @@ function loadLocalDb() {
       if (!Array.isArray(localDb.visitors)) localDb.visitors = [];
       if (!Array.isArray(localDb.weekly_rewards)) localDb.weekly_rewards = [];
       if (!Array.isArray(localDb.weekly_snapshots)) localDb.weekly_snapshots = [];
+      if (!Array.isArray(localDb.easter_eggs)) localDb.easter_eggs = [];
+      localDb.easter_eggs.forEach(e => {
+        if (!e.occurrence_key) e.occurrence_key = 'once';
+        if (!Number.isFinite(Number(e.balance_before))) e.balance_before = 0;
+        if (!Number.isFinite(Number(e.percent))) e.percent = 0;
+      });
     }
   } catch (e) {
     console.error('Ошибка чтения локальной БД:', e);
@@ -216,6 +268,35 @@ async function initDatabase() {
         UNIQUE (week_key, world, user_id),
         UNIQUE (week_key, world, rank)
       );
+      CREATE TABLE IF NOT EXISTS easter_eggs (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        egg_key VARCHAR(40) NOT NULL,
+        rarity VARCHAR(16) NOT NULL,
+        reward_world INTEGER NOT NULL DEFAULT 1,
+        reward_amount DOUBLE PRECISION NOT NULL DEFAULT 0,
+        balance_before DOUBLE PRECISION NOT NULL DEFAULT 0,
+        percent DOUBLE PRECISION NOT NULL DEFAULT 0,
+        occurrence_key VARCHAR(64) NOT NULL DEFAULT 'once',
+        found_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+    await pool.query(`
+      ALTER TABLE easter_eggs ADD COLUMN IF NOT EXISTS balance_before DOUBLE PRECISION NOT NULL DEFAULT 0;
+      ALTER TABLE easter_eggs ADD COLUMN IF NOT EXISTS percent DOUBLE PRECISION NOT NULL DEFAULT 0;
+      ALTER TABLE easter_eggs ADD COLUMN IF NOT EXISTS occurrence_key VARCHAR(64) NOT NULL DEFAULT 'once';
+      DO $$
+      DECLARE c record;
+      BEGIN
+        FOR c IN
+          SELECT conname FROM pg_constraint
+          WHERE conrelid = 'easter_eggs'::regclass AND contype = 'u'
+            AND pg_get_constraintdef(oid) = 'UNIQUE (user_id, egg_key)'
+        LOOP
+          EXECUTE 'ALTER TABLE easter_eggs DROP CONSTRAINT ' || quote_ident(c.conname);
+        END LOOP;
+      END $$;
+      CREATE UNIQUE INDEX IF NOT EXISTS easter_eggs_user_egg_occurrence_uniq ON easter_eggs (user_id, egg_key, occurrence_key);
     `);
     console.log('✅ Подключено к PostgreSQL');
   } else {
@@ -404,6 +485,111 @@ function extractBalances(gs) {
     w1: Math.max(0, Number(s.money) || 0),
     w2: Math.max(0, Number(s.world2?.money) || 0)
   };
+}
+
+// =========================================================================
+// 3.4. ПАСХАЛКИ: КИЕВСКОЕ ВРЕМЯ, НАГРАДЫ И КОЛЛЕКЦИЯ
+// =========================================================================
+function pad2(n) {
+  return String(n).padStart(2, '0');
+}
+
+// Возвращает текущие часы/минуты/секунды именно в Europe/Kyiv (с учётом DST).
+// Никаких ручных смещений UTC+2/UTC+3 — только системная база часовых поясов.
+function getKyivTimeParts(dateObj = new Date()) {
+  const fmt = new Intl.DateTimeFormat('en-GB', {
+    timeZone: KYIV_TZ,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit'
+  });
+  const parts = {};
+  for (const p of fmt.formatToParts(dateObj)) {
+    if (p.type !== 'literal') parts[p.type] = p.value;
+  }
+  const hh = Number(parts.hour) % 24;
+  const mm = Number(parts.minute);
+  const ss = Number(parts.second);
+  return {
+    hh, mm, ss,
+    hhStr: pad2(hh), mmStr: pad2(mm), ssStr: pad2(ss),
+    dateKey: `${parts.year}-${parts.month}-${parts.day}`
+  };
+}
+
+// Определяет, какая часовая пасхалка соответствует переданному времени.
+// Полночь проверяется первой, чтобы 00:00:00 не считалось обычным «Совпадением».
+function getKyivClockEggKey(parts) {
+  if (parts.hh === 0 && parts.mm === 0 && parts.ss === 0) return 'clock_midnight';
+  if (parts.hh === 11 && parts.mm === 22 && parts.ss === 33) return 'clock_sequence';
+  if (parts.hh === 12 && parts.mm === 34 && parts.ss === 56) return 'clock_perfect';
+  if (parts.hh === parts.mm && parts.mm === parts.ss) return 'clock_match';
+  return null;
+}
+
+// Ключ конкретного срабатывания: 'once' — раз на аккаунт, 'month:YYYY-MM' — раз в месяц,
+// 'at:<дата и время>' — каждое новое совпадение. Уникальный индекс в БД не даёт
+// повторному запросу выдать награду или бонус ещё раз.
+function getEggOccurrenceKey(cfg, kyiv) {
+  if (cfg.limit === 'monthly') return `month:${kyiv.dateKey.slice(0, 7)}`;
+  if (cfg.limit === 'repeat') return `at:${kyiv.dateKey}T${kyiv.hhStr}:${kyiv.mmStr}:${kyiv.ssStr}`;
+  return 'once';
+}
+
+// Начисляет награду пасхалки в мир, где она найдена. Процент берётся от текущего
+// баланса этого мира непосредственно перед начислением, результат округляется вниз.
+function applyEasterEggReward(rawState, cfg, nowMs = Date.now()) {
+  const s = ensureStateSkeleton(rawState);
+  const world = (Number(s.activeWorld) === 2 && s.world2Unlocked) ? 2 : 1;
+  const target = world === 2 ? s.world2 : s;
+  const balanceBefore = Math.max(0, Number(target.money) || 0);
+  const percent = Math.max(0, Number(cfg.percent) || 0);
+  const amount = Math.floor(balanceBefore * percent / 100);
+
+  target.money = balanceBefore + amount;
+  if (!target.stats || typeof target.stats !== 'object') target.stats = { totalEarned: 0, casesOpened: 0 };
+  target.stats.totalEarned = (Number(target.stats.totalEarned) || 0) + amount;
+
+  if (!Array.isArray(target.activeBoosts)) target.activeBoosts = [];
+  target.activeBoosts = target.activeBoosts.filter(b => b && Number(b.until) > nowMs);
+  if (cfg.boost) {
+    target.activeBoosts.push({ id: `egg_${cfg.key}`, name: cfg.name, bonus: cfg.boost.bonus, until: nowMs + cfg.boost.durationSec * 1000 });
+  }
+
+  return { state: s, world, amount, balanceBefore, percent };
+}
+
+function mapEggRow(row) {
+  const cfg = EASTER_EGGS[row.egg_key] || {};
+  return {
+    key: row.egg_key,
+    name: cfg.name || row.egg_key,
+    rarity: row.rarity || cfg.rarity || 'common',
+    rewardWorld: Number(row.reward_world) || 1,
+    rewardAmount: Number(row.reward_amount) || 0,
+    rewardPercent: Number(row.percent) || 0,
+    balanceBefore: Number(row.balance_before) || 0,
+    occurrenceKey: row.occurrence_key || 'once',
+    foundAt: row.found_at instanceof Date ? row.found_at.toISOString() : row.found_at
+  };
+}
+
+async function listUserEasterEggs(userId) {
+  if (usePostgres) {
+    const r = await pool.query(
+      'SELECT egg_key, rarity, reward_world, reward_amount, balance_before, percent, occurrence_key, found_at FROM easter_eggs WHERE user_id = $1 ORDER BY found_at ASC',
+      [userId]
+    );
+    return r.rows.map(mapEggRow);
+  }
+  return localDb.easter_eggs
+    .filter(e => e.user_id === userId)
+    .sort((a, b) => new Date(a.found_at) - new Date(b.found_at))
+    .map(mapEggRow);
 }
 
 function sanitizeUserPublic(u) {
@@ -787,7 +973,7 @@ app.post('/api/auth/register', async (req, res) => {
     }
 
     const token = await createSession(user.id);
-    res.json({ token, user: sanitizeUserPublic(user), gameState: user.game_state });
+    res.json({ token, user: sanitizeUserPublic(user), gameState: user.game_state, easterEggs: [] });
   } catch (e) {
     console.error('Register error:', e);
     res.status(500).json({ error: 'Ошибка регистрации.' });
@@ -853,7 +1039,8 @@ app.post('/api/auth/login', async (req, res) => {
       gameState: user.game_state,
       notifications: allNotes,
       weeklyRewards: weekly.active,
-      serverNow: weekly.serverNow
+      serverNow: weekly.serverNow,
+      easterEggs: await listUserEasterEggs(user.id)
     });
   } catch (e) {
     console.error('Login error:', e);
@@ -905,7 +1092,8 @@ app.get('/api/auth/me', requireAuth, async (req, res) => {
       gameState: patchedState,
       notifications: allNotes,
       weeklyRewards: weekly.active,
-      serverNow: weekly.serverNow
+      serverNow: weekly.serverNow,
+      easterEggs: await listUserEasterEggs(user.id)
     });
   } catch (e) {
     res.status(500).json({ error: 'Ошибка загрузки профиля.' });
@@ -1318,6 +1506,168 @@ app.post('/api/promo/redeem', requireAuth, async (req, res) => {
 });
 
 // =========================================================================
+// 6.5. ПАСХАЛКИ: СЕРВЕРНОЕ ВРЕМЯ, КОЛЛЕКЦИЯ И АТОМАРНАЯ ВЫДАЧА НАГРАД
+// =========================================================================
+
+// Публичное серверное время в киевском поясе — используется для отображения часов.
+app.get('/api/time', (req, res) => {
+  const now = new Date(getEggNowMs());
+  const k = getKyivTimeParts(now);
+  res.json({
+    serverNow: now.getTime(),
+    timezone: KYIV_TZ,
+    kyiv: { h: k.hh, m: k.mm, s: k.ss, date: k.dateKey }
+  });
+});
+
+if (process.env.EGG_TEST_MODE === '1') {
+  app.post('/api/easter-eggs/_test/time', (req, res) => {
+    const ms = Number(req.body?.serverNowMs);
+    eggTimeOverrideMs = Number.isFinite(ms) ? ms : null;
+    res.json({ ok: true, override: eggTimeOverrideMs });
+  });
+}
+
+// Коллекция найденных пасхалок текущего аккаунта
+app.get('/api/easter-eggs', requireAuth, async (req, res) => {
+  try {
+    const easterEggs = await listUserEasterEggs(req.user.id);
+    res.json({ easterEggs, serverNow: Date.now() });
+  } catch (e) {
+    res.status(500).json({ error: 'Ошибка загрузки коллекции пасхалок.' });
+  }
+});
+
+// Обнаружение пасхалки. Часовые пасхалки проверяются ТОЛЬКО по серверному времени.
+// Награда и запись об открытии сохраняются в одной транзакции, повторная выдача невозможна.
+app.post('/api/easter-eggs/claim', requireAuth, async (req, res) => {
+  try {
+    const key = typeof req.body?.eggKey === 'string' ? req.body.eggKey.trim() : '';
+    const cfg = EASTER_EGGS[key];
+    if (!cfg) return res.status(400).json({ error: 'Неизвестный секрет.' });
+
+    const nowMs = getEggNowMs();
+    const kyiv = getKyivTimeParts(new Date(nowMs));
+
+    // Защита от подделки времени: для часовых пасхалок сверяем реальное киевское время сервера.
+    if (CLOCK_EGG_KEYS.has(key)) {
+      const currentKey = getKyivClockEggKey(kyiv);
+      if (currentKey !== key) {
+        return res.status(409).json({
+          error: 'Сейчас неподходящая секунда для этого секрета.',
+          serverNow: nowMs,
+          kyiv: { h: kyiv.hh, m: kyiv.mm, s: kyiv.ss }
+        });
+      }
+    }
+
+    const occurrenceKey = getEggOccurrenceKey(cfg, kyiv);
+    const foundAtIso = new Date(nowMs).toISOString();
+
+    if (usePostgres) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const uRes = await client.query('SELECT game_state, pending_patches FROM users WHERE id = $1 FOR UPDATE', [req.user.id]);
+        if (!uRes.rows[0]) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Аккаунт не найден.' }); }
+        const user = uRes.rows[0];
+
+        const dup = await client.query(
+          `SELECT egg_key, rarity, reward_world, reward_amount, balance_before, percent, occurrence_key, found_at
+             FROM easter_eggs WHERE user_id = $1 AND egg_key = $2 AND occurrence_key = $3`,
+          [req.user.id, key, occurrenceKey]
+        );
+        if (dup.rows.length > 0) {
+          await client.query('COMMIT');
+          const easterEggs = await listUserEasterEggs(req.user.id);
+          return res.json({ ok: true, alreadyFound: true, egg: mapEggRow(dup.rows[0]), easterEggs, serverNow: nowMs });
+        }
+
+        // Награда считается от серверного состояния, присланная клиентом сумма игнорируется.
+        const base = applyAllPatches(user.game_state, user.pending_patches).state;
+        const { state: rewarded, world, amount, balanceBefore, percent } = applyEasterEggReward(base, cfg, nowMs);
+        const bal = extractBalances(rewarded);
+
+        await client.query(
+          `INSERT INTO easter_eggs (user_id, egg_key, rarity, reward_world, reward_amount, balance_before, percent, occurrence_key, found_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+          [req.user.id, key, cfg.rarity, world, amount, balanceBefore, percent, occurrenceKey, foundAtIso]
+        );
+        await client.query(
+          `UPDATE users SET game_state = $1::jsonb, pending_patches = '[]'::jsonb, w1_balance = $2, w2_balance = $3, updated_at = NOW() WHERE id = $4`,
+          [JSON.stringify(rewarded), bal.w1, bal.w2, req.user.id]
+        );
+        await client.query('COMMIT');
+
+        const easterEggs = await listUserEasterEggs(req.user.id);
+        res.json({
+          ok: true,
+          alreadyFound: false,
+          egg: {
+            key, name: cfg.name, rarity: cfg.rarity,
+            rewardWorld: world, rewardAmount: amount, rewardPercent: percent, balanceBefore,
+            boost: cfg.boost || null, foundAt: foundAtIso, occurrenceKey
+          },
+          gameState: rewarded,
+          easterEggs,
+          serverNow: nowMs
+        });
+      } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+      } finally {
+        client.release();
+      }
+    } else {
+      const user = localDb.users.find(u => u.id === req.user.id);
+      if (!user) return res.status(404).json({ error: 'Аккаунт не найден.' });
+      const dup = localDb.easter_eggs.find(e => e.user_id === req.user.id && e.egg_key === key && (e.occurrence_key || 'once') === occurrenceKey);
+      if (dup) {
+        const easterEggs = await listUserEasterEggs(req.user.id);
+        return res.json({ ok: true, alreadyFound: true, egg: mapEggRow(dup), easterEggs, serverNow: nowMs });
+      }
+      const base = applyAllPatches(user.game_state, user.pending_patches).state;
+      const { state: rewarded, world, amount, balanceBefore, percent } = applyEasterEggReward(base, cfg, nowMs);
+      const bal = extractBalances(rewarded);
+      user.game_state = rewarded;
+      user.pending_patches = [];
+      user.w1_balance = bal.w1;
+      user.w2_balance = bal.w2;
+      user.updated_at = new Date(nowMs).toISOString();
+      localDb.easter_eggs.push({
+        id: localDb.nextId++,
+        user_id: req.user.id,
+        egg_key: key,
+        rarity: cfg.rarity,
+        reward_world: world,
+        reward_amount: amount,
+        balance_before: balanceBefore,
+        percent,
+        occurrence_key: occurrenceKey,
+        found_at: foundAtIso
+      });
+      saveLocalDb();
+      const easterEggs = await listUserEasterEggs(req.user.id);
+      res.json({
+        ok: true,
+        alreadyFound: false,
+        egg: {
+          key, name: cfg.name, rarity: cfg.rarity,
+          rewardWorld: world, rewardAmount: amount, rewardPercent: percent, balanceBefore,
+          boost: cfg.boost || null, foundAt: foundAtIso, occurrenceKey
+        },
+        gameState: rewarded,
+        easterEggs,
+        serverNow: nowMs
+      });
+    }
+  } catch (e) {
+    console.error('Easter egg claim error:', e);
+    res.status(500).json({ error: 'Ошибка выдачи пасхалки.' });
+  }
+});
+
+// =========================================================================
 // 7. ТАБЛИЦА ЛИДЕРОВ (ПО МИРУ 1 И МИРУ 2, БЕЗ ПРИВАТНЫХ ДАННЫХ)
 // =========================================================================
 app.get('/api/leaderboard', async (req, res) => {
@@ -1588,10 +1938,13 @@ async function applyAdminPatchToUser(targetNickname, patch, validatorFn) {
       }
       const nextState = applyPatchToState(merged, patch).state;
       const bal = extractBalances(nextState);
+      // ВАЖНО: не пишем nextState в game_state — иначе патч применится повторно
+      // при следующем /api/auth/me, /login или /api/game/sync (двойное начисление).
+      // Патч остаётся в pending_patches и применяется к состоянию игрока ровно один раз.
       const nextPatches = Array.isArray(target.pending_patches) ? [...target.pending_patches, patch] : [patch];
       await client.query(
-        `UPDATE users SET game_state = $1::jsonb, pending_patches = $2::jsonb, w1_balance = $3, w2_balance = $4, updated_at = NOW() WHERE id = $5`,
-        [JSON.stringify(nextState), JSON.stringify(nextPatches), bal.w1, bal.w2, target.id]
+        `UPDATE users SET pending_patches = $1::jsonb, w1_balance = $2, w2_balance = $3, updated_at = NOW() WHERE id = $4`,
+        [JSON.stringify(nextPatches), bal.w1, bal.w2, target.id]
       );
       await client.query('COMMIT');
       return { target, bal };
@@ -1611,7 +1964,7 @@ async function applyAdminPatchToUser(targetNickname, patch, validatorFn) {
     }
     const nextState = applyPatchToState(merged, patch).state;
     const bal = extractBalances(nextState);
-    target.game_state = nextState;
+    // Не перезаписываем game_state: патч ждёт в pending_patches и применится один раз.
     target.pending_patches = Array.isArray(target.pending_patches) ? [...target.pending_patches, patch] : [patch];
     target.w1_balance = bal.w1;
     target.w2_balance = bal.w2;

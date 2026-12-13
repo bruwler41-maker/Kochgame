@@ -86,6 +86,34 @@
     .anim-case-reveal { animation: caseReveal 0.28s ease forwards; }
     ::-webkit-scrollbar { width: 4px; height: 4px; }
     ::-webkit-scrollbar-thumb { background: #353535; border-radius: 999px; }
+
+    /* --- Пасхалки: анимации обнаружения (графит/белый, без неона) --- */
+    @keyframes eggOverlayIn { from { opacity: 0; } to { opacity: 1; } }
+    .egg-overlay-in { animation: eggOverlayIn 0.25s ease forwards; }
+    @keyframes eggCardIn { from { opacity: 0; transform: scale(0.92) translateY(12px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+    .egg-card-in { animation: eggCardIn 0.32s cubic-bezier(0.2, 0.8, 0.3, 1) forwards; }
+    @keyframes eggRise { from { opacity: 0; transform: translateY(22px); } to { opacity: 1; transform: translateY(0); } }
+    .egg-rise { animation: eggRise 0.5s ease forwards; }
+    @keyframes eggGlow {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(255,255,255,0); }
+      50% { box-shadow: 0 0 44px 8px rgba(255,255,255,0.16); }
+    }
+    .egg-glow { animation: eggGlow 2.4s ease-in-out infinite; }
+    @keyframes eggShimmer { 0% { background-position: -160% 0; } 100% { background-position: 260% 0; } }
+    .egg-shimmer {
+      background-image: linear-gradient(110deg, transparent 25%, rgba(255,255,255,0.10) 50%, transparent 75%);
+      background-size: 220% 100%;
+      animation: eggShimmer 2.8s linear infinite;
+    }
+    @keyframes eggRing { 0% { transform: scale(0.35); opacity: 0.75; } 100% { transform: scale(2.5); opacity: 0; } }
+    .egg-ring { position: absolute; inset: 0; border: 1px solid rgba(255,255,255,0.35); border-radius: 9999px; animation: eggRing 2.4s ease-out infinite; }
+    @keyframes eggSpark { 0% { transform: translateY(0); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(-72px); opacity: 0; } }
+    .egg-spark { position: absolute; width: 3px; height: 3px; border-radius: 9999px; background: #fff; animation: eggSpark 2.4s ease-out infinite; }
+    @keyframes clockNudge { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-2px); } 75% { transform: translateX(2px); } }
+    .clock-nudge { animation: clockNudge 0.28s ease; }
+    @media (prefers-reduced-motion: reduce) {
+      .egg-overlay-in, .egg-card-in, .egg-rise, .egg-glow, .egg-shimmer, .egg-ring, .egg-spark, .clock-nudge { animation: none !important; }
+    }
   </style>
 </head>
 <body class="min-h-screen flex justify-center items-stretch bg-[#111111] text-white">
@@ -103,15 +131,18 @@
             </button>
           </div>
           <div class="flex items-baseline gap-2">
-            <span id="hud-money" class="text-[26px] font-extrabold tracking-tight text-white tabular-nums leading-none">$0</span>
+            <span id="hud-money" onclick="tapSecretBalance()" class="text-[26px] font-extrabold tracking-tight text-white tabular-nums leading-none cursor-default select-none">$0</span>
             <span id="hud-mult-badge" class="hidden text-[11px] font-bold px-2 py-0.5 rounded-md bg-white text-[#111111] tabular-nums">x1.0</span>
           </div>
           <div class="flex items-center gap-1.5 mt-1.5">
-            <span class="w-1.5 h-1.5 rounded-full bg-white/75"></span>
+            <button onclick="tapSecretDot()" aria-label="Индикатор дохода" class="w-4 h-4 -ml-1 flex items-center justify-center active:scale-90 transition shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-white/75"></span></button>
             <span id="hud-income" class="text-xs font-medium text-[#A0A0A0] tabular-nums">$0 / сек</span>
           </div>
-          <div id="hud-income-split" class="text-[10px] text-[#7D7D7D] tabular-nums mt-0.5 truncate">
-            Герои: $0/с · Бизнес: $0/с
+          <div class="flex items-center justify-between gap-2 mt-0.5">
+            <div id="hud-income-split" class="text-[10px] text-[#7D7D7D] tabular-nums truncate">
+              Герои: $0/с · Бизнес: $0/с
+            </div>
+            <button id="hud-clock" onclick="onClickClock()" title="Киевское время" aria-label="Часы Киева" class="shrink-0 px-1.5 py-0.5 rounded-md bg-[#1E1E1E] border border-[#2F2F2F] text-[11px] font-bold tabular-nums text-[#E0E0E0] active:scale-95 transition">--:--:--</button>
           </div>
         </div>
 
@@ -225,6 +256,9 @@
     </div>
 
     <div id="char-voice-players" class="hidden" aria-hidden="true"></div>
+
+    <!-- Оверлей обнаружения пасхалки -->
+    <div id="egg-overlay" class="hidden fixed inset-0 z-[70] bg-black/80 backdrop-blur-[3px] flex items-center justify-center p-4"></div>
   </div>
 
   <script>
@@ -237,14 +271,40 @@
     const LEGACY_KEYS = ['odintsovo_tycoon_v2', 'odintsovo_tycoon_v1'];
     const WORLD2_UNLOCK_COST = 1000000000; // 1 миллиард
     const OFFLINE_MAX_SEC = 3 * 3600;      // Максимум 3 часа офлайн-дохода
-    const OFFLINE_RATE = 0.10;             // Ровно 10% от обычного дохода
+    const OFFLINE_RATE = 0.10;             // Ровно 10% от обычного дохода (офлайн)
     const BUSINESS_STAGE_LEVELS = [1, 5, 15, 30];
     const BUSINESS_INCOME_WEIGHT = 0.35;   // Бизнесы — дополнительный источник дохода, главный — персонажи
     const CHAR_INCOME_WEIGHT = 0.5;        // Множитель дохода персонажей (оба мира). 1.0 = как раньше
     const BUSINESS_MIN_PLAYER_LEVEL = 5;   // С какого уровня игрока можно ОТКРЫВАТЬ бизнесы
-    const BUSINESS_OFFLINE_RATE = 1.5;     // Множитель офлайн-дохода бизнесов (бизнесы платят ТОЛЬКО офлайн, персонажи — ТОЛЬКО онлайн)
+    const BUSINESS_OFFLINE_RATE = OFFLINE_RATE; // Бизнесы платят только офлайн: 10% от обычного дохода
     const MAX_CHAR_LEVEL = 100;            // Максимальный уровень прокачки персонажа
     const AUTH_TOKEN_KEY = 'odintsovo_auth_token_v1';
+
+    // =========================================================================
+    // ПАСХАЛКИ: каталог (для отображения) и редкости
+    // =========================================================================
+    const EASTER_EGG_CATALOG = {
+      clock_match:     { name: 'Совпадение',                 rarity: 'common',    icon: '⏱️', limit: 'repeat' },
+      clock_sequence:  { name: 'Числовая последовательность', rarity: 'uncommon',  icon: '🔢', limit: 'repeat' },
+      clock_perfect:   { name: 'Идеальный порядок',           rarity: 'uncommon',  icon: '🎯', limit: 'repeat' },
+      clock_midnight:  { name: 'Полночь',                     rarity: 'mythic',    icon: '🌑', limit: 'monthly' },
+      secret_dot:      { name: 'Точка на радаре',             rarity: 'rare',      icon: '📍', limit: 'once' },
+      secret_cat:      { name: 'Кот на крыше',                rarity: 'uncommon',  icon: '🐈', limit: 'once' },
+      secret_seven:    { name: 'Счастливая семёрка',          rarity: 'epic',      icon: '7️⃣', limit: 'once' },
+      secret_code:     { name: 'Код Братана',                 rarity: 'legendary', icon: '🕶️', limit: 'once' },
+      secret_elements: { name: 'Пять стихий',                 rarity: 'rare',      icon: '🌿', limit: 'once' }
+    };
+    const EGG_RARITY_META = {
+      common:    { label: 'Обычная',      color: '#A0A0A0' },
+      uncommon:  { label: 'Необычная',    color: '#C8C8C8' },
+      rare:      { label: 'Редкая',       color: '#E0E0E0' },
+      epic:      { label: 'Эпическая',    color: '#F0F0F0' },
+      legendary: { label: 'Легендарная',  color: '#FFFFFF' },
+      mythic:    { label: 'Мифическая',   color: '#FFFFFF' }
+    };
+    const EGG_TOTAL = Object.keys(EASTER_EGG_CATALOG).length;
+    const KYIV_TZ = 'Europe/Kyiv';
+    const SECRET_TAPS = { dot: [], balance: [], version: [], elements: [] };
     const SC_SHORT_PLAYLIST_URL = 'https://soundcloud.com/nikita-piterskij/sets/kobildzhon-golda-plejlist';
     const SC_EMBED_URL = `https://w.soundcloud.com/player/?url=${encodeURIComponent(SC_SHORT_PLAYLIST_URL)}&color=%23666666&auto_play=false&hide_related=true&show_comments=false&show_user=false&show_reposts=false&show_teaser=false&visual=false`;
     const RARITIES = [
@@ -632,11 +692,13 @@
         daily: { streak: 0, lastClaimDate: null },
         stats: { totalEarned: 0, casesOpened: 0, ronniePizzasBought: 0 },
         world2: createWorld2Default(),
+        easterEggs: {},
         lastSavedAt: Date.now()
       };
     }
 
     let state = createDefaultState();
+    let localSaveTimestamp = 0; // время исходного локального сохранения (до пересчёта офлайн-дохода)
     let currentTab = 'home';
     let questSubTab = 'personal';
     let shopSubTab = 'cases';
@@ -662,6 +724,8 @@
     let adminSubTab = 'promos';
     let adminCache = { promos: [], users: [], logs: [], stats: { totalPlayers: 0, onlineNow: 0 } };
     let isMassUpgrading = false;
+    let syncPaused = false;   // блокирует фоновые сохранения во время выдачи пасхалки
+    let syncInFlight = false; // защита от гонки sync/claim
     let adminDelState = { nickname: '', world: 1, user: null, characters: [], error: '' };
     const IDB_NAME = 'odintsovo_save_db';
     const IDB_STORE = 'saves';
@@ -819,6 +883,24 @@
         prizrak: { ...w2Def.challenges.prizrak, ...(rw2.challenges && rw2.challenges.prizrak ? rw2.challenges.prizrak : {}) }
       };
 
+      // Флаги и бонусы: приводим к безопасным типам, чтобы не ломать доход/переключение миров
+      merged.world2Unlocked = Boolean(raw.world2Unlocked);
+      merged.soundEnabled = raw.soundEnabled === undefined ? def.soundEnabled : Boolean(raw.soundEnabled);
+      merged.permCaseBonus = Number.isFinite(Number(raw.permCaseBonus)) ? Number(raw.permCaseBonus) : 0;
+      merged.world2.permCaseBonus = Number.isFinite(Number(rw2.permCaseBonus)) ? Number(rw2.permCaseBonus) : 0;
+      merged.world2Unlocked = merged.world2Unlocked || (Number(merged.world2.money) > 250 && Object.values(merged.world2.chars || {}).some(c => (c.level || 0) > 0));
+
+      // Коллекция пасхалок (локальный кэш; источник истины — сервер)
+      merged.easterEggs = {};
+      if (raw.easterEggs && typeof raw.easterEggs === 'object') {
+        Object.keys(raw.easterEggs).forEach(k => {
+          const rec = raw.easterEggs[k];
+          if (EASTER_EGG_CATALOG[k]) {
+            merged.easterEggs[k] = { foundAt: rec && rec.foundAt ? rec.foundAt : null, rarity: (rec && rec.rarity) || EASTER_EGG_CATALOG[k].rarity };
+          }
+        });
+      }
+
       return merged;
     }
 
@@ -912,9 +994,11 @@
 
       if (parsed) {
         state = sanitizeState(parsed);
+        localSaveTimestamp = Number(state.lastSavedAt) || 0;
         return true;
       }
       state = createDefaultState();
+      localSaveTimestamp = 0;
       return false;
     }
 
@@ -926,6 +1010,7 @@
         const localTs = Number(state.lastSavedAt) || 0;
         if (!hadLocal || idbTs > localTs) {
           state = sanitizeState(idbParsed);
+          localSaveTimestamp = idbTs;
         }
       }
       if (hadLocal || idbParsed) {
@@ -933,6 +1018,251 @@
       }
       storageReady = true;
       saveGame(true);
+    }
+
+    // =========================================================================
+    // 3.5. ПАСХАЛКИ: СЕРВЕРНОЕ ВРЕМЯ, ЧАСЫ, ВЫДАЧА НАГРАД И КОЛЛЕКЦИЯ
+    // =========================================================================
+    function pad2(n) { return String(n).padStart(2, '0'); }
+
+    function getServerNow() { return Date.now() + serverTimeOffsetMs; }
+
+    // Киевское время через Intl (автоматически учитывает летнее/зимнее время).
+    function getKyivParts(dateObj) {
+      const fmt = new Intl.DateTimeFormat('en-GB', {
+        timeZone: KYIV_TZ, hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit'
+      });
+      const parts = {};
+      for (const p of fmt.formatToParts(dateObj)) if (p.type !== 'literal') parts[p.type] = p.value;
+      return { h: Number(parts.hour) % 24, m: Number(parts.minute), s: Number(parts.second) };
+    }
+
+    function formatKyivClock(dateObj) {
+      const p = getKyivParts(dateObj);
+      return `${pad2(p.h)}:${pad2(p.m)}:${pad2(p.s)}`;
+    }
+
+    function getKyivClockEggKey(parts) {
+      if (parts.h === 0 && parts.m === 0 && parts.s === 0) return 'clock_midnight';
+      if (parts.h === 11 && parts.m === 22 && parts.s === 33) return 'clock_sequence';
+      if (parts.h === 12 && parts.m === 34 && parts.s === 56) return 'clock_perfect';
+      if (parts.h === parts.m && parts.m === parts.s) return 'clock_match';
+      return null;
+    }
+
+    function updateClockDisplay() {
+      const el = document.getElementById('hud-clock');
+      if (!el) return;
+      el.textContent = formatKyivClock(new Date(getServerNow()));
+    }
+
+    // Синхронизация часов с сервером: часы устройства не являются источником истины.
+    async function syncServerTime() {
+      try {
+        const res = await fetch('/api/time', { headers: { 'Content-Type': 'application/json' } });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (Number.isFinite(Number(data.serverNow))) serverTimeOffsetMs = Number(data.serverNow) - Date.now();
+        updateClockDisplay();
+      } catch (e) {}
+    }
+
+    function applyEggListToState(list) {
+      if (!Array.isArray(list)) return;
+      const map = {};
+      list.forEach(e => { if (e && e.key) map[e.key] = { foundAt: e.foundAt || null, rarity: e.rarity || 'common' }; });
+      state.easterEggs = map;
+    }
+
+    function onClickClock() {
+      const el = document.getElementById('hud-clock');
+      const parts = getKyivParts(new Date(getServerNow()));
+      const key = getKyivClockEggKey(parts);
+      if (!key) {
+        if (el) { el.classList.add('clock-nudge'); setTimeout(() => el.classList.remove('clock-nudge'), 320); }
+        return;
+      }
+      claimEasterEgg(key);
+    }
+
+    async function claimEasterEgg(key) {
+      const eggMeta = EASTER_EGG_CATALOG[key];
+      if (!eggMeta) return;
+      if (!authUser || !authToken) { showToast('Войдите в аккаунт, чтобы сохранить секрет', '🔒'); return; }
+      if (eggMeta.limit === 'once' && state.easterEggs && state.easterEggs[key]) { showToast('Этот секрет уже в вашей коллекции', '🗝️'); return; }
+      syncPaused = true;
+      try {
+        // Сначала дожидаемся текущего сохранения и фиксируем прогресс на сервере,
+        // затем получаем награду от серверного состояния — так награда не теряется.
+        while (syncInFlight) await new Promise(r => setTimeout(r, 40));
+        await syncProgressToServer(true);
+        const res = await apiFetch('/api/easter-eggs/claim', {
+          method: 'POST',
+          body: JSON.stringify({ eggKey: key })
+        });
+        if (res.gameState) {
+          state = sanitizeState(res.gameState);
+          applyEggListToState(res.easterEggs);
+          saveGame(true);
+          updateHUD();
+          renderCurrentTab();
+        } else if (Array.isArray(res.easterEggs)) {
+          applyEggListToState(res.easterEggs);
+          saveGame(true);
+        }
+        if (res.alreadyFound) {
+          showToast(eggMeta.limit === 'monthly' ? 'В этом месяце награда уже получена' : 'Этот секрет уже в вашей коллекции', '🗝️');
+          return;
+        }
+        playSound('reward');
+        if (res.egg) showEggDiscovery(res.egg);
+      } catch (e) {
+        showToast(e.message || 'Секрет не открылся', '❌');
+      } finally {
+        syncPaused = false;
+      }
+    }
+
+    function showEggDiscovery(egg) {
+      const overlay = document.getElementById('egg-overlay');
+      if (!overlay) return;
+      const rar = EGG_RARITY_META[egg.rarity] || EGG_RARITY_META.common;
+      const meta = EASTER_EGG_CATALOG[egg.key] || {};
+      const icon = meta.icon || '🗝️';
+      const animClass = ['epic', 'legendary', 'mythic'].includes(egg.rarity) ? 'egg-glow' : 'egg-rise';
+      const sparks = egg.rarity === 'mythic'
+        ? `<span class="egg-spark" style="left:24%;bottom:26%"></span><span class="egg-spark" style="left:50%;bottom:20%;animation-delay:.5s"></span><span class="egg-spark" style="left:74%;bottom:28%;animation-delay:1s"></span>`
+        : '';
+      const rings = egg.rarity === 'mythic'
+        ? `<span class="egg-ring"></span><span class="egg-ring" style="animation-delay:.8s"></span>`
+        : '';
+      const shimmer = ['epic', 'legendary', 'mythic'].includes(egg.rarity)
+        ? '<div class="egg-shimmer absolute inset-0 pointer-events-none rounded-3xl"></div>'
+        : '';
+      const boostLine = egg.boost
+        ? `<div class="flex justify-between"><span class="text-[#9A9A9A]">Бонус дохода</span><span class="font-bold text-white">+${Math.round(egg.boost.bonus * 100)}% · ${Math.round(egg.boost.durationSec / 60)} мин</span></div>`
+        : '';
+      overlay.innerHTML = `
+        <div class="egg-card-in ${animClass} relative w-full max-w-sm rounded-3xl border bg-[#151515] p-6 text-center space-y-4 overflow-hidden" style="border-color:${rar.color}">
+          ${shimmer}${sparks}
+          <div class="relative mx-auto w-20 h-20 flex items-center justify-center">
+            ${rings}
+            <span class="text-4xl relative z-10">${icon}</span>
+          </div>
+          <div class="relative z-10">
+            <div class="text-[10px] uppercase tracking-[0.28em] text-[#8E8E8E]">Секрет найден</div>
+            <div class="text-2xl font-extrabold text-white mt-1">${egg.name}</div>
+            <div class="inline-block mt-1.5 px-2.5 py-0.5 rounded-full border text-[10px] font-bold" style="color:${rar.color}; border-color:${rar.color}">${rar.label}</div>
+          </div>
+          <div class="relative z-10 bg-[#1B1B1B] border border-[#2E2E2E] rounded-2xl p-3 text-xs space-y-1">
+            <div class="flex justify-between"><span class="text-[#9A9A9A]">Награда</span><span class="font-extrabold text-white">+$${formatNum(egg.rewardAmount)}</span></div>
+            ${boostLine}
+            <div class="flex justify-between"><span class="text-[#9A9A9A]">Мир</span><span class="font-bold text-white">${egg.rewardWorld}</span></div>
+          </div>
+          <button onclick="closeEggOverlay()" class="relative z-10 w-full py-3 rounded-xl btn-primary font-extrabold text-sm">Забрать награду</button>
+        </div>
+      `;
+      overlay.classList.remove('hidden');
+      overlay.classList.add('egg-overlay-in');
+    }
+
+    function closeEggOverlay() {
+      const overlay = document.getElementById('egg-overlay');
+      if (!overlay) return;
+      overlay.classList.add('hidden');
+      overlay.classList.remove('egg-overlay-in');
+      overlay.innerHTML = '';
+    }
+
+    // --- 5 дополнительных скрытых пасхалок ---
+    function tapSecretDot() {
+      const now = Date.now();
+      SECRET_TAPS.dot = SECRET_TAPS.dot.filter(t => now - t < 10000);
+      SECRET_TAPS.dot.push(now);
+      if (SECRET_TAPS.dot.length >= 5) { SECRET_TAPS.dot = []; claimEasterEgg('secret_dot'); }
+    }
+
+    function tapSecretBalance() {
+      const now = Date.now();
+      SECRET_TAPS.balance = SECRET_TAPS.balance.filter(t => now - t < 10000);
+      SECRET_TAPS.balance.push(now);
+      if (SECRET_TAPS.balance.length >= 7) { SECRET_TAPS.balance = []; claimEasterEgg('secret_seven'); }
+    }
+
+    function tapSecretCat() {
+      claimEasterEgg('secret_cat');
+    }
+
+    function tapSecretVersion() {
+      const now = Date.now();
+      SECRET_TAPS.version = SECRET_TAPS.version.filter(t => now - t < 10000);
+      SECRET_TAPS.version.push(now);
+      if (SECRET_TAPS.version.length >= 3) {
+        SECRET_TAPS.version = [];
+        const box = document.getElementById('egg-code-box');
+        if (box) {
+          box.classList.remove('hidden');
+          const inp = document.getElementById('egg-code-input');
+          if (inp) setTimeout(() => inp.focus(), 30);
+        }
+      }
+    }
+
+    function submitSecretCode(value) {
+      const norm = String(value || '').toUpperCase().replace(/[^A-ZА-ЯЁ]/g, '');
+      const box = document.getElementById('egg-code-box');
+      if (norm === 'KOCHBRATAN' || norm === 'КОЧБРАТАН') {
+        if (box) box.classList.add('hidden');
+        claimEasterEgg('secret_code');
+      } else {
+        const err = document.getElementById('egg-code-error');
+        if (err) { err.classList.remove('hidden'); setTimeout(() => err.classList.add('hidden'), 1800); }
+      }
+    }
+
+    const SECRET_ELEMENT_ORDER = ['venik', 'gold', 'silver', 'pizza', 'cottage'];
+    function tapSecretElement(key) {
+      const now = Date.now();
+      SECRET_TAPS.elements = SECRET_TAPS.elements.filter(t => now - (t.at || 0) < 10000);
+      const expected = SECRET_ELEMENT_ORDER[SECRET_TAPS.elements.length];
+      if (key === expected) {
+        SECRET_TAPS.elements.push({ key, at: now });
+        if (SECRET_TAPS.elements.length === SECRET_ELEMENT_ORDER.length) {
+          SECRET_TAPS.elements = [];
+          claimEasterEgg('secret_elements');
+        }
+      } else {
+        SECRET_TAPS.elements = (key === SECRET_ELEMENT_ORDER[0]) ? [{ key, at: now }] : [];
+      }
+    }
+
+    function renderEggCollectionInline() {
+      const found = state.easterEggs || {};
+      const keys = Object.keys(EASTER_EGG_CATALOG);
+      const foundKeys = keys.filter(k => found[k]);
+      const lockedCount = keys.length - foundKeys.length;
+      if (foundKeys.length === 0) {
+        return `<div class="bg-[#161616] border border-[#2C2C2C] rounded-2xl p-3 text-[11px] text-[#9A9A9A] leading-relaxed">Секретов пока не найдено. Они спрятаны в интерфейсе и в самих часах — будьте внимательны.</div>`;
+      }
+      return `<div class="space-y-2">
+        ${foundKeys.map(k => {
+          const meta = EASTER_EGG_CATALOG[k];
+          const rar = EGG_RARITY_META[meta.rarity] || EGG_RARITY_META.common;
+          const rec = found[k] || {};
+          let dateStr = '—';
+          if (rec.foundAt) {
+            try { dateStr = new Date(rec.foundAt).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) {}
+          }
+          return `<div class="bg-[#161616] border border-[#2C2C2C] rounded-2xl p-3 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-xs font-extrabold text-white truncate">${meta.icon || '🗝️'} ${meta.name}</div>
+              <div class="text-[10px] mt-0.5 font-semibold" style="color:${rar.color}">${rar.label}</div>
+            </div>
+            <div class="text-[10px] text-[#8E8E8E] tabular-nums shrink-0 text-right">${dateStr}</div>
+          </div>`;
+        }).join('')}
+        ${lockedCount > 0 ? `<div class="text-[10px] text-[#7D7D7D] text-center">Ещё ${lockedCount} секрет(ов) не найдено</div>` : ''}
+      </div>`;
     }
 
     // =========================================================================
@@ -976,7 +1306,8 @@
       CHARACTERS_DATA.forEach(c => {
         if ((state.chars[c.id].skillActiveUntil || 0) > now) add += c.skillBonus;
       });
-      state.activeBoosts.forEach(b => { if (b.until > now) add += b.bonus; });
+      const _nowSrv = getServerNow();
+      state.activeBoosts.forEach(b => { if (b.until > _nowSrv) add += b.bonus; });
       return 1 + add;
     }
 
@@ -1076,7 +1407,8 @@
       WORLD2_CHARACTERS_DATA.forEach(c => {
         if ((w2.chars[c.id].skillActiveUntil || 0) > now) add += c.skillBonus;
       });
-      w2.activeBoosts.forEach(b => { if (b.until > now) add += b.bonus; });
+      const _nowSrv2 = getServerNow();
+      w2.activeBoosts.forEach(b => { if (b.until > _nowSrv2) add += b.bonus; });
       return 1 + add;
     }
 
@@ -1250,8 +1582,10 @@
       }
     }
 
-    async function syncProgressToServer() {
+    async function syncProgressToServer(force = false) {
       if (!authToken || !authUser || !storageReady || isMassUpgrading) return;
+      if (syncPaused && !force) return;
+      syncInFlight = true;
       try {
         const res = await apiFetch('/api/game/sync', {
           method: 'POST',
@@ -1268,7 +1602,10 @@
         if (Array.isArray(res.notifications)) {
           res.notifications.forEach(n => showToast(n, '👑'));
         }
-      } catch (e) {}
+      } catch (e) {
+      } finally {
+        syncInFlight = false;
+      }
     }
 
     async function restoreServerSession() {
@@ -1279,11 +1616,19 @@
         authUser = data.user;
         serverOnline = true;
         applyServerWeeklyPayload(data);
-        if (data.gameState && Object.keys(data.gameState).length > 0) {
-          state = sanitizeState(data.gameState);
-          processOfflineIncome();
-          saveGame(true);
+        const serverState = (data.gameState && typeof data.gameState === 'object' && Object.keys(data.gameState).length > 0) ? data.gameState : null;
+        if (serverState) {
+          const serverTs = Number(serverState.lastSavedAt) || 0;
+          // Не затираем более свежее локальное состояние (защита баланса при рассинхроне/недоступности сервера)
+          if (!localSaveTimestamp || serverTs >= localSaveTimestamp) {
+            state = sanitizeState(serverState);
+            processOfflineIncome();
+            saveGame(true);
+          } else {
+            syncProgressToServer();
+          }
         }
+        if (Array.isArray(data.easterEggs)) { applyEggListToState(data.easterEggs); saveGame(true); }
         if (Array.isArray(data.notifications)) {
           data.notifications.forEach(n => showToast(n, '👑'));
         }
@@ -1377,6 +1722,7 @@
           state = sanitizeState(data.gameState);
           saveGame(true);
         }
+        if (Array.isArray(data.easterEggs)) { applyEggListToState(data.easterEggs); saveGame(true); }
         if (Array.isArray(data.notifications)) data.notifications.forEach(n => showToast(n, '👑'));
         closeModal();
         showToast(mode === 'register' ? `Добро пожаловать, ${authUser.nickname}!` : `С возвращением, ${authUser.nickname}!`, '✅');
@@ -1444,6 +1790,15 @@
             <input id="prof-new-pass" type="password" placeholder="Новый пароль (от 6 символов)" class="w-full px-3 py-2.5 rounded-xl bg-[#141414] border border-[#333333] text-xs text-white outline-none" />
             <input id="prof-conf-pass" type="password" placeholder="Подтвердите новый пароль" class="w-full px-3 py-2.5 rounded-xl bg-[#141414] border border-[#333333] text-xs text-white outline-none" />
             <button onclick="changeMyPassword()" class="w-full py-2.5 rounded-xl btn-gray text-xs font-bold">Обновить пароль</button>
+          </div>
+
+          <!-- Коллекция пасхалок -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-[#8E8E8E]">🗝️ Коллекция пасхалок</div>
+              <span class="text-[11px] font-bold text-[#D4D4D4] tabular-nums">${Object.keys(state.easterEggs || {}).length} / ${EGG_TOTAL}</span>
+            </div>
+            ${renderEggCollectionInline()}
           </div>
 
           <button onclick="logoutAccount()" class="w-full py-3 rounded-xl bg-[#2A1818] border border-[#522A2A] text-red-300 text-xs font-extrabold">
@@ -3796,6 +4151,7 @@
 
           <div class="relative h-48 overflow-hidden border-y border-[#2C2C2C] flex items-end justify-center px-2 pb-2 gap-1">
             ${isW2 ? renderWorld2ForestBackdrop() : renderWorld1CityBackdrop(curZone.level)}
+            ${!isW2 ? `<button onclick="tapSecretCat()" aria-label="." class="absolute bottom-1 right-1 z-20 w-7 h-7 flex items-center justify-center text-[11px] opacity-[0.12] hover:opacity-50 active:opacity-80 transition-opacity">🐈</button>` : ''}
             <div class="relative z-10 flex items-end justify-center gap-1 w-full h-full pt-3">
               ${hired.length > 0 ? hired.map(c => `
                 <div onclick="playCharacterVoice('${c.id}', true)" class="flex-1 h-full flex items-end justify-center cursor-pointer active:scale-95 transition">
@@ -3827,11 +4183,11 @@
               <span class="text-[11px] text-[#9A9A9A]">Для заданий героев</span>
             </div>
             <div class="grid grid-cols-5 gap-1.5 text-center">
-              <div class="bg-[#181818] border border-[#2C2C2C] rounded-xl py-2"><div class="text-sm">🌿</div><div class="text-xs font-bold tabular-nums mt-0.5">${state.resources.venik || 0}</div></div>
-              <div class="bg-[#181818] border border-[#2C2C2C] rounded-xl py-2"><div class="text-sm">🪙</div><div class="text-xs font-bold tabular-nums mt-0.5">${state.resources.gold || 0}</div></div>
-              <div class="bg-[#181818] border border-[#2C2C2C] rounded-xl py-2"><div class="text-sm">🥈</div><div class="text-xs font-bold tabular-nums mt-0.5">${state.resources.silver || 0}</div></div>
-              <div class="bg-[#181818] border border-[#2C2C2C] rounded-xl py-2"><div class="text-sm">🍕</div><div class="text-xs font-bold tabular-nums mt-0.5">${state.resources.pizza || 0}</div></div>
-              <div class="bg-[#181818] border border-[#2C2C2C] rounded-xl py-2"><div class="text-sm">🏡</div><div class="text-xs font-bold tabular-nums mt-0.5">${state.resources.cottage || 0}</div></div>
+              <button onclick="tapSecretElement('venik')" class="bg-[#181818] border border-[#2C2C2C] rounded-xl py-2 active:scale-95 transition"><div class="text-sm">🌿</div><div class="text-xs font-bold tabular-nums mt-0.5">${state.resources.venik || 0}</div></button>
+              <button onclick="tapSecretElement('gold')" class="bg-[#181818] border border-[#2C2C2C] rounded-xl py-2 active:scale-95 transition"><div class="text-sm">🪙</div><div class="text-xs font-bold tabular-nums mt-0.5">${state.resources.gold || 0}</div></button>
+              <button onclick="tapSecretElement('silver')" class="bg-[#181818] border border-[#2C2C2C] rounded-xl py-2 active:scale-95 transition"><div class="text-sm">🥈</div><div class="text-xs font-bold tabular-nums mt-0.5">${state.resources.silver || 0}</div></button>
+              <button onclick="tapSecretElement('pizza')" class="bg-[#181818] border border-[#2C2C2C] rounded-xl py-2 active:scale-95 transition"><div class="text-sm">🍕</div><div class="text-xs font-bold tabular-nums mt-0.5">${state.resources.pizza || 0}</div></button>
+              <button onclick="tapSecretElement('cottage')" class="bg-[#181818] border border-[#2C2C2C] rounded-xl py-2 active:scale-95 transition"><div class="text-sm">🏡</div><div class="text-xs font-bold tabular-nums mt-0.5">${state.resources.cottage || 0}</div></button>
             </div>
           </div>
         ` : ''}
@@ -4345,7 +4701,14 @@
           <div class="bg-[#181818] border border-[#2C2C2C] rounded-xl p-2.5 text-[11px] text-[#B5B5B5] text-center">
             Хранилище: <span class="text-white font-semibold">${storageStatusText}</span>
           </div>
-          <div class="text-[11px] text-[#8E8E8E] text-center">Версия сохранений: v${SAVE_VERSION} · Офлайн-доход: только бизнесы (макс. 3 ч)</div>
+          <div onclick="tapSecretVersion()" class="text-[11px] text-[#8E8E8E] text-center select-none">Версия сохранений: v${SAVE_VERSION} · Офлайн-доход: только бизнесы (макс. 3 ч)</div>
+          <div id="egg-code-box" class="hidden bg-[#141414] border border-[#333333] rounded-xl p-2.5 space-y-1.5">
+            <input id="egg-code-input" type="text" maxlength="24" placeholder="Секретная фраза…" autocomplete="off"
+              onkeydown="if(event.key==='Enter'){ submitSecretCode(this.value); }"
+              class="w-full px-3 py-2 rounded-lg bg-[#111111] border border-[#333333] text-xs text-white outline-none focus:border-white tracking-widest uppercase" />
+            <button onclick="submitSecretCode(document.getElementById('egg-code-input').value)" class="w-full py-1.5 rounded-lg bg-white text-black text-[11px] font-extrabold active:scale-[0.98] transition">Проверить</button>
+            <div id="egg-code-error" class="hidden text-[10px] text-red-400">Не та фраза. Слушай, что говорит Пантера…</div>
+          </div>
         </div>
       `);
     }
@@ -4471,9 +4834,9 @@
           state.world2.money += inc2;
           state.world2.stats.totalEarned = (state.world2.stats.totalEarned || 0) + inc2;
         }
-        state.world2.activeBoosts = state.world2.activeBoosts.filter(b => b.until > now);
+        state.world2.activeBoosts = state.world2.activeBoosts.filter(b => b.until > getServerNow());
       }
-      state.activeBoosts = state.activeBoosts.filter(b => b.until > now);
+      state.activeBoosts = state.activeBoosts.filter(b => b.until > getServerNow());
 
       updateHUD();
       tickCounter++;
@@ -4492,9 +4855,15 @@
 
       const ov = document.getElementById('modal-overlay');
       if (ov) ov.addEventListener('click', (e) => { if (e.target === ov) closeModal(); });
+      const eggOv = document.getElementById('egg-overlay');
+      if (eggOv) eggOv.addEventListener('click', (e) => { if (e.target === eggOv) closeEggOverlay(); });
 
       await loadGame();
       await restoreServerSession();
+      syncServerTime();
+      setInterval(syncServerTime, 30000);
+      updateClockDisplay();
+      setInterval(updateClockDisplay, 250);
       sendPresencePing();
       setInterval(sendPresencePing, 20000);
       initVoicePool();
