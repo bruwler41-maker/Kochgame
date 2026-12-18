@@ -99,6 +99,15 @@ const VALID_W2_ITEMS = [
 app.use(express.json({ limit: '1.5mb' }));
 app.use(express.static(__dirname));
 
+let dbReady = false;
+app.get('/healthz', (req, res) => {
+  res.status(200).json({ ok: true, dbReady });
+});
+app.use('/api', (req, res, next) => {
+  if (!dbReady) return res.status(503).json({ error: 'Сервер запускается. Попробуйте через несколько секунд.' });
+  next();
+});
+
 // =========================================================================
 // 1. ХЕШИРОВАНИЕ ПАРОЛЕЙ (SCRYPT) И ЗАЩИТА ОТ БРУТФОРСА
 // =========================================================================
@@ -3064,14 +3073,21 @@ app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
 });
 
+const server = app.listen(PORT, '0.0.0.0', () => {
+  console.log(`🚀 Сервер «Мобильная игра из Одинцово» запущен на порту ${PORT}`);
+});
+
 initDatabase()
   .then(() => {
+    dbReady = true;
+    console.log('✅ База данных готова к работе');
     setInterval(() => { ensureWeeklyRewardsFinalized().catch(() => {}); }, 60 * 1000);
-    app.listen(PORT, () => {
-      console.log(`🚀 Сервер «Мобильная игра из Одинцово» запущен на порту ${PORT}`);
-    });
   })
   .catch((err) => {
     console.error('❌ Ошибка запуска сервера:', err);
-    process.exit(1);
+    server.close(() => process.exit(1));
   });
+
+process.on('SIGTERM', () => {
+  server.close(() => process.exit(0));
+});
