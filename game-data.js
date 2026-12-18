@@ -99,7 +99,7 @@ const WORLD_BOSSES = {
     title: 'Босс Мира 2',
     photo: 'assets/bosses/boss_w2_pallaich.webp?v=2',
     cost: 100000000000,
-    cooldownMs: 15 * 60 * 1000,
+    cooldownMs: 10 * 60 * 1000,
     desc: 'Управляй Призраком Бахмута и уклоняйся от лазеров из глаз 60 секунд.'
   },
   3: {
@@ -109,7 +109,7 @@ const WORLD_BOSSES = {
     title: 'Босс Мира 3',
     photo: 'assets/bosses/boss_w3_la_suicide.webp?v=2',
     cost: 5000000000000,
-    cooldownMs: 15 * 60 * 1000,
+    cooldownMs: 10 * 60 * 1000,
     desc: 'Пройди 10 волн аркадной перестрелки. На все волны — только 3 промаха.'
   }
 };

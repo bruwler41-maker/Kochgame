@@ -50,6 +50,21 @@
       background-color: #202020; border: 1px solid #303030;
       box-shadow: 0 6px 20px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.05);
     }
+    .boss-card {
+      background: linear-gradient(145deg, #272727 0%, #171717 58%, #1E1E1E 100%);
+      isolation: isolate;
+    }
+    .boss-card-aura {
+      position: absolute; inset: -35%; pointer-events: none; z-index: -1;
+      background:
+        radial-gradient(circle at 18% 12%, rgba(255,255,255,0.13), transparent 52%),
+        radial-gradient(circle at 86% 90%, rgba(255,255,255,0.06), transparent 58%);
+    }
+    @keyframes bossCardGlow {
+      0%, 100% { box-shadow: 0 8px 26px rgba(0,0,0,0.38), inset 0 1px 0 rgba(255,255,255,0.06); }
+      50% { box-shadow: 0 8px 34px rgba(255,255,255,0.13), inset 0 1px 0 rgba(255,255,255,0.14); }
+    }
+    .boss-card-ready { animation: bossCardGlow 2.8s ease-in-out infinite; }
     .portrait-stage {
       background: radial-gradient(circle at 50% 35%, #2E2E2E 0%, #191919 72%, #141414 100%);
     }
@@ -112,7 +127,7 @@
     @keyframes clockNudge { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-2px); } 75% { transform: translateX(2px); } }
     .clock-nudge { animation: clockNudge 0.28s ease; }
     @media (prefers-reduced-motion: reduce) {
-      .egg-overlay-in, .egg-card-in, .egg-rise, .egg-glow, .egg-shimmer, .egg-ring, .egg-spark, .clock-nudge { animation: none !important; }
+      .egg-overlay-in, .egg-card-in, .egg-rise, .egg-glow, .egg-shimmer, .egg-ring, .egg-spark, .clock-nudge, .boss-card-ready { animation: none !important; }
     }
   </style>
 </head>
@@ -893,7 +908,7 @@
         title: 'Босс Мира 2',
         photo: 'assets/bosses/boss_w2_pallaich.webp?v=2',
         cost: 100000000000,
-        cooldownMs: 15 * 60 * 1000,
+        cooldownMs: 10 * 60 * 1000,
         desc: 'Управляй Призраком Бахмута и уклоняйся от лазеров из глаз 60 секунд.',
         conditionText: 'Соберите всех 6 обычных персонажей Мира 2',
         char: { id: 'boss_pallaich', name: 'Паллаич Движухин', photo: 'assets/bosses/boss_w2_pallaich.webp?v=2', baseRarity: 4, baseCost: 0, baseIncome: 200000000, costGrowth: 1, incomeGrowth: 1, bankSeconds: 900, dreamTitle: '👁️ Лазеры из глаз', dreamDesc: 'Побеждённый босс Мира 2. Теперь он в коллекции и приносит доход.', animClass: 'anim-float', skillName: '', skillCooldown: 0, skillDuration: 0, skillBonus: 0, isBoss: true, hasVoice: false, voiceUrl: null }
@@ -905,7 +920,7 @@
         title: 'Босс Мира 3',
         photo: 'assets/bosses/boss_w3_la_suicide.webp?v=2',
         cost: 5000000000000,
-        cooldownMs: 15 * 60 * 1000,
+        cooldownMs: 10 * 60 * 1000,
         desc: 'Пройди 10 волн аркадной перестрелки. На все волны — только 3 промаха.',
         conditionText: 'Соберите всех 5 обычных персонажей Брейново',
         char: { id: 'boss_la_suicide', name: 'Ла Суицид Комбинасьёнэ', photo: 'assets/bosses/boss_w3_la_suicide.webp?v=2', baseRarity: 4, baseCost: 0, baseIncome: 50000000000, costGrowth: 1, incomeGrowth: 1, bankSeconds: 900, dreamTitle: '🎯 Комбинасьёнэ', dreamDesc: 'Финальный босс Брейново. Теперь он в коллекции и приносит доход.', animClass: 'anim-float', skillName: '', skillCooldown: 0, skillDuration: 0, skillBonus: 0, isBoss: true, hasVoice: false, voiceUrl: null }
@@ -1259,6 +1274,10 @@
           const v = Number(merged.bosses[w][k]);
           merged.bosses[w][k] = Number.isFinite(v) ? v : 0;
         });
+        const bossCap = BOSS_DATA[w]?.cooldownMs || 10 * 60 * 1000;
+        if (merged.bosses[w].nextAttemptAt > Date.now() + bossCap) {
+          merged.bosses[w].nextAttemptAt = Date.now() + bossCap;
+        }
       });
 
       // Скины (только мир 1)
@@ -2999,10 +3018,25 @@
                 <select id="adm-ch-world" onchange="updateAdminCharList()" class="px-2.5 py-2 rounded-xl bg-[#111111] border border-[#333333] text-xs text-white">
                   <option value="1">Мир 1</option>
                   <option value="2">Мир 2</option>
+                  <option value="3">Мир 3</option>
                 </select>
                 <select id="adm-ch-id" class="px-2.5 py-2 rounded-xl bg-[#111111] border border-[#333333] text-xs text-white"></select>
               </div>
               <button onclick="adminGiveChar()" class="w-full py-2.5 rounded-xl btn-primary text-xs font-extrabold">Выдать персонажа</button>
+            </div>
+
+            <div class="space-y-2 bg-[#161616] border border-[#2E2E2E] rounded-2xl p-3">
+              <div class="text-xs font-extrabold text-white">👑 Выдать босса</div>
+              <input id="adm-boss-nick" type="text" placeholder="Никнейм игрока" class="w-full px-3 py-2 rounded-xl bg-[#111111] border border-[#333333] text-xs text-white" />
+              <div class="grid grid-cols-2 gap-2">
+                <select id="adm-boss-world" onchange="updateAdminBossList()" class="px-2.5 py-2 rounded-xl bg-[#111111] border border-[#333333] text-xs text-white">
+                  <option value="1">Мир 1</option>
+                  <option value="2">Мир 2</option>
+                  <option value="3">Мир 3</option>
+                </select>
+                <select id="adm-boss-id" class="px-2.5 py-2 rounded-xl bg-[#111111] border border-[#333333] text-xs text-white"></select>
+              </div>
+              <button onclick="adminGiveBoss()" class="w-full py-2.5 rounded-xl btn-primary text-xs font-extrabold">Выдать босса в коллекцию</button>
             </div>
 
             <div class="space-y-2 bg-[#161616] border border-[#2E2E2E] rounded-2xl p-3">
@@ -3014,11 +3048,12 @@
               <select id="adm-del-world" onchange="adminLoadUserCharsForDelete()" class="w-full px-2.5 py-2 rounded-xl bg-[#111111] border border-[#333333] text-xs text-white">
                 <option value="1" ${adminDelState.world === 1 ? 'selected' : ''}>Мир 1 — Одинцово</option>
                 <option value="2" ${adminDelState.world === 2 ? 'selected' : ''}>Мир 2 — Тайна СВО</option>
+                <option value="3" ${adminDelState.world === 3 ? 'selected' : ''}>Мир 3 — Брейново</option>
               </select>
               ${adminDelState.error ? `<div class="text-[11px] text-red-400">${adminDelState.error}</div>` : ''}
               ${adminDelState.user ? `
                 <div class="space-y-1.5 pt-1">
-                  <div class="text-[11px] text-[#A0A0A0]">Игрок: <b class="text-white">${adminDelState.user.nickname}</b> (${adminDelState.world === 2 ? 'Тайна СВО' : 'Одинцово'})</div>
+                  <div class="text-[11px] text-[#A0A0A0]">Игрок: <b class="text-white">${adminDelState.user.nickname}</b> (${adminDelState.world === 2 ? 'Тайна СВО' : adminDelState.world === 3 ? 'Брейново' : 'Одинцово'})</div>
                   ${adminDelState.characters.length === 0 ? `
                     <div class="text-[11px] text-[#8E8E8E] bg-[#111111] border border-[#2A2A2A] rounded-xl p-2.5 text-center">У игрока нет персонажей в этом мире</div>
                   ` : adminDelState.characters.map(ch => `
@@ -3139,7 +3174,7 @@
       `);
 
       if (adminSubTab === 'promos') updateAdminPromoTargets();
-      if (adminSubTab === 'grant') { updateAdminCharList(); updateAdminItemList(); }
+      if (adminSubTab === 'grant') { updateAdminCharList(); updateAdminBossList(); updateAdminItemList(); }
     }
 
     function updateAdminPromoTargets() {
@@ -3160,8 +3195,16 @@
       const world = Number(document.getElementById('adm-ch-world')?.value) || 1;
       const sel = document.getElementById('adm-ch-id');
       if (!sel) return;
-      const list = world === 2 ? WORLD2_CHARACTERS_DATA : CHARACTERS_DATA;
+      const list = world === 2 ? WORLD2_CHARACTERS_DATA : world === 3 ? WORLD3_CHARACTERS_DATA : CHARACTERS_DATA;
       sel.innerHTML = list.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+    }
+
+    function updateAdminBossList() {
+      const world = Number(document.getElementById('adm-boss-world')?.value) || 1;
+      const sel = document.getElementById('adm-boss-id');
+      if (!sel) return;
+      const boss = BOSS_DATA[world];
+      sel.innerHTML = boss ? `<option value="${boss.id}">${boss.name}</option>` : '';
     }
 
     function updateAdminItemList() {
@@ -3219,11 +3262,21 @@
       } catch (e) { showToast(e.message, '❌'); }
     }
 
+    async function adminGiveBoss() {
+      const nickname = document.getElementById('adm-boss-nick')?.value.trim();
+      const world = Number(document.getElementById('adm-boss-world')?.value) || 1;
+      try {
+        const res = await apiFetch('/api/admin/boss', { method: 'POST', body: JSON.stringify({ nickname, world }) });
+        showToast(res.message, '👑');
+      } catch (e) { showToast(e.message, '❌'); }
+    }
+
     async function adminLoadUserCharsForDelete() {
       const nickInput = document.getElementById('adm-del-nick');
       const worldInput = document.getElementById('adm-del-world');
       const nickname = (nickInput ? nickInput.value : adminDelState.nickname).trim();
-      const world = Number(worldInput ? worldInput.value : adminDelState.world) === 2 ? 2 : 1;
+      const worldRaw = Number(worldInput ? worldInput.value : adminDelState.world);
+      const world = [1, 2, 3].includes(worldRaw) ? worldRaw : 1;
       adminDelState.nickname = nickname;
       adminDelState.world = world;
       if (!nickname) {
@@ -3247,7 +3300,7 @@
     }
 
     function openAdminDeleteCharConfirm(nickname, world, charId, charName) {
-      const worldLabel = world === 2 ? 'Мир 2 — Тайна СВО' : 'Мир 1 — Одинцово';
+      const worldLabel = world === 2 ? 'Мир 2 — Тайна СВО' : world === 3 ? 'Мир 3 — Брейново' : 'Мир 1 — Одинцово';
       openModal(`
         <div class="space-y-4">
           <div class="flex items-center justify-between">
@@ -5982,34 +6035,80 @@
       const bank = bossOwned ? Math.max(0, Number(bossState.bank) || 0) : 0;
       const limit = bossOwned ? getCharBankLimit(world, boss.id) : 0;
       const rate = bossOwned ? getCharBankRate(world, boss.id) : 0;
+      const progress = Math.min(100, Math.round((owned / Math.max(1, normals.length)) * 100));
+      const cdPct = cdLeft > 0 ? Math.max(0, Math.min(100, 100 - (cdLeft / Math.max(1, boss.cooldownMs)) * 100)) : 100;
+      const statusBadge = b.defeated
+        ? '<span class="px-2.5 py-1 rounded-xl bg-white text-[#111111] text-[10px] font-black tracking-wide shrink-0">✓ В КОЛЛЕКЦИИ</span>'
+        : canFight
+          ? '<span class="px-2.5 py-1 rounded-xl bg-white text-[#111111] text-[10px] font-black tracking-wide shrink-0">ГОТОВ К БОЮ</span>'
+          : '<span class="px-2.5 py-1 rounded-xl bg-[#181818] border border-[#383838] text-[#BDBDBD] text-[10px] font-bold shrink-0">ИСПЫТАНИЕ</span>';
       return `
-        <div class="ui-card rounded-3xl border ${b.defeated ? 'border-white/70' : 'border-[#303030]'} p-4 space-y-3">
-          <div class="flex items-start justify-between gap-3">
+        <div class="boss-card ui-card rounded-3xl border ${b.defeated ? 'border-white/60' : canFight ? 'border-white/40' : 'border-[#303030]'} p-4 space-y-3 relative overflow-hidden ${canFight ? 'boss-card-ready' : ''}">
+          <div class="boss-card-aura"></div>
+          <div class="relative flex items-start justify-between gap-3">
             <div class="flex items-center gap-3 min-w-0">
-              <div class="w-16 h-20 rounded-2xl bg-[#1B1B1B] border border-[#303030] flex items-center justify-center p-1 shrink-0">
-                <img src="${getCharPhoto(boss.id, world)}" alt="${boss.name}" class="max-h-full max-w-full object-contain">
+              <div class="relative w-20 h-24 rounded-2xl portrait-stage border border-white/15 flex items-center justify-center p-1.5 shrink-0 overflow-hidden">
+                <div class="absolute inset-0 bg-[radial-gradient(circle_at_50%_30%,rgba(255,255,255,0.16),transparent_65%)]"></div>
+                <img src="${getCharPhoto(boss.id, world)}" alt="${boss.name}" class="relative max-h-full max-w-full object-contain char-shadow">
+                ${canFight ? '<div class="absolute bottom-1 left-1 right-1 text-center text-[8px] font-black tracking-[0.16em] uppercase bg-white text-[#111111] rounded-md py-0.5">Готов</div>' : ''}
               </div>
               <div class="min-w-0">
-                <div class="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">${boss.title}</div>
-                <h3 class="text-base font-extrabold text-white">${boss.name}</h3>
-                <p class="text-[11px] text-[#9A9A9A] mt-0.5">${boss.desc}</p>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="text-[9px] font-black uppercase tracking-[0.18em] text-[#8E8E8E]">Испытание босса</span>
+                  ${b.defeated ? '<span class="text-[9px] font-bold text-[#BDBDBD]">✓ пройдено</span>' : ''}
+                </div>
+                <h3 class="text-lg font-black text-white leading-tight mt-0.5">${boss.name}</h3>
+                <div class="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E] mt-0.5">${boss.title}</div>
+                <p class="text-[11px] text-[#A8A8A8] mt-1 leading-snug">${boss.desc}</p>
               </div>
             </div>
-            ${b.defeated ? `<span class="px-2.5 py-1 rounded-xl bg-white text-[#111111] text-[11px] font-black shrink-0">В КОЛЛЕКЦИИ</span>` : ''}
+            ${statusBadge}
           </div>
-          <div class="bg-[#181818] border border-[#2C2C2C] rounded-xl p-2.5 space-y-1 text-[11px]">
-            <div class="flex justify-between"><span class="text-[#9A9A9A]">Персонажи мира</span><span class="font-bold">${owned} / ${normals.length}</span></div>
-            <div class="flex justify-between"><span class="text-[#9A9A9A]">Доступ к боссу</span><span class="font-bold tabular-nums">$${formatNum(cost)}</span></div>
-            ${b.defeated ? `
-              <div class="flex justify-between"><span class="text-[#9A9A9A]">Доход босса</span><span class="font-bold tabular-nums">$${formatNum(rate)}/сек</span></div>
-              <div class="flex justify-between"><span class="text-[#9A9A9A]">Банк босса</span><span class="font-bold tabular-nums">$${formatNum(bank)} / $${formatNum(limit)}</span></div>
-            ` : ''}
+          <div class="relative grid grid-cols-2 gap-2">
+            <div class="rounded-2xl bg-[#141414]/80 border border-[#2C2C2C] p-2.5">
+              <div class="flex items-center justify-between text-[10px] text-[#8E8E8E]">
+                <span>Герои мира</span><span class="font-black text-white tabular-nums">${owned}/${normals.length}</span>
+              </div>
+              <div class="mt-1.5 h-1.5 rounded-full bg-[#2A2A2A] overflow-hidden">
+                <div class="h-full rounded-full bg-white transition-all duration-500" style="width:${progress}%"></div>
+              </div>
+            </div>
+            <div class="rounded-2xl bg-[#141414]/80 border border-[#2C2C2C] p-2.5">
+              <div class="flex items-center justify-between text-[10px] text-[#8E8E8E]">
+                <span>Доступ</span><span class="font-black text-white tabular-nums">$${formatNum(cost)}</span>
+              </div>
+              <div class="mt-1.5 text-[10px] font-semibold ${allOwned ? 'text-[#BDBDBD]' : 'text-[#8E8E8E]'}">
+                ${allOwned ? 'все герои собраны' : `нужно ещё ${normals.length - owned}`}
+              </div>
+            </div>
           </div>
           ${b.defeated ? `
-            <button onclick="collectBank('${boss.id}', ${world})" class="w-full py-3 rounded-2xl btn-primary font-extrabold text-xs">💰 Собрать банк босса</button>
+            <div class="relative grid grid-cols-2 gap-2 text-[11px]">
+              <div class="bg-[#181818]/90 border border-[#2C2C2C] rounded-xl p-2">
+                <div class="text-[10px] text-[#8E8E8E]">Доход босса</div>
+                <div class="font-extrabold text-white tabular-nums">$${formatNum(rate)}/сек</div>
+              </div>
+              <div class="bg-[#181818]/90 border border-[#2C2C2C] rounded-xl p-2">
+                <div class="text-[10px] text-[#8E8E8E]">Банк босса</div>
+                <div class="font-extrabold text-white tabular-nums">$${formatNum(bank)}</div>
+                <div class="text-[9px] text-[#8E8E8E] tabular-nums">из $${formatNum(limit)}</div>
+              </div>
+            </div>
+          ` : cdLeft > 0 ? `
+            <div class="relative bg-[#181818]/90 border border-[#2C2C2C] rounded-xl p-2.5 space-y-1.5">
+              <div class="flex items-center justify-between text-[10px] text-[#8E8E8E]">
+                <span>Перезарядка испытания</span><span class="font-black text-white tabular-nums">${formatCooldown(cdLeft)}</span>
+              </div>
+              <div class="h-1.5 rounded-full bg-[#2A2A2A] overflow-hidden">
+                <div class="h-full rounded-full bg-white/70 transition-all duration-500" style="width:${cdPct}%"></div>
+              </div>
+            </div>
+          ` : ''}
+          ${b.defeated ? `
+            <button onclick="collectBank('${boss.id}', ${world})" class="relative w-full py-3 rounded-2xl btn-primary font-extrabold text-xs">💰 Собрать банк босса</button>
           ` : `
-            <button onclick="startBossBattle(${world})" ${!canFight ? 'disabled' : ''} class="w-full py-3.5 rounded-2xl btn-primary font-extrabold text-sm">
-              ${!allOwned ? `🔒 Сначала соберите всех героев (${owned}/${normals.length})` : cdLeft > 0 ? `⏳ Следующая попытка через ${formatCooldown(cdLeft)}` : (Number(wobj.money) || 0) < cost ? `🔒 Нужно $${formatNum(cost)}` : '⚔️ Начать битву'}
+            <button onclick="startBossBattle(${world})" ${!canFight ? 'disabled' : ''} class="relative w-full py-3.5 rounded-2xl btn-primary font-extrabold text-sm">
+              ${!allOwned ? `🔒 Сначала соберите всех героев (${owned}/${normals.length})` : cdLeft > 0 ? `⏳ Следующая попытка через ${formatCooldown(cdLeft)}` : (Number(wobj.money) || 0) < cost ? `🔒 Нужно $${formatNum(cost)}` : '⚔️ Начать испытание'}
             </button>
           `}
         </div>
@@ -6763,6 +6862,17 @@
     }
 
     // --- БОСС 1: УДЕРЖИ БОГА В ЗОНЕ ---
+    function bossWheelSetPhase(g, phase) {
+      g.phase = phase;
+      g.phaseStart = 0;
+      if (phase === 'calm') {
+        g.rageDelay = 0.8 + Math.random() * 0.9;
+        bossSetControls(`<button disabled class="w-full py-5 rounded-2xl btn-primary text-sm font-black tracking-wider">БОГ ЕЩЁ ДЕРЖИТСЯ...</button>`);
+      } else {
+        bossSetControls(`<button onclick="bossWheelStop()" class="w-full py-5 rounded-2xl btn-primary text-lg font-black tracking-wider">СТОП · ДЕРЖИ БОГА</button>`);
+      }
+    }
+
     function openBossWheel() {
       const g = bossGame;
       const ctx = g.ctx;
@@ -6771,52 +6881,120 @@
       g.stage = 0;
       g.angle = 0;
       g.zoneStart = Math.random() * 360;
-      g.stageStart = 0;
       g.lastTs = 0;
       g.running = true;
+      g.finished = false;
       g.bossImg = new Image();
       g.bossImg.src = BOSS_DATA[1].photo;
-      bossSetControls(`<button onclick="bossWheelStop()" class="w-full py-5 rounded-2xl btn-primary text-lg font-black tracking-wider">СТОП</button>`);
+      bossWheelSetPhase(g, 'calm');
       const draw = (ts) => {
         if (!bossGame || bossGame !== g) return;
         if (!g.lastTs) g.lastTs = ts;
         const dt = Math.min(0.05, (ts - g.lastTs) / 1000);
         g.lastTs = ts;
-        if (!g.stageStart) g.stageStart = ts;
-        const { w, h } = bossCanvasSize();
-        const elapsed = (ts - g.stageStart) / 1000;
+        if (!g.phaseStart) g.phaseStart = ts;
+        const phaseElapsed = (ts - g.phaseStart) / 1000;
+        if (g.phase === 'calm' && phaseElapsed >= g.rageDelay) {
+          bossWheelSetPhase(g, 'rage');
+          g.phaseStart = ts;
+        }
         const stage = Math.min(g.stage, zoneAngles.length - 1);
         const zoneSize = zoneAngles[stage];
         const speed = speeds[stage];
-        if (g.running) g.angle = (g.angle + speed * dt) % 360;
-        ctx.clearRect(0, 0, w, h);
-        ctx.fillStyle = '#0B0B0B'; ctx.fillRect(0, 0, w, h);
+        const rageElapsed = g.phase === 'rage' ? (ts - g.phaseStart) / 1000 : 0;
+        if (g.phase === 'rage' && g.running) g.angle = (g.angle + speed * dt) % 360;
+        const { w, h } = bossCanvasSize();
         const cx = w / 2, cy = h / 2, R = Math.min(w, h) * 0.32;
-        ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fillStyle = '#151515'; ctx.fill();
-        ctx.lineWidth = 2; ctx.strokeStyle = '#2E2E2E'; ctx.stroke();
+        const rage = g.phase === 'rage';
+        const pulse = 0.5 + 0.5 * Math.sin(ts / 170);
+        ctx.clearRect(0, 0, w, h);
+        const bg = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(w, h) * 0.75);
+        bg.addColorStop(0, rage ? '#2A1717' : '#1B1B1B');
+        bg.addColorStop(0.55, '#101010');
+        bg.addColorStop(1, '#090909');
+        ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+        ctx.save();
+        if (rage) ctx.translate(Math.sin(ts / 38) * 1.6, Math.cos(ts / 31) * 1.6);
+        // Внешние кольца
+        ctx.beginPath(); ctx.arc(cx, cy, R + 18, 0, Math.PI * 2);
+        ctx.strokeStyle = rage ? `rgba(255,255,255,${0.18 + pulse * 0.12})` : 'rgba(255,255,255,0.08)';
+        ctx.lineWidth = 1; ctx.stroke();
+        ctx.beginPath(); ctx.arc(cx, cy, R + 8, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.stroke();
+        // Деления
+        for (let i = 0; i < 24; i++) {
+          const a = (i / 24) * Math.PI * 2;
+          const r1 = R + 3, r2 = R + (i % 3 === 0 ? 11 : 7);
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+          ctx.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
+          ctx.strokeStyle = i % 3 === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.10)';
+          ctx.stroke();
+        }
+        // Основа колеса
+        ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2);
+        ctx.fillStyle = '#141414'; ctx.fill();
+        ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,0.16)'; ctx.stroke();
+        // Зона удержания
         const zStart = (g.zoneStart - 90) * Math.PI / 180;
         const zEnd = (g.zoneStart + zoneSize - 90) * Math.PI / 180;
+        const zg = ctx.createRadialGradient(cx, cy, R * 0.15, cx, cy, R);
+        zg.addColorStop(0, rage ? 'rgba(255,255,255,0.98)' : 'rgba(255,255,255,0.72)');
+        zg.addColorStop(1, rage ? 'rgba(255,255,255,0.78)' : 'rgba(255,255,255,0.38)');
         ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, R, zStart, zEnd); ctx.closePath();
-        ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fill();
+        ctx.fillStyle = zg; ctx.fill();
+        ctx.beginPath(); ctx.arc(cx, cy, R - 2, zStart, zEnd);
+        ctx.strokeStyle = rage ? '#FFFFFF' : 'rgba(255,255,255,0.6)'; ctx.lineWidth = rage ? 4 : 2; ctx.stroke();
+        // Портрет Бога
         const img = g.bossImg;
+        const ir = R * 0.58;
+        ctx.beginPath(); ctx.arc(cx, cy, ir + (rage ? 5 + pulse * 3 : 3), 0, Math.PI * 2);
+        ctx.fillStyle = rage ? `rgba(255,255,255,${0.10 + pulse * 0.10})` : 'rgba(255,255,255,0.04)';
+        ctx.fill();
         if (img && img.complete && img.naturalWidth) {
-          const ir = R * 0.6;
           ctx.save();
           ctx.beginPath(); ctx.arc(cx, cy, ir, 0, Math.PI * 2); ctx.clip();
           const iw = ir * 2, ih = iw * (img.naturalHeight / img.naturalWidth);
           ctx.drawImage(img, cx - iw / 2, cy - ih / 2, iw, ih);
           ctx.restore();
-          ctx.beginPath(); ctx.arc(cx, cy, ir, 0, Math.PI * 2);
-          ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2; ctx.stroke();
+        } else {
+          ctx.fillStyle = '#2A2A2A'; ctx.beginPath(); ctx.arc(cx, cy, ir, 0, Math.PI * 2); ctx.fill();
         }
+        ctx.beginPath(); ctx.arc(cx, cy, ir, 0, Math.PI * 2);
+        ctx.strokeStyle = rage ? '#FFFFFF' : 'rgba(255,255,255,0.55)'; ctx.lineWidth = rage ? 3 : 2; ctx.stroke();
+        // Стрелка: спокойно — стоит, при рывке — вращается
         const a = (g.angle - 90) * Math.PI / 180;
         ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R);
-        ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 4; ctx.stroke();
-        ctx.beginPath(); ctx.arc(cx, cy, 6, 0, Math.PI * 2); ctx.fillStyle = '#FFFFFF'; ctx.fill();
-        ctx.fillStyle = '#9A9A9A'; ctx.font = '12px sans-serif'; ctx.textAlign = 'center';
-        ctx.fillText(`Этап ${g.stage + 1} / 5`, cx, cy - R - 18);
-        ctx.fillText(`Осталось ${Math.max(0, 5 - elapsed).toFixed(1)} с`, cx, cy + R + 24);
-        if (elapsed > 5 && g.running) {
+        ctx.strokeStyle = rage ? '#FFFFFF' : 'rgba(255,255,255,0.45)';
+        ctx.lineWidth = rage ? 5 : 3; ctx.lineCap = 'round'; ctx.stroke();
+        ctx.beginPath(); ctx.arc(cx + Math.cos(a) * R, cy + Math.sin(a) * R, rage ? 7 : 4, 0, Math.PI * 2);
+        ctx.fillStyle = rage ? '#FFFFFF' : 'rgba(255,255,255,0.55)'; ctx.fill();
+        ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2); ctx.fillStyle = '#FFFFFF'; ctx.fill();
+        // Этапы
+        const dotsY = cy + R + 40;
+        for (let i = 0; i < 5; i++) {
+          const dx = cx + (i - 2) * 18;
+          ctx.beginPath(); ctx.arc(dx, dotsY, i === g.stage ? 4 : 3, 0, Math.PI * 2);
+          ctx.fillStyle = i < g.stage ? '#FFFFFF' : i === g.stage ? (rage ? '#FFFFFF' : 'rgba(255,255,255,0.65)') : '#3A3A3A';
+          ctx.fill();
+        }
+        // Тексты
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#8E8E8E'; ctx.font = '11px sans-serif';
+        ctx.fillText(`Этап ${g.stage + 1} / 5`, cx, cy - R - 28);
+        if (rage) {
+          ctx.fillStyle = '#FFFFFF'; ctx.font = '900 15px sans-serif';
+          ctx.fillText('БОГ ВЫРЫВАЕТСЯ!', cx, cy + R + 24);
+          ctx.fillStyle = '#C8C8C8'; ctx.font = '11px sans-serif';
+          ctx.fillText(`Осталось ${Math.max(0, 5 - rageElapsed).toFixed(1)} с`, cx, cy + R + 40 + 24);
+        } else {
+          ctx.fillStyle = '#BDBDBD'; ctx.font = '700 12px sans-serif';
+          ctx.fillText('Бог спокоен', cx, cy + R + 24);
+          ctx.fillStyle = '#8E8E8E'; ctx.font = '11px sans-serif';
+          ctx.fillText(`Рывок через ${Math.max(0, g.rageDelay - phaseElapsed).toFixed(1)} с`, cx, cy + R + 40 + 24);
+        }
+        ctx.restore();
+        if (rage && rageElapsed > 5 && g.running) {
           g.running = false;
           g.finished = true;
           finishBossBattle(1, false);
@@ -6830,6 +7008,10 @@
     function bossWheelStop() {
       const g = bossGame;
       if (!g || !g.running) return;
+      if (g.phase !== 'rage') {
+        showToast('Бог ещё не вырвался — дождись рывка', '⏳');
+        return;
+      }
       const zoneAngles = [90, 75, 60, 45, 32];
       const zoneSize = zoneAngles[Math.min(g.stage, zoneAngles.length - 1)];
       const diff = ((g.angle - g.zoneStart) % 360 + 360) % 360;
@@ -6843,8 +7025,8 @@
         }
         g.angle = 0;
         g.zoneStart = Math.random() * 360;
-        g.stageStart = 0;
         g.lastTs = 0;
+        bossWheelSetPhase(g, 'calm');
         playSound('buy');
       } else {
         g.running = false;
