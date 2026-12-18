@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const path = require('path');
 const fs = require('fs');
 const { Pool } = require('pg');
+const GAME_DATA = require('./game-data');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -361,6 +362,55 @@ async function ensureAdminAccount() {
 // =========================================================================
 // 3. ПРИМЕНЕНИЕ СЕРВЕРНЫХ ПАТЧЕЙ (ВЫДАЧА/СНЯТИЕ ОТ АДМИНА И ПРОМОКОДЫ)
 // =========================================================================
+function createBossesDefault() {
+  const out = {};
+  [1, 2, 3].forEach(w => {
+    out[w] = { defeated: false, defeatedAt: 0, nextAttemptAt: 0, attemptAt: 0, attempts: 0, wins: 0 };
+  });
+  return out;
+}
+
+function createWorld3ChallengesDefault() {
+  const out = {};
+  ['w3_ch_kochitos', 'w3_ch_patronus', 'w3_ch_timodzhons', 'w3_ch_balerina', 'w3_ch_panterina'].forEach(id => {
+    out[id] = { nextAvailableAt: 0, bestScore: 0, wins: 0, history: [] };
+  });
+  return out;
+}
+
+function createWorld3Default() {
+  return {
+    money: 1000000000,
+    xp: 0,
+    playerLevel: 1,
+    chars: {},
+    businesses: {},
+    inventory: {},
+    caseHistory: [],
+    permCaseBonus: 0,
+    activeBoosts: [],
+    stats: { totalEarned: 0, casesOpened: 0 },
+    challenges: createWorld3ChallengesDefault(),
+    completedQuests: []
+  };
+}
+
+function createSkinsDefault() {
+  return { owned: [], equipped: {} };
+}
+
+function ensureWorldBanks(worldObj, worldNum) {
+  if (!worldObj || typeof worldObj !== 'object') return;
+  if (!worldObj.chars || typeof worldObj.chars !== 'object') worldObj.chars = {};
+  const list = GAME_DATA.WORLD_CHARACTERS[worldNum] || [];
+  list.forEach(c => {
+    const cs = worldObj.chars[c.id];
+    if (!cs || typeof cs !== 'object') return;
+    if (!Number.isFinite(Number(cs.bank))) cs.bank = 0;
+    if (!Number.isFinite(Number(cs.bankAt)) || Number(cs.bankAt) <= 0) cs.bankAt = Date.now();
+  });
+}
+
 function ensureStateSkeleton(gs) {
   const s = (gs && typeof gs === 'object') ? { ...gs } : {};
   if (!Number.isFinite(Number(s.money))) s.money = 120;
@@ -371,6 +421,70 @@ function ensureStateSkeleton(gs) {
   if (!Number.isFinite(Number(s.world2.money))) s.world2.money = 250;
   if (!s.world2.chars || typeof s.world2.chars !== 'object') s.world2.chars = {};
   if (!s.world2.inventory || typeof s.world2.inventory !== 'object') s.world2.inventory = {};
+  s.world2Unlocked = Boolean(s.world2Unlocked);
+
+  if (!s.world3 || typeof s.world3 !== 'object') s.world3 = createWorld3Default();
+  if (!Number.isFinite(Number(s.world3.money))) s.world3.money = 1000000000;
+  if (!s.world3.chars || typeof s.world3.chars !== 'object') s.world3.chars = {};
+  if (!s.world3.businesses || typeof s.world3.businesses !== 'object') s.world3.businesses = {};
+  if (!s.world3.inventory || typeof s.world3.inventory !== 'object') s.world3.inventory = {};
+  if (!s.world3.challenges || typeof s.world3.challenges !== 'object') s.world3.challenges = createWorld3ChallengesDefault();
+  const w3ChDefaults = createWorld3ChallengesDefault();
+  Object.keys(w3ChDefaults).forEach(id => {
+    if (!s.world3.challenges[id] || typeof s.world3.challenges[id] !== 'object') {
+      s.world3.challenges[id] = w3ChDefaults[id];
+    } else {
+      s.world3.challenges[id] = { ...w3ChDefaults[id], ...s.world3.challenges[id] };
+      if (!Array.isArray(s.world3.challenges[id].history)) s.world3.challenges[id].history = [];
+    }
+  });
+  if (!Array.isArray(s.world3.completedQuests)) s.world3.completedQuests = [];
+  s.world3Unlocked = Boolean(s.world3Unlocked);
+
+  if (!s.bosses || typeof s.bosses !== 'object') s.bosses = createBossesDefault();
+  [1, 2, 3].forEach(w => {
+    if (!s.bosses[w] || typeof s.bosses[w] !== 'object') s.bosses[w] = createBossesDefault()[w];
+    else s.bosses[w] = { ...createBossesDefault()[w], ...s.bosses[w] };
+  });
+
+  // Побеждённый босс всегда остаётся в коллекции, даже если старый клиент
+  // прислал состояние без его персонажа.
+  [1, 2, 3].forEach(world => {
+    if (!s.bosses[world]?.defeated) return;
+    const boss = getBossCharData(world);
+    const w = getWorldObj(s, world);
+    if (!boss || !w) return;
+    if (!w.chars || typeof w.chars !== 'object') w.chars = {};
+    if (!w.chars[boss.id] || (Number(w.chars[boss.id].level) || 0) <= 0) {
+      w.chars[boss.id] = {
+        level: 1, rarity: Number(boss.rarity) || 4,
+        skillReadyAt: 0, skillActiveUntil: 0,
+        bank: 0, bankAt: Date.now()
+      };
+    }
+  });
+
+  if (!s.skins || typeof s.skins !== 'object') s.skins = createSkinsDefault();
+  if (!Array.isArray(s.skins.owned)) s.skins.owned = [];
+  if (!s.skins.equipped || typeof s.skins.equipped !== 'object') s.skins.equipped = {};
+  s.skins.owned = s.skins.owned.filter(id => GAME_DATA.SKINS.some(x => x.id === id));
+
+  [s, s.world2, s.world3].forEach(w => {
+    if (!w || !w.chars || typeof w.chars !== 'object') return;
+    Object.values(w.chars).forEach(cs => {
+      if (!cs || typeof cs !== 'object') return;
+      const r = Number(cs.rarity);
+      if (Number.isFinite(r) && r > 4) {
+        if (!(Number(cs.rarityMult) > 0)) cs.rarityMult = GAME_DATA.RARITY_MULT[r] || GAME_DATA.RARITY_MULT[4];
+        cs.rarity = 4;
+      }
+      if (Number(cs.rarityMult) > 0) cs.rarityMult = Number(cs.rarityMult);
+    });
+  });
+
+  ensureWorldBanks(s, 1);
+  if (s.world2Unlocked) ensureWorldBanks(s.world2, 2);
+  if (s.world3Unlocked) ensureWorldBanks(s.world3, 3);
   return s;
 }
 
@@ -414,6 +528,10 @@ function applyPatchToState(rawState, patch) {
           },
           stats: { totalEarned: 0, casesOpened: 0 }
         },
+        world3Unlocked: false,
+        world3: createWorld3Default(),
+        bosses: createBossesDefault(),
+        skins: createSkinsDefault(),
         lastSavedAt: Date.now()
       },
       note
@@ -424,37 +542,33 @@ function applyPatchToState(rawState, patch) {
     const amt = Number(patch.amount) || 0;
     if (patch.world === 2) {
       s.world2.money = Math.max(0, (Number(s.world2.money) || 0) + amt);
+    } else if (patch.world === 3) {
+      s.world3.money = Math.max(0, (Number(s.world3.money) || 0) + amt);
     } else {
       s.money = Math.max(0, (Number(s.money) || 0) + amt);
     }
   } else if (patch.type === 'char') {
     const cid = patch.charId;
-    if (patch.world === 2) {
-      if (!s.world2.chars[cid]) s.world2.chars[cid] = { level: 0, rarity: 0, skillReadyAt: 0, skillActiveUntil: 0 };
-      if ((s.world2.chars[cid].level || 0) <= 0) s.world2.chars[cid].level = 1;
-    } else {
-      if (!s.chars[cid]) s.chars[cid] = { level: 0, rarity: 1, skillReadyAt: 0, skillActiveUntil: 0 };
-      if ((s.chars[cid].level || 0) <= 0) s.chars[cid].level = 1;
-    }
+    const target = patch.world === 2 ? s.world2 : patch.world === 3 ? s.world3 : s;
+    const defRarity = patch.world === 2 ? 0 : 1;
+    if (!target.chars[cid]) target.chars[cid] = { level: 0, rarity: defRarity, skillReadyAt: 0, skillActiveUntil: 0, bank: 0, bankAt: Date.now() };
+    if ((target.chars[cid].level || 0) <= 0) target.chars[cid].level = 1;
   } else if (patch.type === 'remove_char') {
     const cid = patch.charId;
-    if (patch.world === 2) {
-      if (s.world2.chars[cid]) {
-        s.world2.chars[cid].level = 0;
-        s.world2.chars[cid].skillReadyAt = 0;
-        s.world2.chars[cid].skillActiveUntil = 0;
-      }
-    } else {
-      if (s.chars[cid]) {
-        s.chars[cid].level = 0;
-        s.chars[cid].skillReadyAt = 0;
-        s.chars[cid].skillActiveUntil = 0;
-      }
+    const target = patch.world === 2 ? s.world2 : patch.world === 3 ? s.world3 : s;
+    if (target.chars[cid]) {
+      target.chars[cid].level = 0;
+      target.chars[cid].skillReadyAt = 0;
+      target.chars[cid].skillActiveUntil = 0;
+      target.chars[cid].bank = 0;
+      target.chars[cid].bankAt = Date.now();
     }
   } else if (patch.type === 'item') {
     const qty = Math.max(1, Math.floor(Number(patch.amount) || 1));
     if (patch.world === 2) {
       s.world2.inventory[patch.itemId] = (s.world2.inventory[patch.itemId] || 0) + qty;
+    } else if (patch.world === 3) {
+      s.world3.inventory[patch.itemId] = (s.world3.inventory[patch.itemId] || 0) + qty;
     } else {
       s.inventory[patch.itemId] = (s.inventory[patch.itemId] || 0) + qty;
     }
@@ -485,6 +599,410 @@ function extractBalances(gs) {
     w1: Math.max(0, Number(s.money) || 0),
     w2: Math.max(0, Number(s.world2?.money) || 0)
   };
+}
+
+// =========================================================================
+// 3.3. БАНКИ ПЕРСОНАЖЕЙ (СЕРВЕРНЫЙ УЧЁТ, ЗАЩИТА ОТ ДУБЛИРОВАНИЯ)
+// =========================================================================
+function getWorldObj(s, world) {
+  if (world === 1) return s;
+  if (world === 2) return s.world2;
+  if (world === 3) return s.world3;
+  return null;
+}
+
+function getWorldMoney(s, world) {
+  const w = getWorldObj(s, world);
+  return Math.max(0, Number(w?.money) || 0);
+}
+
+function getPermanentMultiplier(s, world) {
+  const w = getWorldObj(s, world);
+  if (!w) return 1;
+  let add = Math.max(0, (Number(w.playerLevel) || 1) - 1) * 0.03 + (Number(w.permCaseBonus) || 0);
+  if (world === 1) {
+    (Array.isArray(s.achievements) ? s.achievements : []).forEach(id => { add += GAME_DATA.ACHIEVEMENT_BONUS[id] || 0; });
+    Object.entries(GAME_DATA.WORLD_ITEMS_BONUS[1]).forEach(([id, bonus]) => {
+      if ((Number(s.inventory?.[id]) || 0) > 0) add += bonus;
+    });
+  } else if (world === 2) {
+    Object.entries(GAME_DATA.WORLD_ITEMS_BONUS[2]).forEach(([id, bonus]) => {
+      if ((Number(w.inventory?.[id]) || 0) > 0) add += bonus;
+    });
+  } else if (world === 3) {
+    Object.entries(GAME_DATA.WORLD_ITEMS_BONUS[3] || {}).forEach(([id, bonus]) => {
+      if ((Number(w.inventory?.[id]) || 0) > 0) add += bonus;
+    });
+  }
+  return 1 + add;
+}
+
+function getTemporaryMultiplier(s, world, nowMs) {
+  const w = getWorldObj(s, world);
+  if (!w) return 1;
+  let add = 0;
+  (GAME_DATA.WORLD_CHARACTERS[world] || []).forEach(c => {
+    const cs = w.chars?.[c.id];
+    if (cs && (Number(cs.skillActiveUntil) || 0) > nowMs) add += Number(c.skillBonus) || 0;
+  });
+  const boosts = world === 1 ? (s.activeBoosts || []) : (w.activeBoosts || []);
+  (Array.isArray(boosts) ? boosts : []).forEach(b => {
+    if ((Number(b.until) || 0) > nowMs) add += Number(b.bonus) || 0;
+  });
+  return 1 + add;
+}
+
+function getCharRate(c, cs, permMult, tempMult, weeklyMult) {
+  const level = Math.floor(Number(cs.level) || 0);
+  if (level <= 0) return 0;
+  const rarity = Math.min(GAME_DATA.RARITY_MULT.length - 1, Math.max(0, Math.floor(Number(cs.rarity ?? c.rarity) || 0)));
+  const legacyMult = Number(cs.rarityMult);
+  const rarityMult = Number.isFinite(legacyMult) && legacyMult > 0 ? legacyMult : GAME_DATA.RARITY_MULT[rarity];
+  const base = c.baseIncome * Math.pow(c.incomeGrowth, level - 1) * rarityMult * GAME_DATA.CHAR_INCOME_WEIGHT;
+  return Math.max(0, base * permMult * tempMult * weeklyMult);
+}
+
+function getBankLimit(rate, c) {
+  return Math.max(100, rate * (Number(c.bankSeconds) || 600));
+}
+
+function accrueWorldBanks(s, world, nowMs, weeklyMult = 1, maxElapsedSec = 60) {
+  const w = getWorldObj(s, world);
+  if (!w || !w.chars) return 0;
+  const perm = getPermanentMultiplier(s, world);
+  const temp = getTemporaryMultiplier(s, world, nowMs);
+  let changed = 0;
+  (GAME_DATA.WORLD_CHARACTERS[world] || []).forEach(c => {
+    const cs = w.chars[c.id];
+    if (!cs || (Number(cs.level) || 0) <= 0) return;
+    if (!Number.isFinite(Number(cs.bank))) cs.bank = 0;
+    if (!Number.isFinite(Number(cs.bankAt)) || Number(cs.bankAt) <= 0) cs.bankAt = nowMs;
+    const rate = getCharRate(c, cs, perm, temp, weeklyMult);
+    if (rate <= 0) { cs.bankAt = nowMs; return; }
+    const limit = getBankLimit(rate, c);
+    if (Number(cs.bank) < limit) {
+      const elapsed = Math.max(0, Math.min(maxElapsedSec, (nowMs - Number(cs.bankAt)) / 1000));
+      cs.bank = Math.min(limit, Number(cs.bank) + rate * elapsed);
+      changed++;
+    }
+    cs.bankAt = nowMs;
+  });
+  return changed;
+}
+
+function accrueAllBanks(s, nowMs, weekly) {
+  const w1 = weekly?.active?.[1]?.multiplier || 1;
+  const w2 = weekly?.active?.[2]?.multiplier || 1;
+  accrueWorldBanks(s, 1, nowMs, w1, 60);
+  if (s.world2Unlocked) accrueWorldBanks(s, 2, nowMs, w2, 60);
+  if (s.world3Unlocked) accrueWorldBanks(s, 3, nowMs, 1, 60);
+}
+
+// Персонажи не зарабатывают офлайн: при загрузке профиля банки начинают
+// копиться заново с текущего момента, уже накопленное сохраняется.
+function resetBankClocks(s, nowMs) {
+  [1, 2, 3].forEach(world => {
+    const w = getWorldObj(s, world);
+    if (!w || !w.chars || typeof w.chars !== 'object') return;
+    Object.values(w.chars).forEach(cs => {
+      if (cs && typeof cs === 'object') cs.bankAt = nowMs;
+    });
+  });
+}
+
+// Переносит серверные банки в присланное клиентом состояние и обнуляет
+// попытки клиента «дорисовать» банк. Новые/прокачанные персонажи начинают
+// копить с текущего момента, без ретроактивного начисления.
+function mergeServerBanks(prevState, newState, nowMs) {
+  const worlds = [1];
+  if (newState.world2Unlocked) worlds.push(2);
+  if (newState.world3Unlocked) worlds.push(3);
+  worlds.forEach(world => {
+    const pw = getWorldObj(prevState, world);
+    const nw = getWorldObj(newState, world);
+    if (!nw) return;
+    if (!nw.chars || typeof nw.chars !== 'object') nw.chars = {};
+    (GAME_DATA.WORLD_CHARACTERS[world] || []).forEach(c => {
+      const nc = nw.chars[c.id];
+      if (!nc || typeof nc !== 'object') return;
+      const pc = pw?.chars?.[c.id];
+      const pl = Number(pc?.level) || 0;
+      const nl = Number(nc.level) || 0;
+      if (nl <= 0) { nc.bank = 0; nc.bankAt = nowMs; return; }
+      if (pl <= 0 || !Number.isFinite(Number(pc?.bank))) { nc.bank = 0; nc.bankAt = nowMs; return; }
+      const prevBank = Math.max(0, Number(pc.bank) || 0);
+      const clientBank = Math.max(0, Number(nc.bank) || 0);
+      // Клиент может только уменьшить банк (сбор), но не дорисовать его.
+      // Если банк уменьшен — значит, сбор прошёл офлайн; не выдаём его повторно.
+      const collectedOffline = nl === pl && clientBank < prevBank;
+      nc.bank = Math.min(prevBank, clientBank);
+      nc.bankAt = collectedOffline ? nowMs : (nl === pl ? (Number(pc.bankAt) || nowMs) : nowMs);
+    });
+  });
+}
+
+// Старый клиент (или частичное сохранение) не должен откатывать прогресс:
+// уровни, открытые миры, побеждённых боссов, скины и достижения только растут.
+function hasMeaningfulProgress(s) {
+  if (!s || typeof s !== 'object') return false;
+  if ((Number(s.money) || 0) > 120) return true;
+  if ((Number(s.xp) || 0) > 0 || (Number(s.playerLevel) || 1) > 1) return true;
+  if (Object.values(s.chars || {}).some(c => (Number(c && c.level) || 0) > 0)) return true;
+  if (Object.values(s.businesses || {}).some(b => (Number(b && b.level) || 0) > 0)) return true;
+  if (s.world2Unlocked || s.world3Unlocked) return true;
+  if (Array.isArray(s.achievements) && s.achievements.length) return true;
+  if (Array.isArray(s.completedQuests) && s.completedQuests.length) return true;
+  if (Object.keys(s.inventory || {}).length) return true;
+  const w2 = s.world2 || {};
+  if ((Number(w2.money) || 0) > 250) return true;
+  if (Object.values(w2.chars || {}).some(c => (Number(c && c.level) || 0) > 0)) return true;
+  if (Object.values(w2.businesses || {}).some(b => (Number(b && b.level) || 0) > 0)) return true;
+  const w3 = s.world3 || {};
+  if ((Number(w3.money) || 0) > 1000000000) return true;
+  if (Object.values(w3.chars || {}).some(c => (Number(c && c.level) || 0) > 0)) return true;
+  if (Object.values(w3.businesses || {}).some(b => (Number(b && b.level) || 0) > 0)) return true;
+  if (Object.values(s.bosses || {}).some(b => b && b.defeated)) return true;
+  if (s.skins && Array.isArray(s.skins.owned) && s.skins.owned.length) return true;
+  return false;
+}
+
+function mergeProgressFromPrev(prevState, newState, incoming) {
+  if (!prevState || !newState) return;
+  if (!hasMeaningfulProgress(newState) && hasMeaningfulProgress(prevState)) {
+    newState.money = Math.max(0, Number(prevState.money) || 0);
+    if (newState.world2 && prevState.world2) newState.world2.money = Math.max(0, Number(prevState.world2.money) || 0);
+    if (newState.world3 && prevState.world3) newState.world3.money = Math.max(0, Number(prevState.world3.money) || 0);
+  }
+  if (prevState.world2Unlocked) newState.world2Unlocked = true;
+  if (prevState.world3Unlocked) newState.world3Unlocked = true;
+  // Старый клиент может не знать о побеждённом боссе — не теряем его персонажа.
+  [1, 2, 3].forEach(world => {
+    if (!prevState.bosses?.[world]?.defeated) return;
+    const bossId = GAME_DATA.WORLD_BOSSES[world]?.id;
+    const pw = getWorldObj(prevState, world);
+    const nw = getWorldObj(newState, world);
+    if (bossId && pw?.chars?.[bossId] && nw && (!nw.chars || typeof nw.chars !== 'object')) nw.chars = {};
+    if (bossId && pw?.chars?.[bossId] && nw && !nw.chars[bossId]) nw.chars[bossId] = { ...pw.chars[bossId] };
+  });
+  if (incoming && incoming.money === undefined && Number.isFinite(Number(prevState.money))) {
+    newState.money = Number(prevState.money);
+  }
+
+  if (incoming && incoming.world2 === undefined && prevState.world2) {
+    newState.world2 = prevState.world2;
+  } else if (incoming && incoming.world2 && incoming.world2.money === undefined && prevState.world2) {
+    newState.world2.money = Number(prevState.world2.money) || 0;
+  }
+  if (incoming && incoming.world3 === undefined && prevState.world3) {
+    newState.world3 = prevState.world3;
+  } else if (incoming && incoming.world3 && incoming.world3.money === undefined && prevState.world3) {
+    newState.world3.money = Number(prevState.world3.money) || 0;
+  }
+  if (incoming && incoming.bosses === undefined && prevState.bosses) {
+    newState.bosses = prevState.bosses;
+  }
+  if (incoming && incoming.skins === undefined && prevState.skins) {
+    newState.skins = prevState.skins;
+  }
+
+  const mergeCharMap = (prevChars, nextChars) => {
+    if (!nextChars || typeof nextChars !== 'object') nextChars = {};
+    Object.keys(prevChars || {}).forEach(id => {
+      const p = prevChars[id];
+      const n = nextChars[id];
+      if (!p || typeof p !== 'object') return;
+      if (!n || typeof n !== 'object') {
+        nextChars[id] = { ...p };
+        return;
+      }
+      n.level = Math.max(Number(n.level) || 0, Number(p.level) || 0);
+      if (!Number.isFinite(Number(n.rarity))) n.rarity = p.rarity;
+      if (!Number.isFinite(Number(n.bank))) n.bank = Number(p.bank) || 0;
+      if (!Number.isFinite(Number(n.bankAt)) || Number(n.bankAt) <= 0) n.bankAt = Number(p.bankAt) || Date.now();
+    });
+    return nextChars;
+  };
+  const mergeBizMap = (prevBiz, nextBiz) => {
+    if (!nextBiz || typeof nextBiz !== 'object') nextBiz = {};
+    Object.keys(prevBiz || {}).forEach(id => {
+      const p = prevBiz[id];
+      const n = nextBiz[id];
+      if (!p || typeof p !== 'object') return;
+      if (!n || typeof n !== 'object') {
+        nextBiz[id] = { ...p };
+        return;
+      }
+      n.level = Math.max(Number(n.level) || 0, Number(p.level) || 0);
+      const upgrades = Array.from(new Set([...(Array.isArray(p.upgrades) ? p.upgrades : []), ...(Array.isArray(n.upgrades) ? n.upgrades : [])]));
+      n.upgrades = upgrades;
+    });
+    return nextBiz;
+  };
+
+  newState.chars = mergeCharMap(prevState.chars, newState.chars);
+  newState.businesses = mergeBizMap(prevState.businesses, newState.businesses);
+  if (prevState.world2) {
+    if (!newState.world2 || typeof newState.world2 !== 'object') newState.world2 = {};
+    newState.world2.chars = mergeCharMap(prevState.world2.chars, newState.world2.chars);
+    newState.world2.businesses = mergeBizMap(prevState.world2.businesses, newState.world2.businesses);
+    if (!newState.world2.challenges || typeof newState.world2.challenges !== 'object') {
+      newState.world2.challenges = {};
+    }
+    ['lopata', 'prizrak'].forEach(k => {
+      const p = prevState.world2.challenges?.[k];
+      if (!p || typeof p !== 'object') return;
+      const n = newState.world2.challenges[k];
+      if (!n || typeof n !== 'object') {
+        newState.world2.challenges[k] = { ...p };
+        return;
+      }
+      n.nextAvailableAt = Math.max(Number(n.nextAvailableAt) || 0, Number(p.nextAvailableAt) || 0);
+      n.bestScore = Math.max(Number(n.bestScore) || 0, Number(p.bestScore) || 0);
+    });
+  }
+  if (prevState.world3) {
+    if (!newState.world3 || typeof newState.world3 !== 'object') newState.world3 = {};
+    newState.world3.chars = mergeCharMap(prevState.world3.chars, newState.world3.chars);
+    newState.world3.businesses = mergeBizMap(prevState.world3.businesses, newState.world3.businesses);
+    if (!newState.world3.inventory || typeof newState.world3.inventory !== 'object') {
+      newState.world3.inventory = { ...(prevState.world3.inventory || {}) };
+    }
+    newState.world3.permCaseBonus = Math.max(Number(newState.world3.permCaseBonus) || 0, Number(prevState.world3.permCaseBonus) || 0);
+    if (!newState.world3.challenges || typeof newState.world3.challenges !== 'object') {
+      newState.world3.challenges = {};
+    }
+    ['w3_ch_kochitos', 'w3_ch_patronus', 'w3_ch_timodzhons', 'w3_ch_balerina', 'w3_ch_panterina'].forEach(k => {
+      const p = prevState.world3.challenges?.[k];
+      if (!p || typeof p !== 'object') return;
+      const n = newState.world3.challenges[k];
+      if (!n || typeof n !== 'object') {
+        newState.world3.challenges[k] = { ...p };
+        return;
+      }
+      n.nextAvailableAt = Math.max(Number(n.nextAvailableAt) || 0, Number(p.nextAvailableAt) || 0);
+      n.bestScore = Math.max(Number(n.bestScore) || 0, Number(p.bestScore) || 0);
+      n.wins = Math.max(Number(n.wins) || 0, Number(p.wins) || 0);
+      const ph = Array.isArray(p.history) ? p.history : [];
+      const nh = Array.isArray(n.history) ? n.history : [];
+      const seenHistory = new Set();
+      n.history = [...nh, ...ph].filter(h => {
+        const key = `${h && h.at}|${h && h.success}|${h && h.score}|${h && h.reward}`;
+        if (seenHistory.has(key)) return false;
+        seenHistory.add(key);
+        return true;
+      }).slice(0, 10);
+    });
+    const prevQuests = Array.isArray(prevState.world3.completedQuests) ? prevState.world3.completedQuests : [];
+    const newQuests = Array.isArray(newState.world3.completedQuests) ? newState.world3.completedQuests : [];
+    newState.world3.completedQuests = Array.from(new Set([...prevQuests, ...newQuests]));
+  }
+
+  if (!newState.bosses || typeof newState.bosses !== 'object') newState.bosses = {};
+  [1, 2, 3].forEach(w => {
+    const pb = prevState.bosses?.[w];
+    if (!pb || typeof pb !== 'object') return;
+    const nb = newState.bosses[w];
+    if (!nb || typeof nb !== 'object') { newState.bosses[w] = { ...pb }; return; }
+    if (pb.defeated) {
+      nb.defeated = true;
+      nb.defeatedAt = Number(pb.defeatedAt) || Number(nb.defeatedAt) || 0;
+      nb.wins = Math.max(Number(pb.wins) || 0, Number(nb.wins) || 0);
+    }
+  });
+
+  if (!newState.skins || typeof newState.skins !== 'object') newState.skins = {};
+  const prevOwned = Array.isArray(prevState.skins?.owned) ? prevState.skins.owned : [];
+  const nextOwned = Array.isArray(newState.skins.owned) ? newState.skins.owned : [];
+  newState.skins.owned = Array.from(new Set([...prevOwned, ...nextOwned]));
+  const incomingSkins = incoming && incoming.skins && typeof incoming.skins === 'object';
+  if (!newState.skins.equipped || typeof newState.skins.equipped !== 'object' || !incomingSkins || incoming.skins.equipped === undefined) {
+    newState.skins.equipped = { ...(prevState.skins?.equipped || {}) };
+  }
+
+  ['achievements', 'completedQuests'].forEach(k => {
+    const prev = Array.isArray(prevState[k]) ? prevState[k] : [];
+    const next = Array.isArray(newState[k]) ? newState[k] : [];
+    newState[k] = Array.from(new Set([...prev, ...next]));
+  });
+  newState.playerLevel = Math.max(Number(prevState.playerLevel) || 1, Number(newState.playerLevel) || 1);
+  if (prevState.world2 && newState.world2) newState.world2.playerLevel = Math.max(Number(prevState.world2.playerLevel) || 1, Number(newState.world2.playerLevel) || 1);
+  if (prevState.world3 && newState.world3) newState.world3.playerLevel = Math.max(Number(prevState.world3.playerLevel) || 1, Number(newState.world3.playerLevel) || 1);
+  if (prevState.stats && newState.stats) {
+    newState.stats.totalEarned = Math.max(Number(prevState.stats.totalEarned) || 0, Number(newState.stats.totalEarned) || 0);
+  }
+}
+
+function reapplyRemoveCharPatches(s, patches, nowMs) {
+  (patches || []).forEach(p => {
+    if (!p || p.type !== 'remove_char') return;
+    const target = p.world === 2 ? s.world2 : p.world === 3 ? s.world3 : s;
+    const cs = target?.chars?.[p.charId];
+    if (cs) {
+      cs.level = 0;
+      cs.skillReadyAt = 0;
+      cs.skillActiveUntil = 0;
+      cs.bank = 0;
+      cs.bankAt = nowMs;
+    }
+  });
+}
+
+function collectBanks(s, world, charId, nowMs, weeklyMult = 1) {
+  const w = getWorldObj(s, world);
+  if (!w) return { collected: 0, count: 0 };
+  accrueWorldBanks(s, world, nowMs, weeklyMult, 60);
+  const ids = charId
+    ? [charId]
+    : (GAME_DATA.WORLD_CHARACTERS[world] || []).map(c => c.id);
+  let collected = 0;
+  let count = 0;
+  ids.forEach(id => {
+    const cs = w.chars?.[id];
+    if (!cs || (Number(cs.level) || 0) <= 0) return;
+    const amt = Math.floor(Math.max(0, Number(cs.bank) || 0));
+    if (amt > 0) {
+      w.money = Math.max(0, Number(w.money) || 0) + amt;
+      cs.bank = Math.max(0, Number(cs.bank) - amt);
+      collected += amt;
+      count++;
+    } else {
+      cs.bank = Math.max(0, Number(cs.bank) || 0);
+    }
+    cs.bankAt = nowMs;
+  });
+  if (collected > 0) {
+    if (!w.stats || typeof w.stats !== 'object') w.stats = {};
+    w.stats.totalEarned = (Number(w.stats.totalEarned) || 0) + collected;
+  }
+  return { collected, count };
+}
+
+function allNormalCharsOwned(s, world) {
+  const w = getWorldObj(s, world);
+  if (!w) return false;
+  const list = (GAME_DATA.WORLD_CHARACTERS[world] || []).filter(c => !c.isBoss);
+  return list.length > 0 && list.every(c => (Number(w.chars?.[c.id]?.level) || 0) > 0);
+}
+
+function getBossCharData(world) {
+  return (GAME_DATA.WORLD_CHARACTERS[world] || []).find(c => c.isBoss) || null;
+}
+
+function addBossChar(s, world, nowMs) {
+  const boss = GAME_DATA.WORLD_BOSSES[world];
+  const charData = getBossCharData(world);
+  const w = getWorldObj(s, world);
+  if (!boss || !charData || !w) return null;
+  if (!w.chars || typeof w.chars !== 'object') w.chars = {};
+  const cs = w.chars[boss.id] && typeof w.chars[boss.id] === 'object' ? w.chars[boss.id] : {};
+  cs.level = 1;
+  cs.rarity = charData.rarity;
+  cs.skillReadyAt = 0;
+  cs.skillActiveUntil = 0;
+  cs.bank = 0;
+  cs.bankAt = nowMs;
+  w.chars[boss.id] = cs;
+  return cs;
 }
 
 // =========================================================================
@@ -544,8 +1062,9 @@ function getEggOccurrenceKey(cfg, kyiv) {
 // баланса этого мира непосредственно перед начислением, результат округляется вниз.
 function applyEasterEggReward(rawState, cfg, nowMs = Date.now()) {
   const s = ensureStateSkeleton(rawState);
-  const world = (Number(s.activeWorld) === 2 && s.world2Unlocked) ? 2 : 1;
-  const target = world === 2 ? s.world2 : s;
+  const world = (Number(s.activeWorld) === 3 && s.world3Unlocked) ? 3
+    : (Number(s.activeWorld) === 2 && s.world2Unlocked) ? 2 : 1;
+  const target = world === 3 ? s.world3 : world === 2 ? s.world2 : s;
   const balanceBefore = Math.max(0, Number(target.money) || 0);
   const percent = Math.max(0, Number(cfg.percent) || 0);
   const amount = Math.floor(balanceBefore * percent / 100);
@@ -938,6 +1457,7 @@ app.post('/api/auth/register', async (req, res) => {
     const lower = cleanNick.toLowerCase();
     const pwHash = hashPassword(password);
     const safeState = ensureStateSkeleton(initialState);
+    resetBankClocks(safeState, Date.now());
     const bal = extractBalances(safeState);
 
     let user;
@@ -1008,24 +1528,23 @@ app.post('/api/auth/login', async (req, res) => {
 
     // Применяем отложенные патчи (если админ выдавал награды пока игрок был офлайн)
     const { state: patchedState, notes } = applyAllPatches(user.game_state, user.pending_patches);
+    resetBankClocks(patchedState, Date.now());
     const bal = extractBalances(patchedState);
-    if (Array.isArray(user.pending_patches) && user.pending_patches.length > 0) {
-      if (usePostgres) {
-        await pool.query(
-          `UPDATE users SET game_state = $1::jsonb, pending_patches = '[]'::jsonb, w1_balance = $2, w2_balance = $3, updated_at = NOW() WHERE id = $4`,
-          [JSON.stringify(patchedState), bal.w1, bal.w2, user.id]
-        );
-      } else {
-        user.game_state = patchedState;
-        user.pending_patches = [];
-        user.w1_balance = bal.w1;
-        user.w2_balance = bal.w2;
-        saveLocalDb();
-      }
+    if (usePostgres) {
+      await pool.query(
+        `UPDATE users SET game_state = $1::jsonb, pending_patches = '[]'::jsonb, w1_balance = $2, w2_balance = $3, updated_at = NOW() WHERE id = $4`,
+        [JSON.stringify(patchedState), bal.w1, bal.w2, user.id]
+      );
+    } else {
       user.game_state = patchedState;
+      user.pending_patches = [];
       user.w1_balance = bal.w1;
       user.w2_balance = bal.w2;
+      saveLocalDb();
     }
+    user.game_state = patchedState;
+    user.w1_balance = bal.w1;
+    user.w2_balance = bal.w2;
 
     const token = await createSession(user.id);
     const weekly = await getAndActivateUserWeeklyRewards(user.id);
@@ -1067,20 +1586,19 @@ app.get('/api/auth/me', requireAuth, async (req, res) => {
   try {
     const user = req.user;
     const { state: patchedState, notes } = applyAllPatches(user.game_state, user.pending_patches);
+    resetBankClocks(patchedState, Date.now());
     const bal = extractBalances(patchedState);
-    if (Array.isArray(user.pending_patches) && user.pending_patches.length > 0) {
-      if (usePostgres) {
-        await pool.query(
-          `UPDATE users SET game_state = $1::jsonb, pending_patches = '[]'::jsonb, w1_balance = $2, w2_balance = $3, updated_at = NOW() WHERE id = $4`,
-          [JSON.stringify(patchedState), bal.w1, bal.w2, user.id]
-        );
-      } else {
-        user.game_state = patchedState;
-        user.pending_patches = [];
-        user.w1_balance = bal.w1;
-        user.w2_balance = bal.w2;
-        saveLocalDb();
-      }
+    if (usePostgres) {
+      await pool.query(
+        `UPDATE users SET game_state = $1::jsonb, pending_patches = '[]'::jsonb, w1_balance = $2, w2_balance = $3, updated_at = NOW() WHERE id = $4`,
+        [JSON.stringify(patchedState), bal.w1, bal.w2, user.id]
+      );
+    } else {
+      user.game_state = patchedState;
+      user.pending_patches = [];
+      user.w1_balance = bal.w1;
+      user.w2_balance = bal.w2;
+      saveLocalDb();
     }
     const weekly = await getAndActivateUserWeeklyRewards(user.id);
     const allNotes = [...notes];
@@ -1108,17 +1626,25 @@ app.post('/api/game/sync', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'Некорректные данные сохранения.' });
     }
 
+    const weekly = await getAndActivateUserWeeklyRewards(req.user.id);
+    const nowMs = Date.now();
     let finalState = incoming;
     let notes = [];
     if (usePostgres) {
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
-        const row = await client.query('SELECT pending_patches FROM users WHERE id = $1 FOR UPDATE', [req.user.id]);
+        const row = await client.query('SELECT game_state, pending_patches FROM users WHERE id = $1 FOR UPDATE', [req.user.id]);
         const patches = row.rows[0]?.pending_patches || [];
+        const prevState = ensureStateSkeleton(row.rows[0]?.game_state || {});
         const applied = applyAllPatches(incoming, patches);
         finalState = applied.state;
         notes = applied.notes;
+        const hasReset = patches.some(p => p && p.type === 'reset_all');
+        if (!hasReset) mergeProgressFromPrev(prevState, finalState, incoming);
+        reapplyRemoveCharPatches(finalState, patches, nowMs);
+        mergeServerBanks(prevState, finalState, nowMs);
+        accrueAllBanks(finalState, nowMs, weekly);
         const bal = extractBalances(finalState);
         await client.query(
           `UPDATE users SET game_state = $1::jsonb, pending_patches = '[]'::jsonb, w1_balance = $2, w2_balance = $3, updated_at = NOW() WHERE id = $4`,
@@ -1133,9 +1659,15 @@ app.post('/api/game/sync', requireAuth, async (req, res) => {
       }
     } else {
       const u = localDb.users.find(x => x.id === req.user.id);
+      const prevState = ensureStateSkeleton(u.game_state || {});
       const applied = applyAllPatches(incoming, u.pending_patches);
       finalState = applied.state;
       notes = applied.notes;
+      const hasReset = (u.pending_patches || []).some(p => p && p.type === 'reset_all');
+      if (!hasReset) mergeProgressFromPrev(prevState, finalState, incoming);
+      reapplyRemoveCharPatches(finalState, u.pending_patches, nowMs);
+      mergeServerBanks(prevState, finalState, nowMs);
+      accrueAllBanks(finalState, nowMs, weekly);
       const bal = extractBalances(finalState);
       u.game_state = finalState;
       u.pending_patches = [];
@@ -1145,7 +1677,6 @@ app.post('/api/game/sync', requireAuth, async (req, res) => {
       saveLocalDb();
     }
 
-    const weekly = await getAndActivateUserWeeklyRewards(req.user.id);
     const allNotes = [...notes];
     weekly.newlyActivated.forEach(w => {
       allNotes.push(`🏆 Недельная награда (Мир ${w.world}): ${w.rank} место — множитель ×${w.multiplier} на 24 часа!`);
@@ -1153,13 +1684,242 @@ app.post('/api/game/sync', requireAuth, async (req, res) => {
     res.json({
       ok: true,
       patched: notes.length > 0,
-      gameState: notes.length > 0 ? finalState : undefined,
+      gameState: finalState,
       notifications: allNotes,
       weeklyRewards: weekly.active,
       serverNow: weekly.serverNow
     });
   } catch (e) {
+    console.error('Sync error:', e);
     res.status(500).json({ error: 'Ошибка синхронизации.' });
+  }
+});
+
+// =========================================================================
+// 3.5. БАНКИ, БОССЫ, ОТКРЫТИЕ МИРОВ И СКИНЫ (СЕРВЕРНЫЕ ОПЕРАЦИИ)
+// =========================================================================
+function httpError(status, message) {
+  const e = new Error(message);
+  e.status = status;
+  return e;
+}
+
+async function mutateUserGameState(userId, mutator) {
+  const weekly = await getAndActivateUserWeeklyRewards(userId);
+  const nowMs = Date.now();
+  const ctx = { weekly, nowMs };
+  if (usePostgres) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const row = await client.query('SELECT game_state, pending_patches FROM users WHERE id = $1 FOR UPDATE', [userId]);
+      if (!row.rows.length) throw httpError(404, 'Пользователь не найден.');
+      const applied = applyAllPatches(row.rows[0].game_state || {}, row.rows[0].pending_patches || []);
+      const state = applied.state;
+      const result = await mutator(state, ctx);
+      const bal = extractBalances(state);
+      await client.query(
+        `UPDATE users SET game_state = $1::jsonb, pending_patches = '[]'::jsonb, w1_balance = $2, w2_balance = $3, updated_at = NOW() WHERE id = $4`,
+        [JSON.stringify(state), bal.w1, bal.w2, userId]
+      );
+      await client.query('COMMIT');
+      return { state, result, notes: applied.notes, weekly };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+  const u = localDb.users.find(x => x.id === userId);
+  if (!u) throw httpError(404, 'Пользователь не найден.');
+  const applied = applyAllPatches(u.game_state || {}, u.pending_patches || []);
+  const state = applied.state;
+  const result = await mutator(state, ctx);
+  const bal = extractBalances(state);
+  u.game_state = state;
+  u.pending_patches = [];
+  u.w1_balance = bal.w1;
+  u.w2_balance = bal.w2;
+  u.updated_at = new Date().toISOString();
+  saveLocalDb();
+  return { state, result, notes: applied.notes, weekly };
+}
+
+function worldWeeklyMult(weekly, world) {
+  if (world === 3) return 1;
+  return Number(weekly?.active?.[world]?.multiplier) || 1;
+}
+
+function requireWorld(world) {
+  if (![1, 2, 3].includes(world)) throw httpError(400, 'Неизвестный мир.');
+  return world;
+}
+
+app.post('/api/banks/collect', requireAuth, async (req, res) => {
+  try {
+    const world = requireWorld(Number(req.body?.world) || 1);
+    const charId = req.body?.charId ? String(req.body.charId) : null;
+    const { state, result, notes } = await mutateUserGameState(req.user.id, async (s, ctx) => {
+      if (world === 2 && !s.world2Unlocked) throw httpError(403, 'Мир 2 ещё не открыт.');
+      if (world === 3 && !s.world3Unlocked) throw httpError(403, 'Мир 3 ещё не открыт.');
+      if (charId && !(GAME_DATA.WORLD_CHARACTERS[world] || []).some(c => c.id === charId)) {
+        throw httpError(400, 'Неизвестный персонаж.');
+      }
+      return collectBanks(s, world, charId, ctx.nowMs, worldWeeklyMult(ctx.weekly, world));
+    });
+    res.json({
+      ok: true,
+      collected: result.collected,
+      count: result.count,
+      gameState: state,
+      notifications: notes,
+      serverNow: Date.now()
+    });
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.message || 'Ошибка сбора банка.' });
+  }
+});
+
+app.post('/api/boss/start', requireAuth, async (req, res) => {
+  try {
+    const world = requireWorld(Number(req.body?.world) || 1);
+    const { state, result, notes } = await mutateUserGameState(req.user.id, async (s, ctx) => {
+      if (world === 2 && !s.world2Unlocked) throw httpError(403, 'Мир 2 ещё не открыт.');
+      if (world === 3 && !s.world3Unlocked) throw httpError(403, 'Мир 3 ещё не открыт.');
+      const boss = GAME_DATA.WORLD_BOSSES[world];
+      const b = s.bosses[world] || {};
+      if (b.defeated) throw httpError(400, 'Этот босс уже побеждён.');
+      if (Number(b.nextAttemptAt) > ctx.nowMs) {
+        const left = Math.ceil((Number(b.nextAttemptAt) - ctx.nowMs) / 1000);
+        throw httpError(429, `Следующая попытка через ${Math.floor(left / 60)} мин ${left % 60} сек.`);
+      }
+      if (!allNormalCharsOwned(s, world)) throw httpError(400, 'Сначала соберите всех обычных персонажей этого мира.');
+      const w = getWorldObj(s, world);
+      const money = Math.max(0, Number(w?.money) || 0);
+      if (money < boss.cost) throw httpError(400, `Нужно $${boss.cost.toLocaleString('en-US')} для доступа к боссу.`);
+      w.money = money - boss.cost;
+      b.attemptAt = ctx.nowMs;
+      b.attempts = (Number(b.attempts) || 0) + 1;
+      s.bosses[world] = b;
+      return { boss, cost: boss.cost };
+    });
+    res.json({ ok: true, boss: result.boss, cost: result.cost, gameState: state, notifications: notes, serverNow: Date.now() });
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.message || 'Ошибка старта боя.' });
+  }
+});
+
+app.post('/api/boss/complete', requireAuth, async (req, res) => {
+  try {
+    const world = requireWorld(Number(req.body?.world) || 1);
+    const won = Boolean(req.body?.won);
+    const { state, result, notes } = await mutateUserGameState(req.user.id, async (s, ctx) => {
+      const boss = GAME_DATA.WORLD_BOSSES[world];
+      const b = s.bosses[world] || {};
+      if (b.defeated) {
+        return { won: true, alreadyDefeated: true, boss, bossChar: null };
+      }
+      if (!Number(b.attemptAt) || ctx.nowMs - Number(b.attemptAt) > 15 * 60 * 1000) {
+        throw httpError(400, 'Нет активной попытки боя.');
+      }
+      let bossChar = null;
+      if (won) {
+        b.defeated = true;
+        b.defeatedAt = ctx.nowMs;
+        b.nextAttemptAt = 0;
+        b.wins = (Number(b.wins) || 0) + 1;
+        bossChar = addBossChar(s, world, ctx.nowMs);
+      } else {
+        b.nextAttemptAt = ctx.nowMs + boss.cooldownMs;
+      }
+      b.attemptAt = 0;
+      s.bosses[world] = b;
+      return { won, alreadyDefeated: false, boss, bossChar };
+    });
+    res.json({ ok: true, ...result, gameState: state, notifications: notes, serverNow: Date.now() });
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.message || 'Ошибка завершения боя.' });
+  }
+});
+
+app.post('/api/world/unlock', requireAuth, async (req, res) => {
+  try {
+    const world = Number(req.body?.world) === 3 ? 3 : 2;
+    const { state, result, notes } = await mutateUserGameState(req.user.id, async (s) => {
+      if (world === 2) {
+        if (s.world2Unlocked) return { world: 2, already: true };
+        if (!s.bosses[1]?.defeated) throw httpError(400, 'Сначала победите босса Мира 1 — «Бога».');
+        const cost = GAME_DATA.WORLD_UNLOCK_COST[2];
+        const money = Math.max(0, Number(s.money) || 0);
+        if (money < cost) throw httpError(400, 'Недостаточно денег в Мире 1 для покупки Мира 2.');
+        s.money = money - cost;
+        s.world2Unlocked = true;
+        s.activeWorld = 2;
+        if (!s.world2 || typeof s.world2 !== 'object') s.world2 = { money: 250, chars: {}, businesses: {}, inventory: {} };
+        return { world: 2, already: false, cost };
+      }
+      if (s.world3Unlocked) return { world: 3, already: true };
+      if (!s.bosses[2]?.defeated) throw httpError(400, 'Сначала победите босса Мира 2 — «Паллаича Движухина».');
+      const cost = GAME_DATA.WORLD_UNLOCK_COST[3];
+      const money = Math.max(0, Number(s.world2?.money) || 0);
+      if (money < cost) throw httpError(400, 'Нужен 1 триллион в Мире 2 для покупки Мира 3.');
+      s.world2.money = money - cost;
+      s.world3Unlocked = true;
+      s.activeWorld = 3;
+      if (!s.world3 || typeof s.world3 !== 'object') s.world3 = createWorld3Default();
+      return { world: 3, already: false, cost };
+    });
+    res.json({ ok: true, ...result, gameState: state, notifications: notes, serverNow: Date.now() });
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.message || 'Ошибка открытия мира.' });
+  }
+});
+
+app.post('/api/skins/buy', requireAuth, async (req, res) => {
+  try {
+    const skinId = String(req.body?.skinId || '');
+    const { state, result, notes } = await mutateUserGameState(req.user.id, async (s) => {
+      const skin = GAME_DATA.SKINS.find(x => x.id === skinId);
+      if (!skin) throw httpError(404, 'Скин не найден.');
+      if (!s.skins || typeof s.skins !== 'object') s.skins = createSkinsDefault();
+      if (s.skins.owned.includes(skinId)) throw httpError(400, 'Скин уже куплен.');
+      if ((Number(s.chars?.[skin.charId]?.level) || 0) <= 0) throw httpError(400, 'Сначала наймите персонажа для этого скина.');
+      if (skin.requiresBoss && !s.bosses?.[skin.requiresBoss]?.defeated) throw httpError(400, 'Сначала победите босса для этого скина.');
+      const money = Math.max(0, Number(s.money) || 0);
+      if (money < skin.price) throw httpError(400, 'Недостаточно денег для покупки скина.');
+      s.money = money - skin.price;
+      s.skins.owned.push(skinId);
+      return { skin };
+    });
+    res.json({ ok: true, skin: result.skin, gameState: state, notifications: notes, serverNow: Date.now() });
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.message || 'Ошибка покупки скина.' });
+  }
+});
+
+app.post('/api/skins/equip', requireAuth, async (req, res) => {
+  try {
+    const skinId = req.body?.skinId ? String(req.body.skinId) : null;
+    const charId = String(req.body?.charId || '');
+    const { state, result, notes } = await mutateUserGameState(req.user.id, async (s) => {
+      if (!s.skins || typeof s.skins !== 'object') s.skins = createSkinsDefault();
+      if (!s.skins.equipped || typeof s.skins.equipped !== 'object') s.skins.equipped = {};
+      if (!skinId) {
+        if (!charId) throw httpError(400, 'Не указан персонаж.');
+        delete s.skins.equipped[charId];
+        return { charId, skinId: null };
+      }
+      const skin = GAME_DATA.SKINS.find(x => x.id === skinId);
+      if (!skin) throw httpError(404, 'Скин не найден.');
+      if (!s.skins.owned.includes(skinId)) throw httpError(400, 'Скин не куплен.');
+      if (charId && skin.charId !== charId) throw httpError(400, 'Скин не подходит этому персонажу.');
+      s.skins.equipped[skin.charId] = skinId;
+      return { charId: skin.charId, skinId };
+    });
+    res.json({ ok: true, ...result, gameState: state, notifications: notes, serverNow: Date.now() });
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.message || 'Ошибка экипировки скина.' });
   }
 });
 

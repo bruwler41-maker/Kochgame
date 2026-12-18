@@ -316,6 +316,19 @@
       { id: 5, name: 'Мифический',  color: '#FFFFFF', bg: 'bg-[#3D3D3D]', border: 'rarity-mythic',    mult: 3.40 },
       { id: 6, name: 'Секретный',   color: '#111111', bg: 'bg-white',     border: 'rarity-secret',    mult: 4.80 }
     ];
+    // У персонажей только пять редкостей: мифической/секретной нет.
+    const CHAR_RARITIES = RARITIES.slice(0, 5).map((r, i) => ({
+      ...r,
+      name: ['Обычная', 'Необычная', 'Редкая', 'Эпическая', 'Легендарная'][i],
+      icon: ['⚪', '🟢', '🔵', '🟣', '🟡'][i]
+    }));
+
+    function getCharRarityMult(cs, c) {
+      const legacy = Number(cs && cs.rarityMult);
+      if (Number.isFinite(legacy) && legacy > 0) return legacy;
+      const idx = Number(cs && cs.rarity !== undefined ? cs.rarity : (c && c.baseRarity));
+      return (RARITIES[Number.isFinite(idx) ? idx : 0] || RARITIES[0]).mult;
+    }
 
     // ПЕРСОНАЖИ МИРА 1 (ОДИНЦОВО) — ОСНОВНОЙ ИСТОЧНИК ДОХОДА
     const CHARACTERS_DATA = [
@@ -323,7 +336,7 @@
       { id: 'kabel', name: 'Кабэль', photo: 'https://i.ibb.co/PZhq2nwg/IMG-0643.png', voiceUrl: 'https://files.catbox.moe/6q032s.mov', baseRarity: 2, baseCost: 2500, baseIncome: 115, costGrowth: 1.40, incomeGrowth: 1.28, dreamTitle: '🪙 Главная мечта — получить ГОЛДУ', dreamDesc: 'Носит в школьном рюкзаке слитки голды и ищет тайники.', animClass: 'anim-float', skillName: 'Рывок за Голдой!', skillCooldown: 45, skillDuration: 15, skillBonus: 0.30, skillResource: { key: 'gold', amount: 1, label: '+1 Слиток Голды 🪙' } },
       { id: 'tymofey', name: 'Тымофэй', photo: 'https://i.ibb.co/bgS1dz50/IMG-0645.png', voiceUrl: 'https://files.catbox.moe/1qx394.mov', baseRarity: 3, baseCost: 45000, baseIncome: 1850, costGrowth: 1.42, incomeGrowth: 1.30, dreamTitle: '🥈 Главная мечта — получить СЕРЕБРО', dreamDesc: 'В тактическом жилете и с телефоном наготове охотится за серебром.', animClass: 'anim-float', skillName: 'Тактическое селфи', skillCooldown: 50, skillDuration: 15, skillBonus: 0.35, skillResource: { key: 'silver', amount: 1, label: '+1 Слиток Серебра 🥈' } },
       { id: 'ronnie', name: 'Ронни Макаронни', photo: 'https://i.ibb.co/fYfphzZR/IMG-0644.png', voiceUrl: 'https://files.catbox.moe/tsim15.mov', baseRarity: 4, baseCost: 750000, baseIncome: 29000, costGrowth: 1.44, incomeGrowth: 1.32, dreamTitle: '🍕 Мечта — сырная пицца за $20', dreamDesc: 'Всегда на телефоне: заказывает горячую сырную пиццу ровно за 20 долларов.', animClass: 'anim-float', skillName: 'Заказ пиццы $20!', skillCooldown: 55, skillDuration: 15, skillBonus: 0.40, skillResource: { key: 'pizza', amount: 1, label: '+1 Сырная пицца ($20) 🍕' } },
-      { id: 'panther', name: 'Пантера', photo: 'https://files.catbox.moe/90ko9r.png', voiceUrl: 'https://files.catbox.moe/r75sdy.mov', baseRarity: 5, baseCost: 12000000, baseIncome: 480000, costGrowth: 1.46, incomeGrowth: 1.35, dreamTitle: '🏡 Мечта — собственный коттедж', dreamDesc: 'Коронная фраза: «ТАНЦУЙ, ПАНТЕРА!» — зажигает танцем и ускоряет всю империю!', animClass: 'anim-panther-idle', skillName: 'ТАНЦУЙ, ПАНТЕРА!', skillCooldown: 60, skillDuration: 18, skillBonus: 0.50, skillResource: { key: 'cottage', amount: 1, label: '+1 Ключ от коттеджа 🏡' } }
+      { id: 'panther', name: 'Пантера', photo: 'https://files.catbox.moe/90ko9r.png', voiceUrl: 'https://files.catbox.moe/r75sdy.mov', baseRarity: 4, rarityMult: 3.4, baseCost: 12000000, baseIncome: 480000, costGrowth: 1.46, incomeGrowth: 1.35, dreamTitle: '🏡 Мечта — собственный коттедж', dreamDesc: 'Коронная фраза: «ТАНЦУЙ, ПАНТЕРА!» — зажигает танцем и ускоряет всю империю!', animClass: 'anim-panther-idle', skillName: 'ТАНЦУЙ, ПАНТЕРА!', skillCooldown: 60, skillDuration: 18, skillBonus: 0.50, skillResource: { key: 'cottage', amount: 1, label: '+1 Ключ от коттеджа 🏡' } }
     ];
 
     // 13 БИЗНЕСОВ МИРА 1
@@ -539,7 +552,7 @@
         photo: 'https://i.ibb.co/vvkkszL0/IMG-0691.png',
         voiceUrl: null,
         hasVoice: false,
-        baseRarity: 5,
+        baseRarity: 4, rarityMult: 3.4,
         baseCost: 4800000,
         baseIncome: 210000,
         costGrowth: 1.38,
@@ -558,7 +571,7 @@
         photo: 'https://www.dropbox.com/scl/fi/mnswbul08qtt7na58pp9w/IMG_0689.png?rlkey=tusfmof5nor6a0onk0q1ngqmw&st=wmzb85iv&raw=1',
         voiceUrl: null,
         hasVoice: false,
-        baseRarity: 6,
+        baseRarity: 4, rarityMult: 4.8,
         baseCost: 65000000,
         baseIncome: 2900000,
         costGrowth: 1.40,
@@ -640,11 +653,280 @@
     ];
 
     // =========================================================================
+    // 2.5. МИР 3 — «БРЕЙНОВО» (5 ПЕРСОНАЖЕЙ + БОСС + 5 ПРЕДПРИЯТИЙ)
+    // =========================================================================
+    const WORLD3_CHARACTERS_DATA = [
+      {
+        id: 'w3_el_kochitos',
+        name: 'Эль Кочитос',
+        photo: 'assets/characters/w3_el_kochitos.webp?v=2',
+        voiceUrl: null,
+        hasVoice: false,
+        baseRarity: 0,
+        baseCost: 100000000,
+        baseIncome: 20000000,
+        costGrowth: 1.32,
+        incomeGrowth: 1.26,
+        bankSeconds: 600,
+        dreamTitle: '🧖‍♂️ Любят париться вместе в баньке',
+        dreamDesc: 'Три брата, которые никогда не отказываются от берёзового веника и жаркой парилки.',
+        animClass: 'anim-float',
+        skillName: 'Банный пар',
+        skillCooldown: 45,
+        skillDuration: 15,
+        skillBonus: 0.25
+      },
+      {
+        id: 'w3_el_patronus',
+        name: 'Эль Патронусы',
+        photo: 'assets/characters/w3_el_patronus.webp?v=2',
+        voiceUrl: null,
+        hasVoice: false,
+        baseRarity: 1,
+        baseCost: 1000000000,
+        baseIncome: 120000000,
+        costGrowth: 1.33,
+        incomeGrowth: 1.27,
+        bankSeconds: 600,
+        dreamTitle: '🎮 Любят играть в Standoff 2',
+        dreamDesc: 'Три брата в неоновых футболках, которые всегда готовы зайти на катку.',
+        animClass: 'anim-float',
+        skillName: 'Standoff-раш',
+        skillCooldown: 50,
+        skillDuration: 15,
+        skillBonus: 0.30
+      },
+      {
+        id: 'w3_timodzhons',
+        name: 'Тимоджоны',
+        photo: 'assets/characters/w3_timodzhons.webp?v=2',
+        voiceUrl: null,
+        hasVoice: false,
+        baseRarity: 2,
+        baseCost: 10000000000,
+        baseIncome: 800000000,
+        costGrowth: 1.34,
+        incomeGrowth: 1.28,
+        bankSeconds: 600,
+        dreamTitle: '⛏️ Ищут медь',
+        dreamDesc: 'Три брата в бронежилетах, которые чуют медную жилу под землёй.',
+        animClass: 'anim-float',
+        skillName: 'Медная жила',
+        skillCooldown: 50,
+        skillDuration: 15,
+        skillBonus: 0.35
+      },
+      {
+        id: 'w3_balerina_panterina',
+        name: 'Балерина Пантерина',
+        photo: 'assets/characters/w3_balerina_panterina.webp?v=2',
+        voiceUrl: null,
+        hasVoice: false,
+        baseRarity: 3,
+        baseCost: 100000000000,
+        baseIncome: 6000000000,
+        costGrowth: 1.35,
+        incomeGrowth: 1.29,
+        bankSeconds: 600,
+        dreamTitle: '☕ Любит пить кофе в коттедже',
+        dreamDesc: 'Балерина с чашкой кофе вместо головы, камуфляжной пачкой и любовью к коттеджам.',
+        animClass: 'anim-float',
+        skillName: 'Кофе-брейк',
+        skillCooldown: 55,
+        skillDuration: 18,
+        skillBonus: 0.40
+      },
+      {
+        id: 'w3_panterina_ebina',
+        name: 'ПантеринаЕбина',
+        photo: 'assets/characters/w3_panterina_ebina.webp?v=2',
+        voiceUrl: null,
+        hasVoice: false,
+        baseRarity: 4,
+        baseCost: 1000000000000,
+        baseIncome: 40000000000,
+        costGrowth: 1.36,
+        incomeGrowth: 1.30,
+        bankSeconds: 600,
+        dreamTitle: '🏡 Любит бывать в коттедже со своими 100 мужьями',
+        dreamDesc: 'Легенда Брейново: коттедж, кофе и сто мужей. Одна из самых влиятельных фигур мира.',
+        animClass: 'anim-float',
+        skillName: '100 мужей',
+        skillCooldown: 60,
+        skillDuration: 18,
+        skillBonus: 0.50
+      }
+    ];
+
+    const WORLD3_BUSINESSES_DATA = [
+      { id: 'w3b_banya', name: 'Банька Эль Кочитос', ownerId: 'w3_el_kochitos', icon: '🧖', desc: 'Семейная парилка с дубовыми вениками и квасом.', baseCost: 50000000, baseIncome: 20000000, costGrowth: 1.30, resourceDrop: null, stages: ['Сруб', 'Парная', 'Банный двор', 'Царь-парилка'], upgrades: [{ id: 'w3b1_1', name: 'Веники Люкс', cost: 250000000, mult: 1.35, desc: 'Доход x1.35' }, { id: 'w3b1_2', name: 'Каменка «Жар»', cost: 1500000000, mult: 1.50, desc: 'Доход x1.50' }, { id: 'w3b1_3', name: 'VIP-купель', cost: 9000000000, mult: 1.75, desc: 'Доход x1.75' }] },
+      { id: 'w3b_standoff', name: 'Клуб Standoff 2 «Эль Патронус»', ownerId: 'w3_el_patronus', icon: '🎮', desc: 'Кибер-арена с турнирами и неоновыми футболками.', baseCost: 500000000, baseIncome: 150000000, costGrowth: 1.31, resourceDrop: null, stages: ['Гаражный клуб', 'Кибер-арена', 'Лига Standoff', 'Мировая сцена'], upgrades: [{ id: 'w3b2_1', name: 'Игровые ПК', cost: 2500000000, mult: 1.35, desc: 'Доход x1.35' }, { id: 'w3b2_2', name: 'Турнирный зал', cost: 15000000000, mult: 1.50, desc: 'Доход x1.50' }, { id: 'w3b2_3', name: 'Мировой финал', cost: 90000000000, mult: 1.75, desc: 'Доход x1.75' }] },
+      { id: 'w3b_copper', name: 'Медная шахта Тимоджонов', ownerId: 'w3_timodzhons', icon: '⛏️', desc: 'Глубокие штольни и самая чистая медь Брейново.', baseCost: 5000000000, baseIncome: 1000000000, costGrowth: 1.32, resourceDrop: null, stages: ['Шурф', 'Штольня', 'Медный комбинат', 'Подземная империя'], upgrades: [{ id: 'w3b3_1', name: 'Буровые установки', cost: 25000000000, mult: 1.35, desc: 'Доход x1.35' }, { id: 'w3b3_2', name: 'Обогатительный цех', cost: 150000000000, mult: 1.50, desc: 'Доход x1.50' }, { id: 'w3b3_3', name: 'Медный резерв', cost: 900000000000, mult: 1.75, desc: 'Доход x1.75' }] },
+      { id: 'w3b_coffee', name: 'Кофейня «Балерина»', ownerId: 'w3_balerina_panterina', icon: '☕', desc: 'Кофе, круассаны и вид на коттеджный посёлок.', baseCost: 50000000000, baseIncome: 8000000000, costGrowth: 1.33, resourceDrop: null, stages: ['Кофейный киоск', 'Кофейня', 'Сеть «Балерина»', 'Кофейная империя'], upgrades: [{ id: 'w3b4_1', name: 'Кофемашины Pro', cost: 250000000000, mult: 1.35, desc: 'Доход x1.35' }, { id: 'w3b4_2', name: 'Своя обжарка', cost: 1500000000000, mult: 1.50, desc: 'Доход x1.50' }, { id: 'w3b4_3', name: 'Флагман у коттеджа', cost: 9000000000000, mult: 1.75, desc: 'Доход x1.75' }] },
+      { id: 'w3b_cottages', name: 'Коттеджный посёлок ПантериныЕбины', ownerId: 'w3_panterina_ebina', icon: '🏡', desc: 'Сто коттеджей для ста мужей и их гостей.', baseCost: 500000000000, baseIncome: 50000000000, costGrowth: 1.34, resourceDrop: null, stages: ['Первый коттедж', 'Посёлок', 'Город-сад', 'Королевство Пантерины'], upgrades: [{ id: 'w3b5_1', name: 'Панорамные окна', cost: 2500000000000, mult: 1.35, desc: 'Доход x1.35' }, { id: 'w3b5_2', name: 'Собственный парк', cost: 15000000000000, mult: 1.50, desc: 'Доход x1.50' }, { id: 'w3b5_3', name: 'Фестиваль Пантерины', cost: 90000000000000, mult: 1.75, desc: 'Доход x1.75' }] }
+    ];
+
+    const WORLD3_SECTORS = [
+      { level: 1, name: 'Въезд в Брейново', reqMoney: 0 },
+      { level: 2, name: 'Банный квартал', reqMoney: 100000000 },
+      { level: 3, name: 'Кибер-арена Standoff', reqMoney: 5000000000 },
+      { level: 4, name: 'Медные шахты', reqMoney: 100000000000 },
+      { level: 5, name: 'Кофейный бульвар', reqMoney: 1000000000000 },
+      { level: 6, name: 'Коттеджный рай', reqMoney: 20000000000000 }
+    ];
+
+    const WORLD3_UNLOCK_COST = 1000000000000; // 1 триллион, строго фиксировано
+
+    // --- ЧЕЛЛЕНДЖИ МИРА 3 ---
+    const WORLD3_CHALLENGES = [
+      { id: 'w3_ch_kochitos', charId: 'w3_el_kochitos', name: 'Банный пар', icon: '🧖', type: 'banya', rewardPct: 0.10, cooldownMs: 3.5 * 3600 * 1000, desc: 'Ловите банные листья и не пропускайте камни. 12 листьев за 30 секунд.' },
+      { id: 'w3_ch_patronus', charId: 'w3_el_patronus', name: 'Кибер-турнир', icon: '🎮', type: 'standoff', rewardPct: 0.10, cooldownMs: 3 * 3600 * 1000, desc: 'Попадите по 12 целям за 20 секунд. Пять промахов — поражение.' },
+      { id: 'w3_ch_timodzhons', charId: 'w3_timodzhons', name: 'Тимофей против Кабеля', icon: '🏃', type: 'runner', rewardPct: 0.15, cooldownMs: 3.5 * 3600 * 1000, desc: 'Бесконечная погоня: уклоняйтесь от препятствий и продержитесь 300 метров.' },
+      { id: 'w3_ch_balerina', charId: 'w3_balerina_panterina', name: 'Коттеджный лабиринт', icon: '🌀', type: 'maze', rewardPct: 0.15, cooldownMs: 2.5 * 3600 * 1000, desc: 'Найдите выход из лабиринта коттеджа за 60 секунд.' },
+      { id: 'w3_ch_panterina', charId: 'w3_panterina_ebina', name: 'Найди всех мужей', icon: '🕵️', type: 'hidden', rewardPct: 0.20, cooldownMs: 3.5 * 3600 * 1000, desc: 'В коттедже спрятаны ровно 10 мужей. Найдите всех за 10 секунд.' }
+    ];
+
+    function createWorld3ChallengesDefault() {
+      const out = {};
+      WORLD3_CHALLENGES.forEach(c => { out[c.id] = { nextAvailableAt: 0, bestScore: 0, wins: 0, history: [] }; });
+      return out;
+    }
+
+    // --- ПРЕДМЕТЫ МИРА 3 ---
+    const WORLD3_ITEMS_CATALOG = [
+      { id: 'w3_item_birch_broom', name: 'Веник Эль Кочитос', icon: '🌿', rarity: 0, type: 'passive', buyable: true, price: 10000000, sellPrice: 3000000, incomeBonus: 0.03, source: 'Магазин / Парной кейс', desc: 'Постоянный бонус +3% к доходу Брейново.' },
+      { id: 'w3_item_steam_crystal', name: 'Кристалл пара', icon: '💠', rarity: 1, type: 'collectible', buyable: false, price: 40000000, sellPrice: 12000000, incomeBonus: 0.05, source: 'Парной кейс', desc: 'Коллекционный кристалл: +5% к доходу Брейново.' },
+      { id: 'w3_item_tactical_mouse', name: 'Тактическая мышь', icon: '🖱️', rarity: 1, type: 'passive', buyable: true, price: 80000000, sellPrice: 24000000, incomeBonus: 0.06, source: 'Магазин / Кибер-кейс', desc: 'Точность выше на 6% к доходу Брейново.' },
+      { id: 'w3_item_neon_hoodie', name: 'Худи кибер-арены', icon: '🧥', rarity: 2, type: 'collectible', buyable: false, price: 250000000, sellPrice: 70000000, incomeBonus: 0.08, source: 'Кибер-кейс', desc: 'Коллекционная худи: +8% к доходу Брейново.' },
+      { id: 'w3_item_golden_deagle', name: 'Золотой Deagle', icon: '🔫', rarity: 4, type: 'collectible', buyable: false, price: 4000000000, sellPrice: 1000000000, incomeBonus: 0.15, source: 'Кибер-кейс / Кейс Брейново', desc: 'Легендарный трофей Standoff: +15% к доходу Брейново.' },
+      { id: 'w3_item_copper_pickaxe', name: 'Медная кирка', icon: '⛏️', rarity: 2, type: 'passive', buyable: true, price: 600000000, sellPrice: 180000000, incomeBonus: 0.09, source: 'Магазин / Медный кейс', desc: 'Надёжная кирка: +9% к доходу Брейново.' },
+      { id: 'w3_item_ore_lamp', name: 'Рудничная лампа', icon: '🔦', rarity: 3, type: 'collectible', buyable: false, price: 1800000000, sellPrice: 500000000, incomeBonus: 0.11, source: 'Медный кейс', desc: 'Освещает жилу: +11% к доходу Брейново.' },
+      { id: 'w3_item_copper_crown', name: 'Медная корона', icon: '👑', rarity: 4, type: 'collectible', buyable: false, price: 8000000000, sellPrice: 2000000000, incomeBonus: 0.16, source: 'Медный кейс', desc: 'Корона шахтёрской империи: +16% к доходу Брейново.' },
+      { id: 'w3_item_cottage_key', name: 'Ключ от коттеджа', icon: '🗝️', rarity: 2, type: 'passive', buyable: true, price: 4000000000, sellPrice: 1200000000, incomeBonus: 0.10, source: 'Магазин / Коттеджный кейс', desc: 'Ключ от посёлка: +10% к доходу Брейново.' },
+      { id: 'w3_item_coffee_gold', name: 'Золотой кофе', icon: '☕', rarity: 3, type: 'collectible', buyable: false, price: 12000000000, sellPrice: 3000000000, incomeBonus: 0.12, source: 'Коттеджный кейс / Кейс Брейново', desc: 'Кофе с золотой пенкой: +12% к доходу Брейново.' },
+      { id: 'w3_item_husband_card', name: 'Карточка мужа №100', icon: '💳', rarity: 4, type: 'collectible', buyable: false, price: 25000000000, sellPrice: 6000000000, incomeBonus: 0.18, source: 'Коттеджный кейс / Кейс Брейново', desc: 'Пропуск в коттеджный посёлок: +18% к доходу Брейново.' },
+      { id: 'w3_item_brain_crown', name: 'Корона Брейново', icon: '🧠', rarity: 6, type: 'collectible', buyable: false, price: 150000000000, sellPrice: 30000000000, incomeBonus: 0.30, source: 'Только Кейс Брейново', desc: 'Секретная реликвия Брейново: +30% к доходу.' },
+      { id: 'w3_boost_steam', name: 'Парной заряд (+35% / 3м)', icon: '🧖', rarity: 1, type: 'consumable', buyable: true, price: 25000000, sellPrice: 8000000, incomeBonus: 0, boostBonus: 0.35, boostDuration: 180, source: 'Магазин / Парной кейс', desc: '+35% к доходу Брейново на 3 минуты.' },
+      { id: 'w3_boost_energy', name: 'Энергетик Standoff (+50% / 3м)', icon: '⚡', rarity: 2, type: 'consumable', buyable: true, price: 200000000, sellPrice: 60000000, incomeBonus: 0, boostBonus: 0.50, boostDuration: 180, source: 'Магазин / Кибер-кейс', desc: '+50% к доходу Брейново на 3 минуты.' },
+      { id: 'w3_boost_adrenaline', name: 'Адреналин шахтёра (+60% / 2м)', icon: '💥', rarity: 3, type: 'consumable', buyable: true, price: 1500000000, sellPrice: 450000000, incomeBonus: 0, boostBonus: 0.60, boostDuration: 120, source: 'Магазин / Медный кейс', desc: '+60% к доходу Брейново на 2 минуты.' },
+      { id: 'w3_boost_coffee', name: 'Кофе Балерины (+75% / 4м)', icon: '☕', rarity: 4, type: 'consumable', buyable: false, price: 10000000000, sellPrice: 2000000000, incomeBonus: 0, boostBonus: 0.75, boostDuration: 240, source: 'Коттеджный кейс / Кейс Брейново', desc: '+75% к доходу Брейново на 4 минуты.' }
+    ];
+
+    // --- КЕЙСЫ МИРА 3 ---
+    const WORLD3_CASES_CATALOG = [
+      { id: 'w3_case_steam', name: 'Парной кейс', icon: '🧖', rarity: 1, price: 250000000, desc: 'Банные трофеи Эль Кочитос: веники, пар и кристаллы.', rewards: [
+        { id: 'w3cs_m', type: 'money', min: 40000000, max: 120000000, weight: 42, rarity: 0, label: 'Бонус ($40M–$120M)', icon: '💵' },
+        { id: 'w3cs_i1', type: 'item', itemId: 'w3_item_birch_broom', weight: 20, rarity: 0, label: 'Веник Эль Кочитос (+3%)', icon: '🌿' },
+        { id: 'w3cs_i2', type: 'item', itemId: 'w3_item_steam_crystal', weight: 14, rarity: 1, label: 'Кристалл пара (+5%)', icon: '💠' },
+        { id: 'w3cs_b1', type: 'item', itemId: 'w3_boost_steam', weight: 18, rarity: 1, label: 'Парной заряд (+35%)', icon: '🧖' },
+        { id: 'w3cs_p', type: 'permBonus', amount: 0.01, weight: 6, rarity: 2, label: 'Постоянный бонус +1%', icon: '✨' }
+      ]},
+      { id: 'w3_case_cyber', name: 'Кибер-кейс «Standoff»', icon: '🎮', rarity: 2, price: 2000000000, desc: 'Трофеи кибер-арены: мыши, худи и золотой Deagle.', rewards: [
+        { id: 'w3cc_m', type: 'money', min: 250000000, max: 700000000, weight: 42, rarity: 1, label: 'Бонус ($250M–$700M)', icon: '💵' },
+        { id: 'w3cc_i1', type: 'item', itemId: 'w3_item_tactical_mouse', weight: 18, rarity: 1, label: 'Тактическая мышь (+6%)', icon: '🖱️' },
+        { id: 'w3cc_i2', type: 'item', itemId: 'w3_item_neon_hoodie', weight: 15, rarity: 2, label: 'Худи кибер-арены (+8%)', icon: '🧥' },
+        { id: 'w3cc_b1', type: 'item', itemId: 'w3_boost_energy', weight: 17, rarity: 2, label: 'Энергетик Standoff (+50%)', icon: '⚡' },
+        { id: 'w3cc_p', type: 'permBonus', amount: 0.02, weight: 6, rarity: 3, label: 'Постоянный бонус +2%', icon: '✨' },
+        { id: 'w3cc_i3', type: 'item', itemId: 'w3_item_golden_deagle', weight: 2, rarity: 4, label: 'Золотой Deagle (+15%)', icon: '🔫' }
+      ]},
+      { id: 'w3_case_copper', name: 'Медный кейс', icon: '⛏️', rarity: 3, price: 15000000000, desc: 'Находки из медных штолен Тимоджонов.', rewards: [
+        { id: 'w3ccp_m', type: 'money', min: 2000000000, max: 6000000000, weight: 42, rarity: 2, label: 'Бонус ($2B–$6B)', icon: '💵' },
+        { id: 'w3ccp_i1', type: 'item', itemId: 'w3_item_copper_pickaxe', weight: 18, rarity: 2, label: 'Медная кирка (+9%)', icon: '⛏️' },
+        { id: 'w3ccp_i2', type: 'item', itemId: 'w3_item_ore_lamp', weight: 15, rarity: 3, label: 'Рудничная лампа (+11%)', icon: '🔦' },
+        { id: 'w3ccp_b1', type: 'item', itemId: 'w3_boost_adrenaline', weight: 16, rarity: 3, label: 'Адреналин шахтёра (+60%)', icon: '💥' },
+        { id: 'w3ccp_p', type: 'permBonus', amount: 0.03, weight: 7, rarity: 4, label: 'Постоянный бонус +3%', icon: '✨' },
+        { id: 'w3ccp_i3', type: 'item', itemId: 'w3_item_copper_crown', weight: 2, rarity: 4, label: 'Медная корона (+16%)', icon: '👑' }
+      ]},
+      { id: 'w3_case_cottage', name: 'Коттеджный кейс', icon: '🏡', rarity: 4, price: 120000000000, desc: 'Элитные находки из посёлка ПантериныЕбины.', rewards: [
+        { id: 'w3ccot_m', type: 'money', min: 18000000000, max: 45000000000, weight: 42, rarity: 3, label: 'Бонус ($18B–$45B)', icon: '💵' },
+        { id: 'w3ccot_i1', type: 'item', itemId: 'w3_item_cottage_key', weight: 18, rarity: 2, label: 'Ключ от коттеджа (+10%)', icon: '🗝️' },
+        { id: 'w3ccot_i2', type: 'item', itemId: 'w3_item_coffee_gold', weight: 15, rarity: 3, label: 'Золотой кофе (+12%)', icon: '☕' },
+        { id: 'w3ccot_b1', type: 'item', itemId: 'w3_boost_coffee', weight: 16, rarity: 4, label: 'Кофе Балерины (+75%)', icon: '☕' },
+        { id: 'w3ccot_p', type: 'permBonus', amount: 0.04, weight: 7, rarity: 5, label: 'Постоянный бонус +4%', icon: '✨' },
+        { id: 'w3ccot_i3', type: 'item', itemId: 'w3_item_husband_card', weight: 2, rarity: 4, label: 'Карточка мужа №100 (+18%)', icon: '💳' }
+      ]},
+      { id: 'w3_case_brainovo', name: 'Кейс Брейново', icon: '🧠', rarity: 6, price: 1000000000000, desc: 'Главный кейс мира. Единственный источник Короны Брейново.', rewards: [
+        { id: 'w3cb_m', type: 'money', min: 150000000000, max: 400000000000, weight: 44, rarity: 4, label: 'Бонус ($150B–$400B)', icon: '💵' },
+        { id: 'w3cb_i1', type: 'item', itemId: 'w3_item_husband_card', weight: 16, rarity: 4, label: 'Карточка мужа №100 (+18%)', icon: '💳' },
+        { id: 'w3cb_i2', type: 'item', itemId: 'w3_item_coffee_gold', weight: 15, rarity: 3, label: 'Золотой кофе (+12%)', icon: '☕' },
+        { id: 'w3cb_b1', type: 'item', itemId: 'w3_boost_coffee', weight: 15, rarity: 4, label: 'Кофе Балерины (+75%)', icon: '☕' },
+        { id: 'w3cb_p', type: 'permBonus', amount: 0.06, weight: 7, rarity: 5, label: 'Постоянный бонус +6%', icon: '✨' },
+        { id: 'w3cb_i3', type: 'item', itemId: 'w3_item_golden_deagle', weight: 2, rarity: 4, label: 'Золотой Deagle (+15%)', icon: '🔫' },
+        { id: 'w3cb_i4', type: 'item', itemId: 'w3_item_brain_crown', weight: 1, rarity: 6, label: 'Корона Брейново (+30%)', icon: '🧠' }
+      ]}
+    ];
+
+    // --- ЗАДАНИЯ МИРА 3 (цепочка) ---
+    const WORLD3_QUESTS = [
+      { id: 'w3q_first_steam', title: 'Первый пар', desc: 'Наймите Эль Кочитос — трёх братьев, которые не откажутся от бани.', check: s => (s.world3?.chars?.w3_el_kochitos?.level || 0) > 0, progress: s => `Эль Кочитос: ${Math.min(1, s.world3?.chars?.w3_el_kochitos?.level || 0)}/1`, rewardMoney: 50000000, rewardXp: 20 },
+      { id: 'w3q_banya_door', title: 'Двери банного двора', desc: 'Откройте «Баньку Эль Кочитос» в Мире 3.', check: s => (s.world3?.businesses?.w3b_banya?.level || 0) > 0, progress: s => `Банька: ${Math.min(1, s.world3?.businesses?.w3b_banya?.level || 0)}/1`, rewardMoney: 100000000, rewardXp: 30 },
+      { id: 'w3q_patronus_win', title: 'Кибер-разминка', desc: 'Победите в «Кибер-турнире» Эль Патронуса.', check: s => (s.world3?.challenges?.w3_ch_patronus?.wins || 0) > 0, progress: s => `Побед: ${Math.min(1, s.world3?.challenges?.w3_ch_patronus?.wins || 0)}/1`, rewardMoney: 200000000, rewardXp: 50 },
+      { id: 'w3q_copper_vein', title: 'Медная жила', desc: 'Наймите Тимоджонов и откройте медную шахту.', check: s => (s.world3?.chars?.w3_timodzhons?.level || 0) > 0 && (s.world3?.businesses?.w3b_copper?.level || 0) > 0, progress: s => `Тимоджоны: ${Math.min(1, s.world3?.chars?.w3_timodzhons?.level || 0)}/1 · Шахта: ${Math.min(1, s.world3?.businesses?.w3b_copper?.level || 0)}/1`, rewardMoney: 350000000, rewardXp: 70 },
+      { id: 'w3q_runner_win', title: 'Погоня без тормозов', desc: 'Победите в челлендже «Тимофей против Кабеля».', check: s => (s.world3?.challenges?.w3_ch_timodzhons?.wins || 0) > 0, progress: s => `Побед: ${Math.min(1, s.world3?.challenges?.w3_ch_timodzhons?.wins || 0)}/1`, rewardMoney: 600000000, rewardXp: 100 },
+      { id: 'w3q_coffee_route', title: 'Кофейный маршрут', desc: 'Наймите Балерину Пантерину и откройте кофейню «Балерина».', check: s => (s.world3?.chars?.w3_balerina_panterina?.level || 0) > 0 && (s.world3?.businesses?.w3b_coffee?.level || 0) > 0, progress: s => `Балерина: ${Math.min(1, s.world3?.chars?.w3_balerina_panterina?.level || 0)}/1 · Кофейня: ${Math.min(1, s.world3?.businesses?.w3b_coffee?.level || 0)}/1`, rewardMoney: 1000000000, rewardXp: 130 },
+      { id: 'w3q_maze_win', title: 'Выход из лабиринта', desc: 'Пройдите «Коттеджный лабиринт» Балерины.', check: s => (s.world3?.challenges?.w3_ch_balerina?.wins || 0) > 0, progress: s => `Побед: ${Math.min(1, s.world3?.challenges?.w3_ch_balerina?.wins || 0)}/1`, rewardMoney: 1800000000, rewardXp: 170 },
+      { id: 'w3q_cottage_dream', title: 'Коттеджный рай', desc: 'Наймите ПантеринуЕбину и откройте коттеджный посёлок.', check: s => (s.world3?.chars?.w3_panterina_ebina?.level || 0) > 0 && (s.world3?.businesses?.w3b_cottages?.level || 0) > 0, progress: s => `Пантерина: ${Math.min(1, s.world3?.chars?.w3_panterina_ebina?.level || 0)}/1 · Посёлок: ${Math.min(1, s.world3?.businesses?.w3b_cottages?.level || 0)}/1`, rewardMoney: 3000000000, rewardXp: 220 },
+      { id: 'w3q_husbands_win', title: 'Все десять', desc: 'Найдите всех мужей в коттедже ПантериныЕбины.', check: s => (s.world3?.challenges?.w3_ch_panterina?.wins || 0) > 0, progress: s => `Побед: ${Math.min(1, s.world3?.challenges?.w3_ch_panterina?.wins || 0)}/1`, rewardMoney: 5000000000, rewardXp: 300 },
+      { id: 'w3q_brainovo_owner', title: 'Хозяин Брейново', desc: 'Победите финального босса Ла Суицид Комбинасьёнэ.', check: s => Boolean(s.bosses?.[3]?.defeated), progress: s => `Босс: ${s.bosses?.[3]?.defeated ? 'побеждён' : 'не побеждён'}`, rewardMoney: 10000000000, rewardXp: 500 }
+    ];
+
+
+
+    // Боссы миров. char — данные босса как персонажа коллекции.
+    const BOSS_DATA = {
+      1: {
+        world: 1,
+        id: 'boss_bog',
+        name: 'Бог',
+        title: 'Босс Мира 1',
+        photo: 'assets/bosses/boss_w1_bog.webp?v=2',
+        cost: 250000000,
+        cooldownMs: 10 * 60 * 1000,
+        desc: 'Все герои Одинцово несут Бога к кушетке. Он вырывается — удержи его в выделенной зоне.',
+        conditionText: 'Соберите всех 5 обычных персонажей Одинцово',
+        char: { id: 'boss_bog', name: 'Бог', photo: 'assets/bosses/boss_w1_bog.webp?v=2', baseRarity: 4, baseCost: 0, baseIncome: 2000000, costGrowth: 1, incomeGrowth: 1, bankSeconds: 900, dreamTitle: '🛋️ Несём Бога к кушетке', dreamDesc: 'Побеждённый босс Одинцово. Теперь он в коллекции и приносит доход.', animClass: 'anim-float', skillName: '', skillCooldown: 0, skillDuration: 0, skillBonus: 0, isBoss: true, hasVoice: false, voiceUrl: null }
+      },
+      2: {
+        world: 2,
+        id: 'boss_pallaich',
+        name: 'Паллаич Движухин',
+        title: 'Босс Мира 2',
+        photo: 'assets/bosses/boss_w2_pallaich.webp?v=2',
+        cost: 100000000000,
+        cooldownMs: 15 * 60 * 1000,
+        desc: 'Управляй Призраком Бахмута и уклоняйся от лазеров из глаз 60 секунд.',
+        conditionText: 'Соберите всех 6 обычных персонажей Мира 2',
+        char: { id: 'boss_pallaich', name: 'Паллаич Движухин', photo: 'assets/bosses/boss_w2_pallaich.webp?v=2', baseRarity: 4, baseCost: 0, baseIncome: 200000000, costGrowth: 1, incomeGrowth: 1, bankSeconds: 900, dreamTitle: '👁️ Лазеры из глаз', dreamDesc: 'Побеждённый босс Мира 2. Теперь он в коллекции и приносит доход.', animClass: 'anim-float', skillName: '', skillCooldown: 0, skillDuration: 0, skillBonus: 0, isBoss: true, hasVoice: false, voiceUrl: null }
+      },
+      3: {
+        world: 3,
+        id: 'boss_la_suicide',
+        name: 'Ла Суицид Комбинасьёнэ',
+        title: 'Босс Мира 3',
+        photo: 'assets/bosses/boss_w3_la_suicide.webp?v=2',
+        cost: 5000000000000,
+        cooldownMs: 15 * 60 * 1000,
+        desc: 'Пройди 10 волн аркадной перестрелки. На все волны — только 3 промаха.',
+        conditionText: 'Соберите всех 5 обычных персонажей Брейново',
+        char: { id: 'boss_la_suicide', name: 'Ла Суицид Комбинасьёнэ', photo: 'assets/bosses/boss_w3_la_suicide.webp?v=2', baseRarity: 4, baseCost: 0, baseIncome: 50000000000, costGrowth: 1, incomeGrowth: 1, bankSeconds: 900, dreamTitle: '🎯 Комбинасьёнэ', dreamDesc: 'Финальный босс Брейново. Теперь он в коллекции и приносит доход.', animClass: 'anim-float', skillName: '', skillCooldown: 0, skillDuration: 0, skillBonus: 0, isBoss: true, hasVoice: false, voiceUrl: null }
+      }
+    };
+
+    const SKINS_DATA = [
+      { id: 'skin_kobigul', name: 'Кобигуль', charId: 'kabel', photo: 'assets/skins/skin_guli_kobigul.webp?v=2', price: 75000, desc: 'Гули-коллекция: Кабэль примеряет белые волосы и кагуне.' },
+      { id: 'skin_koch_kaneki', name: 'Коч Канеки', charId: 'koch', photo: 'assets/skins/skin_guli_koch_kaneki.webp?v=2', price: 3000, desc: 'Гули-коллекция: Коч Братан становится Кочем Канеки.' },
+      { id: 'skin_timogul', name: 'Тимогуль', charId: 'tymofey', photo: 'assets/skins/skin_guli_timogul.webp?v=2', price: 1350000, desc: 'Гули-коллекция: Тымофэй с кагуне и тактическим жилетом.' },
+      { id: 'skin_ronnie', name: 'Ронни КанекоВИЧ', charId: 'ronnie', photo: 'assets/skins/skin_guli_ronnie.webp?v=2', price: 22500000, desc: 'Гули-коллекция: Ронни Макаронни в образе Канеки.' },
+      { id: 'skin_panteragul', name: 'ПантераГуль', charId: 'panther', photo: 'assets/skins/skin_guli_panteragul.webp?v=2', price: 360000000, desc: 'Гули-коллекция: Пантера с белыми волосами и кагуне.' },
+      { id: 'skin_boss_bob', name: 'Боб', charId: 'boss_bog', photo: 'assets/skins/skin_boss_bob.webp?v=2', price: 2500000000, desc: 'Скин босса: ананас Боб с очками и маской «БОГ».', requiresBoss: 1 }
+    ];
+
+    // =========================================================================
     // 3. СОСТОЯНИЕ ИГРЫ И СОХРАНЕНИЯ (VER 3 + ОФЛАЙН 3 ЧАСА)
     // =========================================================================
     function createWorld2Default() {
       const chars = {};
-      WORLD2_CHARACTERS_DATA.forEach(c => { chars[c.id] = { level: 0, rarity: c.baseRarity, skillReadyAt: 0, skillActiveUntil: 0 }; });
+      WORLD2_CHARACTERS_DATA.forEach(c => { chars[c.id] = { level: 0, rarity: c.baseRarity, rarityMult: c.rarityMult || 0, skillReadyAt: 0, skillActiveUntil: 0, bank: 0, bankAt: Date.now() }; });
       const businesses = {};
       WORLD2_BUSINESSES_DATA.forEach(b => { businesses[b.id] = { level: 0, upgrades: [] }; });
       return {
@@ -665,15 +947,48 @@
       };
     }
 
+    function createWorld3Default() {
+      const chars = {};
+      WORLD3_CHARACTERS_DATA.forEach(c => { chars[c.id] = { level: 0, rarity: c.baseRarity, rarityMult: c.rarityMult || 0, skillReadyAt: 0, skillActiveUntil: 0, bank: 0, bankAt: Date.now() }; });
+      const businesses = {};
+      WORLD3_BUSINESSES_DATA.forEach(b => { businesses[b.id] = { level: 0, upgrades: [] }; });
+      return {
+        money: 1000000000,
+        xp: 0,
+        playerLevel: 1,
+        chars,
+        businesses,
+        inventory: {},
+        caseHistory: [],
+        permCaseBonus: 0,
+        activeBoosts: [],
+        challenges: createWorld3ChallengesDefault(),
+        completedQuests: [],
+        stats: { totalEarned: 0, casesOpened: 0 }
+      };
+    }
+
+    function createBossesDefault() {
+      const out = {};
+      [1, 2, 3].forEach(w => { out[w] = { defeated: false, defeatedAt: 0, nextAttemptAt: 0, attemptAt: 0, attempts: 0, wins: 0 }; });
+      return out;
+    }
+
+    function createSkinsDefault() {
+      return { owned: [], equipped: {} };
+    }
+
     function createDefaultState() {
       const chars = {};
-      CHARACTERS_DATA.forEach(c => { chars[c.id] = { level: 0, rarity: c.baseRarity, skillReadyAt: 0, skillActiveUntil: 0 }; });
+      CHARACTERS_DATA.forEach(c => { chars[c.id] = { level: 0, rarity: c.baseRarity, rarityMult: c.rarityMult || 0, skillReadyAt: 0, skillActiveUntil: 0, bank: 0, bankAt: Date.now() }; });
       const businesses = {};
       BUSINESSES_DATA.forEach(b => { businesses[b.id] = { level: 0, upgrades: [], prodProgress: 0 }; });
       return {
         saveVersion: SAVE_VERSION,
+        accountId: null,
         activeWorld: 1,
         world2Unlocked: false,
+        world3Unlocked: false,
         // Стартовый баланс Мира 1
         money: 120,
         xp: 0,
@@ -692,6 +1007,9 @@
         daily: { streak: 0, lastClaimDate: null },
         stats: { totalEarned: 0, casesOpened: 0, ronniePizzasBought: 0 },
         world2: createWorld2Default(),
+        world3: createWorld3Default(),
+        bosses: createBossesDefault(),
+        skins: createSkinsDefault(),
         easterEggs: {},
         lastSavedAt: Date.now()
       };
@@ -702,6 +1020,7 @@
     let currentTab = 'home';
     let questSubTab = 'personal';
     let shopSubTab = 'cases';
+    let w3ActivityTab = 'boss';
     let isCaseOpening = false;
     let scWidget = null;
     let scReady = false;
@@ -726,6 +1045,7 @@
     let isMassUpgrading = false;
     let syncPaused = false;   // блокирует фоновые сохранения во время выдачи пасхалки
     let syncInFlight = false; // защита от гонки sync/claim
+    let stateRevision = 0;    // защита от отката состояния старым ответом sync
     let adminDelState = { nickname: '', world: 1, user: null, characters: [], error: '' };
     const IDB_NAME = 'odintsovo_save_db';
     const IDB_STORE = 'saves';
@@ -830,7 +1150,6 @@
       merged.money = Number.isFinite(Number(raw.money)) ? Math.max(0, Number(raw.money)) : def.money;
       merged.xp = Number.isFinite(Number(raw.xp)) ? Math.max(0, Number(raw.xp)) : def.xp;
       merged.playerLevel = Number.isFinite(Number(raw.playerLevel)) ? Math.max(1, Math.floor(Number(raw.playerLevel))) : def.playerLevel;
-      merged.activeWorld = (merged.activeWorld === 2 && merged.world2Unlocked) ? 2 : 1;
       merged.resources = { ...def.resources };
       ['venik', 'gold', 'silver', 'pizza', 'cottage'].forEach(k => {
         const v = raw.resources ? Number(raw.resources[k]) : 0;
@@ -853,6 +1172,10 @@
       CHARACTERS_DATA.forEach(c => {
         merged.chars[c.id] = { ...def.chars[c.id], ...(raw.chars && raw.chars[c.id] ? raw.chars[c.id] : {}) };
       });
+      const boss1 = BOSS_DATA[1].char;
+      if (raw.chars && raw.chars[boss1.id]) {
+        merged.chars[boss1.id] = { level: 0, rarity: boss1.baseRarity, skillReadyAt: 0, skillActiveUntil: 0, bank: 0, bankAt: Date.now(), ...raw.chars[boss1.id] };
+      }
       merged.businesses = {};
       BUSINESSES_DATA.forEach(b => {
         const rb = raw.businesses && raw.businesses[b.id] ? raw.businesses[b.id] : {};
@@ -873,6 +1196,10 @@
       WORLD2_CHARACTERS_DATA.forEach(c => {
         merged.world2.chars[c.id] = { ...w2Def.chars[c.id], ...(rw2.chars && rw2.chars[c.id] ? rw2.chars[c.id] : {}) };
       });
+      const boss2 = BOSS_DATA[2].char;
+      if (rw2.chars && rw2.chars[boss2.id]) {
+        merged.world2.chars[boss2.id] = { level: 0, rarity: boss2.baseRarity, skillReadyAt: 0, skillActiveUntil: 0, bank: 0, bankAt: Date.now(), ...rw2.chars[boss2.id] };
+      }
       merged.world2.businesses = {};
       WORLD2_BUSINESSES_DATA.forEach(b => {
         const rb = rw2.businesses && rw2.businesses[b.id] ? rw2.businesses[b.id] : {};
@@ -883,12 +1210,104 @@
         prizrak: { ...w2Def.challenges.prizrak, ...(rw2.challenges && rw2.challenges.prizrak ? rw2.challenges.prizrak : {}) }
       };
 
+      const w3Def = createWorld3Default();
+      const rw3 = raw.world3 || {};
+      merged.world3 = { ...w3Def, ...rw3 };
+      merged.world3.money = Number.isFinite(Number(rw3.money)) ? Math.max(0, Number(rw3.money)) : w3Def.money;
+      merged.world3.xp = Number.isFinite(Number(rw3.xp)) ? Math.max(0, Number(rw3.xp)) : w3Def.xp;
+      merged.world3.playerLevel = Number.isFinite(Number(rw3.playerLevel)) ? Math.max(1, Math.floor(Number(rw3.playerLevel))) : w3Def.playerLevel;
+      merged.world3.inventory = { ...(rw3.inventory || {}) };
+      merged.world3.caseHistory = Array.isArray(rw3.caseHistory) ? rw3.caseHistory.slice(0, 25) : [];
+      merged.world3.activeBoosts = Array.isArray(rw3.activeBoosts) ? rw3.activeBoosts : [];
+      merged.world3.stats = { ...w3Def.stats, ...(rw3.stats || {}) };
+      merged.world3.chars = {};
+      WORLD3_CHARACTERS_DATA.forEach(c => {
+        merged.world3.chars[c.id] = { ...w3Def.chars[c.id], ...(rw3.chars && rw3.chars[c.id] ? rw3.chars[c.id] : {}) };
+      });
+      const boss3 = BOSS_DATA[3].char;
+      if (rw3.chars && rw3.chars[boss3.id]) {
+        merged.world3.chars[boss3.id] = { level: 0, rarity: boss3.baseRarity, skillReadyAt: 0, skillActiveUntil: 0, bank: 0, bankAt: Date.now(), ...rw3.chars[boss3.id] };
+      }
+      merged.world3.businesses = {};
+      WORLD3_BUSINESSES_DATA.forEach(b => {
+        const rb = rw3.businesses && rw3.businesses[b.id] ? rw3.businesses[b.id] : {};
+        merged.world3.businesses[b.id] = { level: rb.level || 0, upgrades: Array.isArray(rb.upgrades) ? rb.upgrades : [] };
+      });
+      merged.world3.permCaseBonus = Number.isFinite(Number(rw3.permCaseBonus)) ? Number(rw3.permCaseBonus) : 0;
+      merged.world3.challenges = createWorld3ChallengesDefault();
+      WORLD3_CHALLENGES.forEach(c => {
+        const rc = rw3.challenges && rw3.challenges[c.id];
+        if (rc && typeof rc === 'object') {
+          merged.world3.challenges[c.id] = {
+            ...merged.world3.challenges[c.id],
+            ...rc,
+            history: Array.isArray(rc.history) ? rc.history.slice(0, 10) : []
+          };
+        }
+      });
+      merged.world3.completedQuests = Array.isArray(rw3.completedQuests)
+        ? rw3.completedQuests.filter(id => WORLD3_QUESTS.some(q => q.id === id))
+        : [];
+
+      // Боссы: флаги побед и кулдауны
+      merged.bosses = createBossesDefault();
+      [1, 2, 3].forEach(w => {
+        const rb = raw.bosses && raw.bosses[w] ? raw.bosses[w] : {};
+        merged.bosses[w] = { ...merged.bosses[w], ...rb };
+        merged.bosses[w].defeated = Boolean(merged.bosses[w].defeated);
+        ['defeatedAt', 'nextAttemptAt', 'attemptAt', 'attempts', 'wins'].forEach(k => {
+          const v = Number(merged.bosses[w][k]);
+          merged.bosses[w][k] = Number.isFinite(v) ? v : 0;
+        });
+      });
+
+      // Скины (только мир 1)
+      merged.skins = createSkinsDefault();
+      if (raw.skins && typeof raw.skins === 'object') {
+        if (Array.isArray(raw.skins.owned)) {
+          merged.skins.owned = raw.skins.owned.filter(id => SKINS_DATA.some(s => s.id === id));
+        }
+        if (raw.skins.equipped && typeof raw.skins.equipped === 'object') {
+          Object.keys(raw.skins.equipped).forEach(charId => {
+            const skinId = raw.skins.equipped[charId];
+            const skin = SKINS_DATA.find(s => s.id === skinId);
+            if (skin && skin.charId === charId) merged.skins.equipped[charId] = skinId;
+          });
+        }
+      }
+
+      // У персонажей только 5 редкостей. Старые мифические/секретные
+      // персонажи сохраняют свой доход через rarityMult, но отображаются легендарными.
+      [merged.chars, merged.world2.chars, merged.world3.chars].forEach(chars => {
+        Object.values(chars || {}).forEach(cs => {
+          if (!cs || typeof cs !== 'object') return;
+          const r = Number(cs.rarity);
+          if (Number.isFinite(r) && r > 4) {
+            if (!(Number(cs.rarityMult) > 0)) cs.rarityMult = (RARITIES[r] || RARITIES[4]).mult;
+            cs.rarity = 4;
+          }
+          if (Number(cs.rarityMult) > 0) cs.rarityMult = Number(cs.rarityMult);
+        });
+      });
+
       // Флаги и бонусы: приводим к безопасным типам, чтобы не ломать доход/переключение миров
       merged.world2Unlocked = Boolean(raw.world2Unlocked);
+      merged.world3Unlocked = Boolean(raw.world3Unlocked);
       merged.soundEnabled = raw.soundEnabled === undefined ? def.soundEnabled : Boolean(raw.soundEnabled);
       merged.permCaseBonus = Number.isFinite(Number(raw.permCaseBonus)) ? Number(raw.permCaseBonus) : 0;
       merged.world2.permCaseBonus = Number.isFinite(Number(rw2.permCaseBonus)) ? Number(rw2.permCaseBonus) : 0;
       merged.world2Unlocked = merged.world2Unlocked || (Number(merged.world2.money) > 250 && Object.values(merged.world2.chars || {}).some(c => (c.level || 0) > 0));
+      merged.world3Unlocked = merged.world3Unlocked || (Number(merged.world3.money) > 1000000000 && Object.values(merged.world3.chars || {}).some(c => (c.level || 0) > 0));
+      [1, 2, 3].forEach(w => {
+        const bid = BOSS_DATA[w].id;
+        const worldObj = w === 1 ? merged : w === 2 ? merged.world2 : merged.world3;
+        if (worldObj.chars && worldObj.chars[bid] && (worldObj.chars[bid].level || 0) > 0) {
+          merged.bosses[w].defeated = true;
+        }
+      });
+      merged.activeWorld = (merged.activeWorld === 3 && merged.world3Unlocked)
+        ? 3
+        : (merged.activeWorld === 2 && merged.world2Unlocked ? 2 : 1);
 
       // Коллекция пасхалок (локальный кэш; источник истины — сервер)
       merged.easterEggs = {};
@@ -908,6 +1327,7 @@
       if (!storageReady && silent) return;
       try {
         state.lastSavedAt = Date.now();
+        stateRevision++;
         const payload = JSON.stringify(state);
         let savedLocal = false;
         let savedSession = false;
@@ -994,6 +1414,7 @@
 
       if (parsed) {
         state = sanitizeState(parsed);
+        resetStaleBankTimestamps(state);
         localSaveTimestamp = Number(state.lastSavedAt) || 0;
         return true;
       }
@@ -1014,6 +1435,7 @@
         }
       }
       if (hadLocal || idbParsed) {
+        resetStaleBankTimestamps(state);
         processOfflineIncome();
       }
       storageReady = true;
@@ -1102,6 +1524,7 @@
         });
         if (res.gameState) {
           state = sanitizeState(res.gameState);
+          state.accountId = authUser.id;
           applyEggListToState(res.easterEggs);
           saveGame(true);
           updateHUD();
@@ -1156,6 +1579,7 @@
           </div>
           <div class="relative z-10 bg-[#1B1B1B] border border-[#2E2E2E] rounded-2xl p-3 text-xs space-y-1">
             <div class="flex justify-between"><span class="text-[#9A9A9A]">Награда</span><span class="font-extrabold text-white">+$${formatNum(egg.rewardAmount)}</span></div>
+            ${egg.rewardPercent ? `<div class="flex justify-between"><span class="text-[#9A9A9A]">Процент баланса</span><span class="font-bold text-white">${egg.rewardPercent}%</span></div>` : ''}
             ${boostLine}
             <div class="flex justify-between"><span class="text-[#9A9A9A]">Мир</span><span class="font-bold text-white">${egg.rewardWorld}</span></div>
           </div>
@@ -1321,7 +1745,7 @@
       const c = CHARACTERS_DATA.find(x => x.id === charId);
       const cs = state.chars[charId];
       if (cs.level <= 0) return 0;
-      const rarMult = RARITIES[cs.rarity].mult;
+      const rarMult = getCharRarityMult(cs, c);
       return c.baseIncome * Math.pow(c.incomeGrowth, cs.level - 1) * rarMult * CHAR_INCOME_WEIGHT;
     }
 
@@ -1375,7 +1799,7 @@
 
     // Офлайн-доход бизнесов в секунду (уже с учётом доли офлайна)
     function getW1BizOfflinePerSec() {
-      return getW1RawBizIncome() * getW1PermanentMultiplier() * BUSINESS_OFFLINE_RATE;
+      return getW1RawBizIncome() * getW1PermanentMultiplier() * getW1TemporaryMultiplier() * getWeeklyMultiplier(1) * BUSINESS_OFFLINE_RATE;
     }
 
     function getW1TotalIncomePerSec() {
@@ -1421,7 +1845,7 @@
       const c = WORLD2_CHARACTERS_DATA.find(x => x.id === charId);
       const cs = state.world2.chars[charId];
       if (cs.level <= 0) return 0;
-      return c.baseIncome * Math.pow(c.incomeGrowth, cs.level - 1) * RARITIES[cs.rarity].mult * CHAR_INCOME_WEIGHT;
+      return c.baseIncome * Math.pow(c.incomeGrowth, cs.level - 1) * getCharRarityMult(cs, c) * CHAR_INCOME_WEIGHT;
     }
 
     function getW2BizCost(bizId) {
@@ -1456,7 +1880,7 @@
     }
 
     function getW2BizOfflinePerSec() {
-      return getW2RawBizIncome() * getW2PermanentMultiplier() * BUSINESS_OFFLINE_RATE;
+      return getW2RawBizIncome() * getW2PermanentMultiplier() * getW2TemporaryMultiplier() * getWeeklyMultiplier(2) * BUSINESS_OFFLINE_RATE;
     }
 
     function getW2TotalIncomePerSec() {
@@ -1471,13 +1895,314 @@
       return getW2RawBizIncome() * getW2PermanentMultiplier() * getW2TemporaryMultiplier() * getWeeklyMultiplier(2);
     }
 
+    // --- МИР 3 ---
+    function getW3PermanentMultiplier() {
+      const w3 = state.world3;
+      const inv = w3.inventory || {};
+      let add = Math.max(0, w3.playerLevel - 1) * 0.03 + (w3.permCaseBonus || 0);
+      WORLD3_ITEMS_CATALOG.forEach(it => {
+        if (it.incomeBonus > 0 && (inv[it.id] || 0) > 0) add += it.incomeBonus;
+      });
+      return 1 + add;
+    }
+
+    function getW3TemporaryMultiplier() {
+      const now = Date.now();
+      const w3 = state.world3;
+      let add = 0;
+      WORLD3_CHARACTERS_DATA.forEach(c => {
+        if ((w3.chars[c.id].skillActiveUntil || 0) > now) add += c.skillBonus;
+      });
+      const _nowSrv3 = getServerNow();
+      w3.activeBoosts.forEach(b => { if (b.until > _nowSrv3) add += b.bonus; });
+      return 1 + add;
+    }
+
+    function getW3CharCost(charId) {
+      const c = WORLD3_CHARACTERS_DATA.find(x => x.id === charId);
+      return Math.floor(c.baseCost * Math.pow(c.costGrowth, state.world3.chars[charId].level));
+    }
+
+    function getW3CharIncome(charId) {
+      const c = WORLD3_CHARACTERS_DATA.find(x => x.id === charId);
+      const cs = state.world3.chars[charId];
+      if (!c || !cs || cs.level <= 0) return 0;
+      return c.baseIncome * Math.pow(c.incomeGrowth, cs.level - 1) * getCharRarityMult(cs, c) * CHAR_INCOME_WEIGHT;
+    }
+
+    function getW3BizCost(bizId) {
+      const b = WORLD3_BUSINESSES_DATA.find(x => x.id === bizId);
+      return Math.floor(b.baseCost * Math.pow(b.costGrowth, state.world3.businesses[bizId].level));
+    }
+
+    function getW3BizIncome(bizId) {
+      const b = WORLD3_BUSINESSES_DATA.find(x => x.id === bizId);
+      const bs = state.world3.businesses[bizId];
+      if (!b || !bs || bs.level <= 0) return 0;
+      let inc = b.baseIncome * bs.level * (1 + getBusinessStageIndex(bs.level) * 0.10) * BUSINESS_INCOME_WEIGHT;
+      if ((state.world3.chars[b.ownerId]?.level || 0) > 0) inc *= 1.25;
+      b.upgrades.forEach(u => { if (bs.upgrades.includes(u.id)) inc *= u.mult; });
+      return inc;
+    }
+
+    function getW3RawCharIncome() {
+      let sum = 0;
+      WORLD3_CHARACTERS_DATA.forEach(c => { sum += getW3CharIncome(c.id); });
+      return sum;
+    }
+
+    function getW3RawBizIncome() {
+      let sum = 0;
+      WORLD3_BUSINESSES_DATA.forEach(b => { sum += getW3BizIncome(b.id); });
+      return sum;
+    }
+
+    function getW3BaseIncomePerSec() {
+      return getW3RawCharIncome() * getW3PermanentMultiplier();
+    }
+
+    function getW3BizOfflinePerSec() {
+      return getW3RawBizIncome() * getW3PermanentMultiplier() * getW3TemporaryMultiplier() * getWeeklyMultiplier(3) * BUSINESS_OFFLINE_RATE;
+    }
+
+    function getW3TotalIncomePerSec() {
+      return getW3BaseIncomePerSec() * getW3TemporaryMultiplier() * getWeeklyMultiplier(3);
+    }
+
+    function getW3CharTotalIncomePerSec() {
+      return getW3RawCharIncome() * getW3PermanentMultiplier() * getW3TemporaryMultiplier() * getWeeklyMultiplier(3);
+    }
+
+    function getW3BizTotalIncomePerSec() {
+      return getW3RawBizIncome() * getW3PermanentMultiplier() * getW3TemporaryMultiplier() * getWeeklyMultiplier(3);
+    }
+
+    // --- ОБЩИЕ ХЕЛПЕРЫ МИРОВ / БАНКИ / СКИНЫ ---
+    function getWorldObjClient(world) {
+      if (world === 3) return state.world3;
+      if (world === 2) return state.world2;
+      return state;
+    }
+
+    function getWorldCtx(world) {
+      if (world === 3) {
+        return { world: 3, charsData: WORLD3_CHARACTERS_DATA, charsState: state.world3.chars, bizData: WORLD3_BUSINESSES_DATA, bizState: state.world3.businesses, sectors: WORLD3_SECTORS, isW2: false, isW3: true, worldObj: state.world3 };
+      }
+      if (world === 2) {
+        return { world: 2, charsData: WORLD2_CHARACTERS_DATA, charsState: state.world2.chars, bizData: WORLD2_BUSINESSES_DATA, bizState: state.world2.businesses, sectors: WORLD2_SECTORS, isW2: true, isW3: false, worldObj: state.world2 };
+      }
+      return { world: 1, charsData: CHARACTERS_DATA, charsState: state.chars, bizData: BUSINESSES_DATA, bizState: state.businesses, sectors: TERRITORIES, isW2: false, isW3: false, worldObj: state };
+    }
+
+    function getWorldCharList(world) {
+      const base = world === 3 ? WORLD3_CHARACTERS_DATA : world === 2 ? WORLD2_CHARACTERS_DATA : CHARACTERS_DATA;
+      const bossChar = BOSS_DATA[world].char;
+      const bossState = getWorldObjClient(world).chars[bossChar.id];
+      return (bossState && (bossState.level || 0) > 0) ? [...base, bossChar] : [...base];
+    }
+
+    function getCharDataForWorld(world, charId) {
+      return getWorldCharList(world).find(c => c.id === charId) || (BOSS_DATA[world].char.id === charId ? BOSS_DATA[world].char : null);
+    }
+
+    function getCharIncomeForWorld(world, charId) {
+      const c = getCharDataForWorld(world, charId);
+      const cs = getWorldObjClient(world).chars[charId];
+      if (!c || !cs || (cs.level || 0) <= 0) return 0;
+      const rarMult = getCharRarityMult(cs, c);
+      return c.baseIncome * Math.pow(c.incomeGrowth, cs.level - 1) * rarMult * CHAR_INCOME_WEIGHT;
+    }
+
+    function getCharCostForWorld(world, charId) {
+      const c = getCharDataForWorld(world, charId);
+      const cs = getWorldObjClient(world).chars[charId];
+      if (!c || !cs || c.isBoss) return Infinity;
+      return Math.floor(c.baseCost * Math.pow(c.costGrowth, cs.level));
+    }
+
+    function getWorldIncomeMultiplier(world) {
+      if (world === 3) return getW3PermanentMultiplier() * getW3TemporaryMultiplier() * getWeeklyMultiplier(3);
+      if (world === 2) return getW2PermanentMultiplier() * getW2TemporaryMultiplier() * getWeeklyMultiplier(2);
+      return getW1PermanentMultiplier() * getW1TemporaryMultiplier() * getWeeklyMultiplier(1);
+    }
+
+    function getCharBankRate(world, charId) {
+      return getCharIncomeForWorld(world, charId) * getWorldIncomeMultiplier(world);
+    }
+
+    function getCharBankLimit(world, charId) {
+      const c = getCharDataForWorld(world, charId);
+      const rate = getCharBankRate(world, charId);
+      return Math.max(100, rate * ((c && c.bankSeconds) || 600));
+    }
+
+    function isLightPhoto(photo) {
+      // Все локальные ассеты — WebP с прозрачным фоном, белая подложка не нужна.
+      return false;
+    }
+
+    function getCharPhoto(charId, world = state.activeWorld) {
+      if (world === 1) {
+        const skinId = state.skins.equipped[charId];
+        const skin = SKINS_DATA.find(s => s.id === skinId);
+        if (skin) return skin.photo;
+      }
+      const c = getCharDataForWorld(world, charId);
+      return c ? c.photo : '';
+    }
+
+    function accrueLocalBanks(world, dt) {
+      const ctx = getWorldCtx(world);
+      const mult = getWorldIncomeMultiplier(world);
+      const list = [...ctx.charsData, BOSS_DATA[world].char];
+      list.forEach(c => {
+        const cs = ctx.charsState[c.id];
+        if (!cs || (cs.level || 0) <= 0) return;
+        if (!Number.isFinite(Number(cs.bank))) cs.bank = 0;
+        if (!Number.isFinite(Number(cs.bankAt)) || Number(cs.bankAt) <= 0) cs.bankAt = getServerNow();
+        const rate = getCharIncomeForWorld(world, c.id) * mult;
+        const limit = getCharBankLimit(world, c.id);
+        if (Number(cs.bank) < limit) cs.bank = Math.min(limit, Number(cs.bank) + rate * dt);
+        cs.bankAt = getServerNow();
+      });
+    }
+
+    function resetStaleBankTimestamps(s) {
+      const now = Date.now();
+      [1, 2, 3].forEach(w => {
+        const wobj = w === 1 ? s : w === 2 ? s.world2 : s.world3;
+        if (!wobj || !wobj.chars) return;
+        Object.values(wobj.chars).forEach(cs => {
+          if (cs && (!Number(cs.bankAt) || now - Number(cs.bankAt) > 60000)) cs.bankAt = now;
+        });
+      });
+    }
+
+    function applyServerGameState(res) {
+      if (!res || !res.gameState) return;
+      state = sanitizeState(res.gameState);
+      state.accountId = authUser ? authUser.id : (state.accountId || null);
+      resetStaleBankTimestamps(state);
+      saveGame(true);
+      updateHUD();
+      renderCurrentTab();
+    }
+
+    async function collectBank(charId, world = state.activeWorld) {
+      world = Number(world) || state.activeWorld;
+      if (authToken && authUser && serverOnline) {
+        try {
+          const res = await apiFetch('/api/banks/collect', { method: 'POST', body: JSON.stringify({ world, charId }) });
+          applyServerGameState(res);
+          if (Number(res.collected) > 0) { playSound('buy'); showToast(`Собрано $${formatNum(res.collected)}`, '💰'); }
+          else showToast('Банк пока пуст', '⏳');
+          return;
+        } catch (e) {
+          showToast(e.message || 'Ошибка сбора банка', '❌');
+          return;
+        }
+      }
+      const ctx = getWorldCtx(world);
+      const cs = ctx.charsState[charId];
+      if (!cs || (cs.level || 0) <= 0) return;
+      const amt = Math.floor(Math.max(0, Number(cs.bank) || 0));
+      if (amt <= 0) { showToast('Банк пока пуст', '⏳'); return; }
+      ctx.worldObj.money = Math.max(0, Number(ctx.worldObj.money) || 0) + amt;
+      cs.bank = Math.max(0, Number(cs.bank) - amt);
+      cs.bankAt = getServerNow();
+      if (!ctx.worldObj.stats || typeof ctx.worldObj.stats !== 'object') ctx.worldObj.stats = {};
+      ctx.worldObj.stats.totalEarned = (Number(ctx.worldObj.stats.totalEarned) || 0) + amt;
+      saveGame(true);
+      updateHUD();
+      renderCurrentTab();
+      playSound('buy');
+      showToast(`Собрано $${formatNum(amt)}`, '💰');
+    }
+
+    async function collectAllBanks(world = state.activeWorld) {
+      world = Number(world) || state.activeWorld;
+      if (authToken && authUser && serverOnline) {
+        try {
+          const res = await apiFetch('/api/banks/collect', { method: 'POST', body: JSON.stringify({ world }) });
+          applyServerGameState(res);
+          if (Number(res.collected) > 0) { playSound('buy'); showToast(`Собрано всего $${formatNum(res.collected)}`, '💰'); }
+          else showToast('Все банки пусты', '⏳');
+          return;
+        } catch (e) {
+          showToast(e.message || 'Ошибка сбора банков', '❌');
+          return;
+        }
+      }
+      const ctx = getWorldCtx(world);
+      let total = 0;
+      [...ctx.charsData, BOSS_DATA[world].char].forEach(c => {
+        const cs = ctx.charsState[c.id];
+        if (!cs || (cs.level || 0) <= 0) return;
+        const amt = Math.floor(Math.max(0, Number(cs.bank) || 0));
+        if (amt > 0) { total += amt; cs.bank = Math.max(0, Number(cs.bank) - amt); }
+        cs.bankAt = getServerNow();
+      });
+      if (total <= 0) { showToast('Все банки пусты', '⏳'); return; }
+      ctx.worldObj.money = Math.max(0, Number(ctx.worldObj.money) || 0) + total;
+      if (!ctx.worldObj.stats || typeof ctx.worldObj.stats !== 'object') ctx.worldObj.stats = {};
+      ctx.worldObj.stats.totalEarned = (Number(ctx.worldObj.stats.totalEarned) || 0) + total;
+      saveGame(true);
+      updateHUD();
+      renderCurrentTab();
+      playSound('buy');
+      showToast(`Собрано всего $${formatNum(total)}`, '💰');
+    }
+
+    function getWorldUnlockState(world) {
+      if (world === 3) {
+        const owned = WORLD3_CHARACTERS_DATA.filter(c => (state.world3.chars[c.id]?.level || 0) > 0).length;
+        return {
+          unlocked: state.world3Unlocked,
+          bossDefeated: Boolean(state.bosses[2]?.defeated),
+          money: Number(state.world2.money) || 0,
+          cost: WORLD3_UNLOCK_COST,
+          can: Boolean(state.bosses[2]?.defeated) && (Number(state.world2.money) || 0) >= WORLD3_UNLOCK_COST,
+          charsOwned: owned,
+          charsTotal: WORLD3_CHARACTERS_DATA.length
+        };
+      }
+      const owned = CHARACTERS_DATA.filter(c => (state.chars[c.id]?.level || 0) > 0).length;
+      return {
+        unlocked: state.world2Unlocked,
+        bossDefeated: Boolean(state.bosses[1]?.defeated),
+        money: Number(state.money) || 0,
+        cost: WORLD2_UNLOCK_COST,
+        can: Boolean(state.bosses[1]?.defeated) && (Number(state.money) || 0) >= WORLD2_UNLOCK_COST,
+        charsOwned: owned,
+        charsTotal: CHARACTERS_DATA.length
+      };
+    }
+
+    function bossReady(world) {
+      const b = state.bosses[world];
+      if (!b || b.defeated) return false;
+      if (Date.now() < (Number(b.nextAttemptAt) || 0)) return false;
+      const wobj = getWorldObjClient(world);
+      const normals = world === 3 ? WORLD3_CHARACTERS_DATA : world === 2 ? WORLD2_CHARACTERS_DATA : CHARACTERS_DATA;
+      const allOwned = normals.every(c => (wobj.chars[c.id]?.level || 0) > 0);
+      return allOwned && (Number(wobj.money) || 0) >= BOSS_DATA[world].cost;
+    }
+
     function getXpNeeded(lvl, worldNum = 1) {
-      const growth = worldNum === 2 ? 1.34 : 1.42;
+      const growth = worldNum === 3 ? 1.32 : worldNum === 2 ? 1.34 : 1.42;
       return Math.floor(100 * Math.pow(growth, lvl - 1));
     }
 
     function addXp(amount, worldNum = state.activeWorld) {
-      if (worldNum === 2) {
+      if (worldNum === 3) {
+        const w3 = state.world3;
+        w3.xp += amount;
+        while (w3.xp >= getXpNeeded(w3.playerLevel, 3)) {
+          w3.xp -= getXpNeeded(w3.playerLevel, 3);
+          w3.playerLevel += 1;
+          showToast(`Уровень Брейново: ${w3.playerLevel}! (+3% дохода)`, '⬆️');
+        }
+      } else if (worldNum === 2) {
         const w2 = state.world2;
         w2.xp += amount;
         while (w2.xp >= getXpNeeded(w2.playerLevel, 2)) {
@@ -1507,6 +2232,7 @@
       const cappedSec = Math.min(elapsedSec, OFFLINE_MAX_SEC);
       const earnW1 = Math.floor(getW1BizOfflinePerSec() * cappedSec);
       const earnW2 = state.world2Unlocked ? Math.floor(getW2BizOfflinePerSec() * cappedSec) : 0;
+      const earnW3 = state.world3Unlocked ? Math.floor(getW3BizOfflinePerSec() * cappedSec) : 0;
 
       if (earnW1 > 0) {
         state.money += earnW1;
@@ -1516,8 +2242,12 @@
         state.world2.money += earnW2;
         state.world2.stats.totalEarned = (state.world2.stats.totalEarned || 0) + earnW2;
       }
-      if (earnW1 > 0 || earnW2 > 0) {
-        pendingOfflineReport = { cappedSec, wasCapped: elapsedSec >= OFFLINE_MAX_SEC, earnW1, earnW2 };
+      if (earnW3 > 0) {
+        state.world3.money += earnW3;
+        state.world3.stats.totalEarned = (state.world3.stats.totalEarned || 0) + earnW3;
+      }
+      if (earnW1 > 0 || earnW2 > 0 || earnW3 > 0) {
+        pendingOfflineReport = { cappedSec, wasCapped: elapsedSec >= OFFLINE_MAX_SEC, earnW1, earnW2, earnW3 };
       }
     }
 
@@ -1538,6 +2268,7 @@
           <div class="space-y-2 text-left">
             ${r.earnW1 > 0 ? `<div class="bg-[#181818] border border-[#2E2E2E] rounded-xl p-3 flex justify-between text-xs"><span class="text-[#A0A0A0]">Мир 1 (Одинцово)</span><span class="font-extrabold text-white">+$${formatNum(r.earnW1)}</span></div>` : ''}
             ${r.earnW2 > 0 ? `<div class="bg-[#181818] border border-[#2E2E2E] rounded-xl p-3 flex justify-between text-xs"><span class="text-[#A0A0A0]">Мир 2 (Тайна СВО)</span><span class="font-extrabold text-white">+$${formatNum(r.earnW2)}</span></div>` : ''}
+            ${r.earnW3 > 0 ? `<div class="bg-[#181818] border border-[#2E2E2E] rounded-xl p-3 flex justify-between text-xs"><span class="text-[#A0A0A0]">Мир 3 (Брейново)</span><span class="font-extrabold text-white">+$${formatNum(r.earnW3)}</span></div>` : ''}
           </div>
           <button onclick="closeModal()" class="w-full py-3 rounded-xl btn-primary font-extrabold text-sm">Забрать</button>
         </div>
@@ -1585,6 +2316,8 @@
     async function syncProgressToServer(force = false) {
       if (!authToken || !authUser || !storageReady || isMassUpgrading) return;
       if (syncPaused && !force) return;
+      state.accountId = authUser.id;
+      const revisionAtRequest = stateRevision;
       syncInFlight = true;
       try {
         const res = await apiFetch('/api/game/sync', {
@@ -1593,8 +2326,10 @@
         });
         serverOnline = true;
         applyServerWeeklyPayload(res);
-        if (res.patched && res.gameState) {
+        if (revisionAtRequest === stateRevision && res.gameState) {
           state = sanitizeState(res.gameState);
+          state.accountId = authUser.id;
+          resetStaleBankTimestamps(state);
           saveGame(true);
           updateHUD();
           renderCurrentTab();
@@ -1608,6 +2343,29 @@
       }
     }
 
+    function hasMeaningfulProgress(s) {
+      if (!s || typeof s !== 'object') return false;
+      if ((Number(s.money) || 0) > 120) return true;
+      if ((Number(s.xp) || 0) > 0 || (Number(s.playerLevel) || 1) > 1) return true;
+      if (Object.values(s.chars || {}).some(c => (Number(c && c.level) || 0) > 0)) return true;
+      if (Object.values(s.businesses || {}).some(b => (Number(b && b.level) || 0) > 0)) return true;
+      if (s.world2Unlocked || s.world3Unlocked) return true;
+      if (Array.isArray(s.achievements) && s.achievements.length) return true;
+      if (Array.isArray(s.completedQuests) && s.completedQuests.length) return true;
+      if (Object.keys(s.inventory || {}).length) return true;
+      const w2 = s.world2 || {};
+      if ((Number(w2.money) || 0) > 250) return true;
+      if (Object.values(w2.chars || {}).some(c => (Number(c && c.level) || 0) > 0)) return true;
+      if (Object.values(w2.businesses || {}).some(b => (Number(b && b.level) || 0) > 0)) return true;
+      const w3 = s.world3 || {};
+      if ((Number(w3.money) || 0) > 1000000000) return true;
+      if (Object.values(w3.chars || {}).some(c => (Number(c && c.level) || 0) > 0)) return true;
+      if (Object.values(w3.businesses || {}).some(b => (Number(b && b.level) || 0) > 0)) return true;
+      if (Object.values(s.bosses || {}).some(b => b && b.defeated)) return true;
+      if (s.skins && Array.isArray(s.skins.owned) && s.skins.owned.length) return true;
+      return false;
+    }
+
     async function restoreServerSession() {
       authToken = getStoredToken();
       if (!authToken) return false;
@@ -1619,12 +2377,25 @@
         const serverState = (data.gameState && typeof data.gameState === 'object' && Object.keys(data.gameState).length > 0) ? data.gameState : null;
         if (serverState) {
           const serverTs = Number(serverState.lastSavedAt) || 0;
-          // Не затираем более свежее локальное состояние (защита баланса при рассинхроне/недоступности сервера)
-          if (!localSaveTimestamp || serverTs >= localSaveTimestamp) {
+          const localHasProgress = hasMeaningfulProgress(state);
+          const serverHasProgress = hasMeaningfulProgress(serverState);
+          const localAccountId = state.accountId || null;
+          const sameAccount = Boolean(localAccountId) && localAccountId === authUser.id;
+          const foreignLocal = Boolean(localAccountId) && localAccountId !== authUser.id;
+          // Чужое/пустое локальное состояние никогда не должно затирать аккаунт на сервере.
+          // Для своего аккаунта оставляем более свежий офлайн-прогресс.
+          const shouldLoadServer = foreignLocal
+            || !localHasProgress
+            || (serverHasProgress && !sameAccount)
+            || (serverHasProgress && (!localSaveTimestamp || serverTs > localSaveTimestamp));
+          if (shouldLoadServer) {
             state = sanitizeState(serverState);
+            state.accountId = authUser.id;
+            resetStaleBankTimestamps(state);
             processOfflineIncome();
             saveGame(true);
           } else {
+            state.accountId = authUser.id;
             syncProgressToServer();
           }
         }
@@ -2626,6 +3397,12 @@
     }
 
     function playCharacterVoice(charId, showFeedback = false) {
+      const w3Char = WORLD3_CHARACTERS_DATA.find(c => c.id === charId);
+      const isBossChar = Object.values(BOSS_DATA).some(b => b.char.id === charId);
+      if (w3Char || isBossChar) {
+        if (showFeedback) showToast('У этого персонажа нет звука', '🔇');
+        return;
+      }
       const w2Char = WORLD2_CHARACTERS_DATA.find(c => c.id === charId);
       if (w2Char && !w2Char.hasVoice) {
         showToast('У этого персонажа нет звука', '🔇');
@@ -2748,6 +3525,28 @@
       `;
     }
 
+    function renderWorld3Backdrop() {
+      return `
+        <svg viewBox="0 0 360 175" class="absolute inset-0 w-full h-full pointer-events-none" preserveAspectRatio="xMidYMax slice">
+          <rect width="360" height="175" fill="#0F0F0F"/>
+          <circle cx="300" cy="34" r="17" fill="#1D1D1D"/>
+          <circle cx="300" cy="34" r="10" fill="#232323"/>
+          <path d="M0 118 L36 96 L72 118 L108 88 L144 118 L180 94 L216 118 L252 90 L288 118 L324 98 L360 116 L360 175 L0 175 Z" fill="#181818"/>
+          <path d="M0 140 L54 122 L108 140 L162 120 L216 140 L270 122 L324 140 L360 130 L360 175 L0 175 Z" fill="#131313"/>
+          <rect x="28" y="58" width="18" height="62" fill="#212121"/>
+          <rect x="32" y="52" width="10" height="8" fill="#2A2A2A"/>
+          <rect x="312" y="66" width="22" height="54" fill="#212121"/>
+          <rect x="318" y="60" width="10" height="8" fill="#2A2A2A"/>
+          <rect x="90" y="78" width="26" height="42" fill="#1E1E1E"/>
+          <rect x="246" y="74" width="28" height="46" fill="#1E1E1E"/>
+          <circle cx="72" cy="50" r="9" fill="#1B1B1B"/>
+          <circle cx="262" cy="46" r="11" fill="#1B1B1B"/>
+          <path d="M160 136 Q180 128 200 136 L200 175 L160 175 Z" fill="#1C1C1C"/>
+          <text x="180" y="28" text-anchor="middle" fill="#303030" font-size="10" font-family="sans-serif" letter-spacing="3">БРЕЙНОВО</text>
+        </svg>
+      `;
+    }
+
     // =========================================================================
     // 7. ДЕЙСТВИЯ ИГРОКА (ПОКУПКИ, УЛУЧШЕНИЯ, КЕЙСЫ, ПРЕДМЕТЫ, НАГРАДЫ)
     // =========================================================================
@@ -2770,6 +3569,12 @@
     }
 
     function closeModal() {
+      if (activeChallengeRun && activeChallengeRun.abortOnClose && typeof activeChallengeRun.abort === 'function') {
+        const abort = activeChallengeRun.abort;
+        activeChallengeRun = null;
+        abort();
+        return;
+      }
       if (activeChallengeRun && typeof activeChallengeRun.stop === 'function') {
         activeChallengeRun.stop();
         activeChallengeRun = null;
@@ -2814,29 +3619,20 @@
 
     function activateAllReadySkills() {
       const now = Date.now();
+      const world = state.activeWorld === 3 ? 3 : state.activeWorld === 2 ? 2 : 1;
+      const ctx = getWorldCtx(world);
       let count = 0;
-      if (state.activeWorld === 2) {
-        WORLD2_CHARACTERS_DATA.forEach(c => {
-          const cs = state.world2.chars[c.id];
-          if (cs.level > 0 && cs.skillReadyAt <= now) {
-            cs.skillReadyAt = now + c.skillCooldown * 1000;
-            cs.skillActiveUntil = now + c.skillDuration * 1000;
-            count++;
-          }
-        });
-      } else {
-        CHARACTERS_DATA.forEach(c => {
-          const cs = state.chars[c.id];
-          if (cs.level > 0 && cs.skillReadyAt <= now) {
-            cs.skillReadyAt = now + c.skillCooldown * 1000;
-            cs.skillActiveUntil = now + c.skillDuration * 1000;
-            if (c.skillResource) state.resources[c.skillResource.key] = (state.resources[c.skillResource.key] || 0) + c.skillResource.amount;
-            count++;
-          }
-        });
-      }
+      ctx.charsData.forEach(c => {
+        const cs = ctx.charsState[c.id];
+        if (cs && (cs.level || 0) > 0 && (cs.skillReadyAt || 0) <= now && c.skillName) {
+          cs.skillReadyAt = now + c.skillCooldown * 1000;
+          cs.skillActiveUntil = now + c.skillDuration * 1000;
+          if (c.skillResource && world === 1) state.resources[c.skillResource.key] = (state.resources[c.skillResource.key] || 0) + c.skillResource.amount;
+          count++;
+        }
+      });
       if (count > 0) {
-        playSound('skill');
+        if (world !== 3) playSound('skill');
         showToast(`Активировано навыков: ${count}`, '⚡');
         saveGame(true);
         updateHUD();
@@ -2844,6 +3640,94 @@
       } else {
         showToast('Все навыки на перезарядке', '⏳');
       }
+    }
+
+    function buyOrUpgradeCharacterWorld(world, charId) {
+      world = Number(world) || state.activeWorld;
+      const wobj = getWorldObjClient(world);
+      const c = getCharDataForWorld(world, charId);
+      const cs = wobj.chars[charId];
+      if (!c || !cs || c.isBoss) return;
+      if ((cs.level || 0) >= MAX_CHAR_LEVEL) { showToast(`${c.name} уже на макс. уровне (${MAX_CHAR_LEVEL})`, '⭐'); return; }
+      const cost = getCharCostForWorld(world, charId);
+      if ((Number(wobj.money) || 0) < cost) { playSound('error'); showToast('Недостаточно денег', '🔒'); return; }
+      const wasZero = (cs.level || 0) === 0;
+      wobj.money = Math.max(0, Number(wobj.money) - cost);
+      cs.level = (cs.level || 0) + 1;
+      if (!Number.isFinite(Number(cs.bank))) cs.bank = 0;
+      cs.bankAt = getServerNow();
+      addXp(wasZero ? 35 : 15, world);
+      if (world !== 3) {
+        playSound('buy');
+        if (wasZero) playCharacterVoice(charId, false);
+      }
+      if (world === 1) checkAchievements();
+      showToast(wasZero ? `${c.name} нанят!` : `${c.name}: уровень ${cs.level}`, '⭐');
+      saveGame(true);
+      updateHUD();
+      renderCurrentTab();
+    }
+
+    function activateCharacterSkillWorld(world, charId) {
+      world = Number(world) || state.activeWorld;
+      const wobj = getWorldObjClient(world);
+      const c = getCharDataForWorld(world, charId);
+      const cs = wobj.chars[charId];
+      if (!c || !cs || c.isBoss) return;
+      const now = Date.now();
+      if ((cs.level || 0) <= 0 || (cs.skillReadyAt || 0) > now) return;
+      cs.skillReadyAt = now + c.skillCooldown * 1000;
+      cs.skillActiveUntil = now + c.skillDuration * 1000;
+      if (c.skillResource && world === 1) state.resources[c.skillResource.key] = (state.resources[c.skillResource.key] || 0) + c.skillResource.amount;
+      if (world !== 3) {
+        playSound('skill');
+        playCharacterVoice(charId, false);
+      }
+      showToast(`${c.skillName} (+${Math.round(c.skillBonus * 100)}% на ${c.skillDuration}с)`, '⚡');
+      saveGame(true);
+      updateHUD();
+      renderCurrentTab();
+    }
+
+    function buyOrUpgradeBusinessWorld(world, bizId) {
+      world = Number(world) || state.activeWorld;
+      const wobj = getWorldObjClient(world);
+      const list = world === 3 ? WORLD3_BUSINESSES_DATA : world === 2 ? WORLD2_BUSINESSES_DATA : BUSINESSES_DATA;
+      const b = list.find(x => x.id === bizId);
+      const bs = wobj.businesses[bizId];
+      if (!b || !bs) return;
+      if (bs.level === 0 && (Number(wobj.playerLevel) || 1) < BUSINESS_MIN_PLAYER_LEVEL) {
+        showToast(`Бизнесы открываются с ${BUSINESS_MIN_PLAYER_LEVEL} уровня`, '🔒'); playSound('error'); return;
+      }
+      const cost = world === 3 ? getW3BizCost(bizId) : world === 2 ? getW2BizCost(bizId) : getBusinessCost(bizId);
+      if ((Number(wobj.money) || 0) < cost) { playSound('error'); showToast('Недостаточно денег', '🔒'); return; }
+      const wasZero = bs.level === 0;
+      wobj.money = Math.max(0, Number(wobj.money) - cost);
+      bs.level += 1;
+      addXp(wasZero ? 30 : 12, world);
+      playSound('buy');
+      if (world === 1) checkAchievements();
+      saveGame(true);
+      updateHUD();
+      renderCurrentTab();
+    }
+
+    function buyBusinessUpgradeWorld(world, bizId, upgId) {
+      world = Number(world) || state.activeWorld;
+      const wobj = getWorldObjClient(world);
+      const list = world === 3 ? WORLD3_BUSINESSES_DATA : world === 2 ? WORLD2_BUSINESSES_DATA : BUSINESSES_DATA;
+      const b = list.find(x => x.id === bizId);
+      const bs = wobj.businesses[bizId];
+      if (!b || !bs) return;
+      const u = b.upgrades.find(x => x.id === upgId);
+      if (!u || bs.level <= 0 || bs.upgrades.includes(upgId) || (Number(wobj.money) || 0) < u.cost) return;
+      wobj.money = Math.max(0, Number(wobj.money) - u.cost);
+      bs.upgrades.push(upgId);
+      addXp(40, world);
+      playSound('buy');
+      saveGame(true);
+      updateHUD();
+      renderCurrentTab();
     }
 
     function buyOrUpgradeBusiness(bizId) {
@@ -3190,7 +4074,7 @@
 
     // --- КЕЙСЫ (МИР 1 И МИР 2) ---
     function openCasePreviewModal(caseId, worldNum = state.activeWorld) {
-      const list = worldNum === 2 ? WORLD2_CASES_CATALOG : CASES_CATALOG;
+      const list = worldNum === 3 ? WORLD3_CASES_CATALOG : worldNum === 2 ? WORLD2_CASES_CATALOG : CASES_CATALOG;
       const cs = list.find(x => x.id === caseId);
       if (!cs) return;
       const totalW = cs.rewards.reduce((s, r) => s + r.weight, 0);
@@ -3230,14 +4114,17 @@
 
     function openCase(caseId, worldNum = state.activeWorld) {
       if (isCaseOpening) return;
-      const list = worldNum === 2 ? WORLD2_CASES_CATALOG : CASES_CATALOG;
+      const list = worldNum === 3 ? WORLD3_CASES_CATALOG : worldNum === 2 ? WORLD2_CASES_CATALOG : CASES_CATALOG;
       const cs = list.find(x => x.id === caseId);
       if (!cs) return;
-      const curMoney = worldNum === 2 ? state.world2.money : state.money;
+      const wobj = worldNum === 3 ? state.world3 : worldNum === 2 ? state.world2 : state;
+      if (!wobj.stats || typeof wobj.stats !== 'object') wobj.stats = { totalEarned: 0, casesOpened: 0 };
+      if (!Array.isArray(wobj.caseHistory)) wobj.caseHistory = [];
+      const curMoney = wobj.money;
       if (curMoney < cs.price) { playSound('error'); showToast('Недостаточно средств', '💸'); return; }
 
       isCaseOpening = true;
-      if (worldNum === 2) state.world2.money -= cs.price; else state.money -= cs.price;
+      wobj.money -= cs.price;
       updateHUD();
 
       openModal(`
@@ -3259,25 +4146,22 @@
         let resultText = picked.label;
         if (picked.type === 'money') {
           const amt = Math.floor(picked.min + Math.random() * (picked.max - picked.min + 1));
-          if (worldNum === 2) { state.world2.money += amt; state.world2.stats.totalEarned += amt; }
-          else { state.money += amt; state.stats.totalEarned += amt; }
+          wobj.money += amt;
+          wobj.stats.totalEarned = (wobj.stats.totalEarned || 0) + amt;
           resultText = `+$${formatNum(amt)}`;
         } else if (picked.type === 'resource') {
           state.resources[picked.key] = (state.resources[picked.key] || 0) + picked.amount;
         } else if (picked.type === 'item') {
-          const bag = worldNum === 2 ? state.world2.inventory : state.inventory;
-          bag[picked.itemId] = (bag[picked.itemId] || 0) + 1;
+          wobj.inventory[picked.itemId] = (wobj.inventory[picked.itemId] || 0) + 1;
         } else if (picked.type === 'permBonus') {
-          if (worldNum === 2) state.world2.permCaseBonus = (state.world2.permCaseBonus || 0) + picked.amount;
-          else state.permCaseBonus = (state.permCaseBonus || 0) + picked.amount;
+          wobj.permCaseBonus = (wobj.permCaseBonus || 0) + picked.amount;
         }
 
-        const hist = worldNum === 2 ? state.world2.caseHistory : state.caseHistory;
+        const hist = wobj.caseHistory;
         hist.unshift({ caseName: cs.name, icon: picked.icon, label: resultText, at: Date.now() });
         if (hist.length > 20) hist.pop();
 
-        if (worldNum === 2) state.world2.stats.casesOpened = (state.world2.stats.casesOpened || 0) + 1;
-        else state.stats.casesOpened = (state.stats.casesOpened || 0) + 1;
+        wobj.stats.casesOpened = (wobj.stats.casesOpened || 0) + 1;
 
         checkAchievements();
         saveGame(true);
@@ -3380,7 +4264,8 @@
     // 8. ПЕРЕКЛЮЧЕНИЕ МИРОВ (МИР 1, МИР 2 ЗА $1B, МИР 3 В РАЗРАБОТКЕ)
     // =========================================================================
     function openWorldsModal() {
-      const canUnlock = state.money >= WORLD2_UNLOCK_COST;
+      const w2 = getWorldUnlockState(2);
+      const w3 = getWorldUnlockState(3);
       openModal(`
         <div class="space-y-3.5">
           <div class="flex items-center justify-between">
@@ -3416,23 +4301,77 @@
                   ${state.activeWorld === 2 ? 'Активен' : 'Войти'}
                 </button>
               ` : `
-                <button onclick="unlockWorld2()" ${!canUnlock ? 'disabled' : ''} class="px-3 py-2 rounded-xl btn-primary text-xs font-extrabold shrink-0">
-                  Открыть ($1B)
+                <button onclick="unlockWorld2()" ${!w2.can ? 'disabled' : ''} class="px-3 py-2 rounded-xl btn-primary text-xs font-extrabold shrink-0">
+                  ${w2.can ? 'Открыть · $1B' : 'Условия не выполнены'}
                 </button>
               `}
             </div>
+            ${!state.world2Unlocked ? `
+              <div class="bg-[#181818] border border-[#2C2C2C] rounded-xl p-2.5 space-y-1 text-[11px]">
+                <div class="flex justify-between"><span class="text-[#9A9A9A]">Герои Одинцово</span><span class="font-bold ${w2.charsOwned >= w2.charsTotal ? 'text-white' : 'text-[#C8C8C8]'}">${w2.charsOwned} / ${w2.charsTotal}</span></div>
+                <div class="flex justify-between"><span class="text-[#9A9A9A]">Босс «Бог»</span><span class="font-bold ${w2.bossDefeated ? 'text-white' : 'text-[#C8C8C8]'}">${w2.bossDefeated ? 'Побеждён ✓' : 'Не побеждён'}</span></div>
+                <div class="flex justify-between"><span class="text-[#9A9A9A]">Баланс Мира 1</span><span class="font-bold tabular-nums">$${formatNum(w2.money)} / $${formatNum(w2.cost)}</span></div>
+              </div>
+            ` : ''}
+          </div>
+
+          <div class="ui-card rounded-2xl p-3.5 space-y-2.5 ${state.activeWorld === 3 ? 'border-white' : ''}">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <div class="text-sm font-extrabold text-white">🧠 Мир 3 — Брейново</div>
+                <div class="text-[11px] text-[#9A9A9A]">
+                  ${state.world3Unlocked ? `Баланс: $${formatNum(state.world3.money)}` : '5 героев, 5 предприятий и финальный босс'}
+                </div>
+              </div>
+              ${state.world3Unlocked ? `
+                <button onclick="switchWorld(3)" ${state.activeWorld === 3 ? 'disabled' : ''} class="px-3.5 py-2 rounded-xl btn-primary text-xs font-extrabold shrink-0">
+                  ${state.activeWorld === 3 ? 'Активен' : 'Войти'}
+                </button>
+              ` : `
+                <button onclick="unlockWorld3()" ${!w3.can ? 'disabled' : ''} class="px-3 py-2 rounded-xl btn-primary text-xs font-extrabold shrink-0">
+                  ${w3.can ? 'Открыть · $1T' : 'Условия не выполнены'}
+                </button>
+              `}
+            </div>
+            ${!state.world3Unlocked ? `
+              <div class="bg-[#181818] border border-[#2C2C2C] rounded-xl p-2.5 space-y-1 text-[11px]">
+                <div class="flex justify-between"><span class="text-[#9A9A9A]">Босс Мира 2</span><span class="font-bold ${w3.bossDefeated ? 'text-white' : 'text-[#C8C8C8]'}">${w3.bossDefeated ? 'Побеждён ✓' : 'Не побеждён'}</span></div>
+                <div class="flex justify-between"><span class="text-[#9A9A9A]">Баланс Мира 2</span><span class="font-bold tabular-nums">$${formatNum(w3.money)} / $${formatNum(w3.cost)}</span></div>
+                <div class="text-[10px] text-[#7D7D7D]">Нужны оба условия: победа над боссом и 1 триллион.</div>
+              </div>
+            ` : ''}
           </div>
 
           <div class="rounded-2xl bg-[#161616] border border-dashed border-[#343434] p-4 text-center opacity-70">
             <div class="text-lg">🔒</div>
-            <div class="text-xs font-extrabold tracking-wider text-[#B0B0B0] mt-1">3 МИР В РАЗРАБОТКЕ</div>
+            <div class="text-xs font-extrabold tracking-wider text-[#B0B0B0] mt-1">4 мир в разработке</div>
+            <div class="text-[10px] text-[#6F6F6F] mt-1">Продолжение появится в будущих обновлениях</div>
           </div>
         </div>
       `);
     }
 
-    function unlockWorld2() {
+    async function unlockWorld2() {
       if (state.world2Unlocked) { switchWorld(2); return; }
+      const u = getWorldUnlockState(2);
+      if (!u.can) {
+        playSound('error');
+        showToast(!u.bossDefeated ? 'Сначала победите босса Мира 1 — «Бога»' : 'Нужно $1B в Мире 1', '🔒');
+        return;
+      }
+      if (authToken && authUser && serverOnline) {
+        try {
+          const res = await apiFetch('/api/world/unlock', { method: 'POST', body: JSON.stringify({ world: 2 }) });
+          applyServerGameState(res);
+          playSound('reward');
+          closeModal();
+          showToast('Добро пожаловать в Мир 2 — «Тайна СВО»!', '🌲');
+          return;
+        } catch (e) {
+          showToast(e.message || 'Ошибка открытия Мира 2', '❌');
+          return;
+        }
+      }
       if (state.money < WORLD2_UNLOCK_COST) { playSound('error'); showToast('Нужен $1B в Мире 1', '🔒'); return; }
       state.money -= WORLD2_UNLOCK_COST;
       state.world2Unlocked = true;
@@ -3446,8 +4385,42 @@
       renderCurrentTab();
     }
 
+    async function unlockWorld3() {
+      if (state.world3Unlocked) { switchWorld(3); return; }
+      const u = getWorldUnlockState(3);
+      if (!u.can) {
+        playSound('error');
+        showToast(!u.bossDefeated ? 'Сначала победите босса Мира 2' : 'Нужен 1 триллион в Мире 2', '🔒');
+        return;
+      }
+      if (authToken && authUser && serverOnline) {
+        try {
+          const res = await apiFetch('/api/world/unlock', { method: 'POST', body: JSON.stringify({ world: 3 }) });
+          applyServerGameState(res);
+          playSound('reward');
+          closeModal();
+          showToast('Добро пожаловать в Брейново!', '🧠');
+          return;
+        } catch (e) {
+          showToast(e.message || 'Ошибка открытия Мира 3', '❌');
+          return;
+        }
+      }
+      if ((Number(state.world2.money) || 0) < WORLD3_UNLOCK_COST) { playSound('error'); showToast('Нужен 1 триллион в Мире 2', '🔒'); return; }
+      state.world2.money -= WORLD3_UNLOCK_COST;
+      state.world3Unlocked = true;
+      state.activeWorld = 3;
+      saveGame(true);
+      playSound('reward');
+      closeModal();
+      showToast('Добро пожаловать в Брейново!', '🧠');
+      updateHUD();
+      renderCurrentTab();
+    }
+
     function switchWorld(worldNum) {
       if (worldNum === 2 && !state.world2Unlocked) return;
+      if (worldNum === 3 && !state.world3Unlocked) return;
       state.activeWorld = worldNum;
       currentTab = 'home';
       saveGame(true);
@@ -3587,6 +4560,7 @@
       function finishGame() {
         cleanup();
         activeChallengeRun = null;
+        const ch = state.world2.challenges.lopata;
         const totalScore = Number((elapsed + bonusTime).toFixed(1));
         const isNewRecord = totalScore > (ch.bestScore || 0);
         const baseIncome = Math.max(20, getW2BaseIncomePerSec());
@@ -3610,7 +4584,7 @@
               <h3 class="text-lg font-extrabold text-white">Лопата челендж завершён!</h3>
               ${isNewRecord ? '<div class="inline-block mt-1 px-2.5 py-0.5 rounded-full bg-amber-400 text-[#111111] text-[10px] font-black">НОВЫЙ РЕКОРД!</div>' : ''}
               <p class="text-xs text-[#9A9A9A] mt-1.5">Результат: <b class="text-white">${totalScore} сек</b> · Звёзд: <b class="text-amber-300">★${starsCollected}</b></p>
-              <p class="text-[11px] text-[#7D7D7D] mt-0.5">Лучший рекорд: ${ch.bestScore} сек · Повтор через 2 ч</p>
+              <p class="text-[11px] text-[#7D7D7D] mt-0.5">Лучший рекорд: ${ch.bestScore} сек · Следующий запуск через 2 часа</p>
             </div>
             <div class="bg-[#181818] border border-[#2F2F2F] rounded-2xl p-3.5">
               <div class="text-[11px] text-[#9A9A9A]">Награда в Мир 2</div>
@@ -3975,6 +4949,7 @@
       function finishGame() {
         cleanup();
         activeChallengeRun = null;
+        const ch = state.world2.challenges.prizrak;
         const accuracy = shots > 0 ? Math.round((hits / shots) * 100) : 0;
         const isNewRecord = score > (ch.bestScore || 0);
         const baseIncome = Math.max(60, getW2BaseIncomePerSec());
@@ -3998,7 +4973,7 @@
               <h3 class="text-lg font-extrabold text-white">Призрак Бахмута завершён!</h3>
               ${isNewRecord ? '<div class="inline-block mt-1 px-2.5 py-0.5 rounded-full bg-amber-400 text-[#111111] text-[10px] font-black">НОВЫЙ РЕКОРД!</div>' : ''}
               <p class="text-xs text-[#9A9A9A] mt-1.5">Очки: <b class="text-white">${score}</b> · Точность: <b class="text-white">${accuracy}%</b> · Макс. комбо: <b class="text-amber-300">x${maxCombo}</b></p>
-              <p class="text-[11px] text-[#7D7D7D] mt-0.5">Лучший рекорд: ${ch.bestScore} · Повтор через 5 ч</p>
+              <p class="text-[11px] text-[#7D7D7D] mt-0.5">Лучший рекорд: ${ch.bestScore} · Следующий запуск через 5 часов</p>
             </div>
             <div class="bg-[#181818] border border-[#2F2F2F] rounded-2xl p-3.5">
               <div class="text-[11px] text-[#9A9A9A]">Повышенная награда в Мир 2</div>
@@ -4126,22 +5101,31 @@
     // 10. ОТРИСОВКА ЭКРАНОВ (МИР 1 И МИР 2)
     // =========================================================================
     function renderHomeScreen() {
-      const isW2 = state.activeWorld === 2;
-      const charsList = isW2 ? WORLD2_CHARACTERS_DATA : CHARACTERS_DATA;
-      const charsState = isW2 ? state.world2.chars : state.chars;
-      const hired = charsList.filter(c => charsState[c.id].level > 0);
-      const totalEarned = isW2 ? state.world2.stats.totalEarned : state.stats.totalEarned;
-      const zones = isW2 ? WORLD2_SECTORS : TERRITORIES;
+      const worldNum = state.activeWorld === 3 ? 3 : state.activeWorld === 2 ? 2 : 1;
+      const ctx = getWorldCtx(worldNum);
+      const charsList = getWorldCharList(worldNum);
+      const charsState = ctx.charsState;
+      const hired = charsList.filter(c => (charsState[c.id]?.level || 0) > 0);
+      const totalEarned = ctx.worldObj.stats?.totalEarned || 0;
+      const zones = ctx.sectors;
       let curZone = zones[0];
       zones.forEach(z => { if (totalEarned >= z.reqMoney) curZone = z; });
       const now = Date.now();
-      const readySkills = hired.filter(c => (charsState[c.id].skillReadyAt || 0) <= now).length;
+      const readySkills = hired.filter(c => !c.isBoss && (charsState[c.id]?.skillReadyAt || 0) <= now).length;
+      const worldLabel = worldNum === 3 ? 'Мир 3 · Брейново' : worldNum === 2 ? 'Мир 2 · Тайна СВО' : 'Мир 1 · Одинцово';
+      const backdrop = worldNum === 3 ? renderWorld3Backdrop() : worldNum === 2 ? renderWorld2ForestBackdrop() : renderWorld1CityBackdrop(curZone.level);
+      const worldsLabel = state.world3Unlocked ? '3/3' : state.world2Unlocked ? '2/3' : '1/3';
+      const nextWorldBlock = worldNum === 3
+        ? { title: '🏙️ Вернуться в Мир 1 — Одинцово', desc: 'Прогресс Брейново сохранён', btn: 'Войти' }
+        : worldNum === 2
+          ? { title: '🧠 Мир 3 — «Брейново»', desc: state.world3Unlocked ? 'Открыто · Отдельный баланс и босс' : 'Победа над боссом Мира 2 + 1 триллион', btn: state.world3Unlocked ? 'Войти' : 'Открыть' }
+          : { title: '🌲 Мир 2 — «Тайна СВО»', desc: state.world2Unlocked ? 'Открыто · Отдельный баланс и челленджи' : 'Победите босса «Бог» и накопите $1B', btn: state.world2Unlocked ? 'Войти' : 'Открыть' };
 
       return `
         <div class="ui-card rounded-3xl overflow-hidden">
           <div class="px-4 pt-4 pb-2 flex items-center justify-between">
             <div>
-              <div class="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">${isW2 ? 'Мир 2 · Тайна СВО' : 'Мир 1 · Одинцово'}</div>
+              <div class="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">${worldLabel}</div>
               <div class="text-base font-extrabold text-white">${curZone.name}</div>
             </div>
             <button onclick="openDailyModal()" class="px-3 py-1.5 rounded-xl ${canClaimDaily() ? 'btn-primary' : 'btn-soft'} text-[11px] font-extrabold">
@@ -4150,14 +5134,17 @@
           </div>
 
           <div class="relative h-48 overflow-hidden border-y border-[#2C2C2C] flex items-end justify-center px-2 pb-2 gap-1">
-            ${isW2 ? renderWorld2ForestBackdrop() : renderWorld1CityBackdrop(curZone.level)}
-            ${!isW2 ? `<button onclick="tapSecretCat()" aria-label="." class="absolute bottom-1 right-1 z-20 w-7 h-7 flex items-center justify-center text-[11px] opacity-[0.12] hover:opacity-50 active:opacity-80 transition-opacity">🐈</button>` : ''}
+            ${backdrop}
+            ${worldNum === 1 ? `<button onclick="tapSecretCat()" aria-label="." class="absolute bottom-1 right-1 z-20 w-7 h-7 flex items-center justify-center text-[11px] opacity-[0.12] hover:opacity-50 active:opacity-80 transition-opacity">🐈</button>` : ''}
             <div class="relative z-10 flex items-end justify-center gap-1 w-full h-full pt-3">
-              ${hired.length > 0 ? hired.map(c => `
-                <div onclick="playCharacterVoice('${c.id}', true)" class="flex-1 h-full flex items-end justify-center cursor-pointer active:scale-95 transition">
-                  ${renderCharPhotoHtml(c.photo, c.name, `max-h-36 max-w-full w-auto ${c.animClass}`)}
-                </div>
-              `).join('') : `
+              ${hired.length > 0 ? hired.map(c => {
+                const photo = getCharPhoto(c.id, worldNum);
+                const light = isLightPhoto(photo);
+                return `
+                <div ${worldNum === 3 ? '' : `onclick="playCharacterVoice('${c.id}', true)"`} class="flex-1 h-full flex items-end justify-center ${worldNum === 3 ? '' : 'cursor-pointer active:scale-95'} transition">
+                  ${renderCharPhotoHtml(photo, c.name, `max-h-36 max-w-full w-auto ${c.animClass} ${light ? 'rounded-xl bg-white p-1' : ''}`)}
+                </div>`;
+              }).join('') : `
                 <div class="self-center text-center px-4">
                   <div class="text-xs font-bold text-[#D4D4D4]">На сцене пока пусто</div>
                   <div class="text-[11px] text-[#8E8E8E] mt-1">Открой вкладку «Персонажи», чтобы нанять первого героя</div>
@@ -4170,13 +5157,16 @@
             <button onclick="activateAllReadySkills()" class="py-3 px-3 rounded-2xl btn-primary font-extrabold text-xs">
               ⚡ Навыки (${readySkills})
             </button>
-            <button onclick="openWorldsModal()" class="py-3 px-3 rounded-2xl btn-soft font-bold text-xs">
-              🌍 Миры (${state.world2Unlocked ? '2/2' : '1/2'})
+            <button onclick="collectAllBanks(${worldNum})" class="py-3 px-3 rounded-2xl btn-soft font-bold text-xs">
+              💰 Собрать всё
+            </button>
+            <button onclick="openWorldsModal()" class="col-span-2 py-3 px-3 rounded-2xl btn-soft font-bold text-xs">
+              🌍 Миры (${worldsLabel})
             </button>
           </div>
         </div>
 
-        ${!isW2 ? `
+        ${worldNum === 1 ? `
           <div class="ui-card rounded-3xl p-4 space-y-2.5">
             <div class="flex items-center justify-between">
               <span class="text-xs font-bold text-white">Ресурсы Одинцово</span>
@@ -4194,74 +5184,98 @@
 
         <button onclick="openWorldsModal()" class="w-full ui-card rounded-3xl p-4 flex items-center justify-between gap-3 text-left active:scale-[0.99] transition">
           <div class="min-w-0">
-            <div class="text-sm font-extrabold text-white">${isW2 ? '🏙️ Вернуться в Мир 1 — Одинцово' : '🌲 Мир 2 — «Тайна СВО»'}</div>
-            <div class="text-[11px] text-[#9A9A9A] mt-0.5">
-              ${isW2 ? 'Ваш прогресс в Одинцово сохранён' : (state.world2Unlocked ? 'Открыто · Отдельный баланс и челленджи' : 'Открывается за $1B (6 героев, 7 бизнесов, челленджи)')}
-            </div>
+            <div class="text-sm font-extrabold text-white">${nextWorldBlock.title}</div>
+            <div class="text-[11px] text-[#9A9A9A] mt-0.5">${nextWorldBlock.desc}</div>
           </div>
-          <span class="px-3 py-1.5 rounded-xl btn-soft text-xs font-bold shrink-0">${isW2 || state.world2Unlocked ? 'Войти' : 'Открыть'}</span>
+          <span class="px-3 py-1.5 rounded-xl btn-soft text-xs font-bold shrink-0">${nextWorldBlock.btn}</span>
         </button>
       `;
     }
 
     function renderCharactersScreen() {
-      const isW2 = state.activeWorld === 2;
-      const list = isW2 ? WORLD2_CHARACTERS_DATA : CHARACTERS_DATA;
-      const charsState = isW2 ? state.world2.chars : state.chars;
-      const money = isW2 ? state.world2.money : state.money;
+      const worldNum = state.activeWorld === 3 ? 3 : state.activeWorld === 2 ? 2 : 1;
+      const ctx = getWorldCtx(worldNum);
+      const list = getWorldCharList(worldNum);
+      const charsState = ctx.charsState;
+      const money = ctx.worldObj.money;
       const now = Date.now();
-      const ownedCount = list.filter(c => (charsState[c.id]?.level || 0) > 0).length;
+      const subtitle = worldNum === 3 ? '5 героев Брейново + босс' : worldNum === 2 ? '6 героев Мира 2 «Тайна СВО»' : '5 легенд Одинцово';
 
       return `
-        <div class="space-y-3">
+        <div class="flex items-end justify-between gap-2">
           <div>
             <h2 class="text-2xl font-extrabold text-white tracking-tight">Персонажи</h2>
-            <p class="text-xs text-[#9A9A9A] mt-0.5">${isW2 ? '6 героев Мира 2 «Тайна СВО»' : '5 легенд Одинцово'}</p>
+            <p class="text-xs text-[#9A9A9A] mt-0.5">${subtitle}</p>
           </div>
+          <button onclick="collectAllBanks(${worldNum})" class="px-3 py-2 rounded-xl btn-primary text-xs font-extrabold shrink-0">💰 Собрать всё</button>
         </div>
         <div class="space-y-4">
           ${list.map(c => {
-            const cs = charsState[c.id];
-            const rarity = RARITIES[cs.rarity];
-            const isMaxed = cs.level >= MAX_CHAR_LEVEL;
-            const cost = isW2 ? getW2CharCost(c.id) : getCharacterCost(c.id);
-            const inc = isW2 ? getW2CharIncome(c.id) : getCharacterIncome(c.id);
-            const canBuy = !isMaxed && money >= cost;
+            const cs = charsState[c.id] || { level: 0, rarity: c.baseRarity, skillReadyAt: 0, skillActiveUntil: 0, bank: 0, bankAt: now };
+            const rarity = CHAR_RARITIES[cs.rarity] || CHAR_RARITIES[c.baseRarity] || CHAR_RARITIES[0];
+            const isBoss = Boolean(c.isBoss);
+            const isMaxed = (cs.level || 0) >= MAX_CHAR_LEVEL;
+            const cost = getCharCostForWorld(worldNum, c.id);
+            const inc = getCharIncomeForWorld(worldNum, c.id);
+            const rate = getCharBankRate(worldNum, c.id);
+            const limit = getCharBankLimit(worldNum, c.id);
+            const bank = Math.max(0, Number(cs.bank) || 0);
+            const bankPct = limit > 0 ? Math.min(100, (bank / limit) * 100) : 0;
+            const canBuy = !isBoss && !isMaxed && money >= cost;
             const skillLeft = Math.max(0, Math.ceil(((cs.skillReadyAt || 0) - now) / 1000));
-            const buyFn = isW2 ? `buyOrUpgradeW2Char('${c.id}')` : `buyOrUpgradeCharacter('${c.id}')`;
-            const skillFn = isW2 ? `activateW2Skill('${c.id}')` : `activateCharacterSkill('${c.id}')`;
+            const photo = getCharPhoto(c.id, worldNum);
+            const light = isLightPhoto(photo);
+            const voiceBtn = (worldNum !== 3 && c.hasVoice !== false)
+              ? `<button onclick="playCharacterVoice('${c.id}', true)" class="px-2.5 py-1 rounded-xl bg-[#181818] border border-[#303030] text-[11px] font-semibold text-[#D4D4D4] active:scale-95 transition">🔊</button>`
+              : '';
+            const bossBadge = isBoss ? `<span class="px-2 py-1 rounded-lg bg-white text-[#111111] text-[10px] font-black">БОСС</span>` : '';
+            const buyBlock = isBoss ? '' : `
+                  <button onclick="buyOrUpgradeCharacterWorld(${worldNum}, '${c.id}')" ${!canBuy ? 'disabled' : ''} class="w-full py-3.5 px-4 rounded-2xl ${(cs.level || 0) === 0 ? 'btn-primary' : 'btn-gray'} font-bold text-sm flex items-center justify-between">
+                    <span>${isMaxed ? 'Максимальный уровень' : (cs.level || 0) === 0 ? 'Нанять персонажа' : 'Улучшить уровень'}</span>
+                    <span class="tabular-nums font-extrabold">${isMaxed ? `Ур. ${MAX_CHAR_LEVEL}` : `$${formatNum(cost)}`}</span>
+                  </button>`;
+            const skillBlock = (!isBoss && (cs.level || 0) > 0 && c.skillName) ? `
+                  <button onclick="activateCharacterSkillWorld(${worldNum}, '${c.id}')" ${skillLeft > 0 ? 'disabled' : ''} class="w-full py-2.5 px-4 rounded-xl btn-soft font-semibold text-xs flex items-center justify-between">
+                    <span>${c.skillName}</span>
+                    <span class="tabular-nums text-[#C8C8C8]">${skillLeft > 0 ? `${skillLeft} сек` : `+${Math.round(c.skillBonus * 100)}%`}</span>
+                  </button>` : '';
+            const bankBlock = (cs.level || 0) > 0 ? `
+              <div class="bg-[#181818] border border-[#2C2C2C] rounded-2xl p-3 space-y-2">
+                <div class="flex justify-between text-[11px]"><span class="text-[#9A9A9A]">Банк персонажа</span><span class="text-white font-bold tabular-nums">$${formatNum(bank)} / $${formatNum(limit)}</span></div>
+                <div class="h-2 rounded-full bg-[#2E2E2E] overflow-hidden"><div class="h-full bg-white transition-all" style="width:${bankPct}%"></div></div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-[11px] text-[#9A9A9A] tabular-nums">$${formatNum(rate)}/сек</span>
+                  <button onclick="collectBank('${c.id}', ${worldNum})" class="px-3 py-1.5 rounded-xl btn-primary text-[11px] font-extrabold">Собрать</button>
+                </div>
+              </div>` : '';
 
             return `
               <div class="ui-card rounded-3xl border ${rarity.border} p-4 space-y-3.5">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="px-2.5 py-1 rounded-lg text-[10px] font-bold border border-[#383838] ${rarity.bg}" style="color:${rarity.color}">${rarity.name}</span>
                   <div class="flex items-center gap-1.5">
-                    <button onclick="playCharacterVoice('${c.id}', true)" class="px-2.5 py-1 rounded-xl bg-[#181818] border border-[#303030] text-[11px] font-semibold text-[#D4D4D4] active:scale-95 transition">🔊</button>
-                    <span class="px-2.5 py-1 rounded-xl bg-[#181818] border border-[#303030] text-xs font-bold text-[#D4D4D4] tabular-nums">Ур. ${cs.level}${isMaxed ? ' (MAX)' : ''}</span>
+                    <span class="px-2.5 py-1 rounded-lg text-[10px] font-bold border border-[#383838] ${rarity.bg}" style="color:${rarity.color}">${rarity.icon} ${rarity.name}</span>
+                    ${bossBadge}
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    ${voiceBtn}
+                    <span class="px-2.5 py-1 rounded-xl bg-[#181818] border border-[#303030] text-xs font-bold text-[#D4D4D4] tabular-nums">Ур. ${cs.level || 0}${isMaxed ? ' (MAX)' : ''}</span>
                   </div>
                 </div>
-                <div class="h-44 rounded-2xl portrait-stage border border-[#2F2F2F] flex items-end justify-center p-2 overflow-hidden">
-                  ${renderCharPhotoHtml(c.photo, c.name, 'max-h-40 w-auto')}
+                <div class="h-44 rounded-2xl border border-[#2F2F2F] flex items-end justify-center p-2 overflow-hidden ${light ? 'bg-white' : 'portrait-stage'}">
+                  ${renderCharPhotoHtml(photo, c.name, 'max-h-40 w-auto')}
                 </div>
                 <div>
                   <div class="flex items-baseline justify-between gap-2">
                     <h3 class="text-lg font-extrabold text-white">${c.name}</h3>
-                    <span class="text-xs font-bold text-[#E0E0E0] tabular-nums">${cs.level > 0 ? `$${formatNum(inc)} / сек` : `+$${formatNum(c.baseIncome * rarity.mult * CHAR_INCOME_WEIGHT)} / сек`}</span>
+                    <span class="text-xs font-bold text-[#E0E0E0] tabular-nums">${(cs.level || 0) > 0 ? `$${formatNum(inc)} / сек` : `+$${formatNum(c.baseIncome * getCharRarityMult(cs, c) * CHAR_INCOME_WEIGHT)} / сек`}</span>
                   </div>
                   <p class="text-xs text-[#9A9A9A] mt-0.5">${c.dreamTitle}</p>
                   <p class="text-[11px] text-[#7D7D7D] mt-0.5">${c.dreamDesc}</p>
                 </div>
+                ${bankBlock}
                 <div class="space-y-2">
-                  <button onclick="${buyFn}" ${!canBuy ? 'disabled' : ''} class="w-full py-3.5 px-4 rounded-2xl ${cs.level === 0 ? 'btn-primary' : 'btn-gray'} font-bold text-sm flex items-center justify-between">
-                    <span>${isMaxed ? 'Максимальный уровень' : cs.level === 0 ? 'Нанять персонажа' : 'Улучшить уровень'}</span>
-                    <span class="tabular-nums font-extrabold">${isMaxed ? `Ур. ${MAX_CHAR_LEVEL}` : `$${formatNum(cost)}`}</span>
-                  </button>
-                  ${cs.level > 0 ? `
-                    <button onclick="${skillFn}" ${skillLeft > 0 ? 'disabled' : ''} class="w-full py-2.5 px-4 rounded-xl btn-soft font-semibold text-xs flex items-center justify-between">
-                      <span>${c.skillName}</span>
-                      <span class="tabular-nums text-[#C8C8C8]">${skillLeft > 0 ? `${skillLeft} сек` : `+${Math.round(c.skillBonus * 100)}%`}</span>
-                    </button>
-                  ` : ''}
+                  ${buyBlock}
+                  ${skillBlock}
                 </div>
               </div>
             `;
@@ -4271,38 +5285,39 @@
     }
 
     function renderBusinessScreen() {
-      const isW2 = state.activeWorld === 2;
-      const list = isW2 ? WORLD2_BUSINESSES_DATA : BUSINESSES_DATA;
-      const bizState = isW2 ? state.world2.businesses : state.businesses;
-      const charsList = isW2 ? WORLD2_CHARACTERS_DATA : CHARACTERS_DATA;
-      const charsState = isW2 ? state.world2.chars : state.chars;
-      const money = isW2 ? state.world2.money : state.money;
-      const opened = list.filter(b => bizState[b.id].level > 0).length;
-      const curPlayerLevel = isW2 ? state.world2.playerLevel : state.playerLevel;
-      const bizOfflineMult = (isW2 ? getW2PermanentMultiplier() : getW1PermanentMultiplier()) * BUSINESS_OFFLINE_RATE;
+      const worldNum = state.activeWorld === 3 ? 3 : state.activeWorld === 2 ? 2 : 1;
+      const ctx = getWorldCtx(worldNum);
+      const list = ctx.bizData;
+      const bizState = ctx.bizState;
+      const charsList = getWorldCharList(worldNum);
+      const charsState = ctx.charsState;
+      const money = ctx.worldObj.money;
+      const opened = list.filter(b => (bizState[b.id]?.level || 0) > 0).length;
+      const curPlayerLevel = ctx.worldObj.playerLevel;
+      const bizOfflineMult = (worldNum === 3 ? getW3PermanentMultiplier() : worldNum === 2 ? getW2PermanentMultiplier() : getW1PermanentMultiplier()) * BUSINESS_OFFLINE_RATE;
 
       return `
         <div class="flex items-end justify-between">
           <div>
             <h2 class="text-2xl font-extrabold text-white tracking-tight">Бизнес</h2>
-            <p class="text-xs text-[#9A9A9A] mt-0.5">${isW2 ? 'Предприятия Мира 2 «Тайна СВО»' : 'Предприятия Одинцово'}</p>
+            <p class="text-xs text-[#9A9A9A] mt-0.5">${worldNum === 3 ? 'Предприятия Брейново' : worldNum === 2 ? 'Предприятия Мира 2 «Тайна СВО»' : 'Предприятия Одинцово'}</p>
             <p class="text-[11px] text-[#7D7D7D] mt-0.5">Доход приносят только пока вы офлайн (до ${OFFLINE_MAX_SEC / 3600} ч) · Открытие с ${BUSINESS_MIN_PLAYER_LEVEL} ур.</p>
           </div>
           <span class="text-xs font-semibold text-[#D4D4D4] bg-[#202020] border border-[#303030] px-3 py-1.5 rounded-xl tabular-nums">${opened} / ${list.length}</span>
         </div>
         <div class="space-y-4">
           ${list.map(b => {
-            const bs = bizState[b.id];
+            const bs = bizState[b.id] || { level: 0, upgrades: [] };
             const owner = charsList.find(c => c.id === b.ownerId);
-            const hasSyn = charsState[b.ownerId]?.level > 0;
-            const cost = isW2 ? getW2BizCost(b.id) : getBusinessCost(b.id);
-            const inc = isW2 ? getW2BizIncome(b.id) : getBusinessIncome(b.id);
+            const hasSyn = (charsState[b.ownerId]?.level || 0) > 0;
+            const cost = worldNum === 3 ? getW3BizCost(b.id) : worldNum === 2 ? getW2BizCost(b.id) : getBusinessCost(b.id);
+            const inc = worldNum === 3 ? getW3BizIncome(b.id) : worldNum === 2 ? getW2BizIncome(b.id) : getBusinessIncome(b.id);
             const nextUpg = b.upgrades.find(u => !bs.upgrades.includes(u.id));
             const stIdx = getBusinessStageIndex(bs.level);
             const stName = stIdx >= 0 ? b.stages[stIdx] : 'Не открыто';
             const nextStLvl = stIdx >= 0 && stIdx < BUSINESS_STAGE_LEVELS.length - 1 ? BUSINESS_STAGE_LEVELS[stIdx + 1] : null;
-            const buyFn = isW2 ? `buyOrUpgradeW2Biz('${b.id}')` : `buyOrUpgradeBusiness('${b.id}')`;
-            const upgFn = nextUpg ? (isW2 ? `buyW2BizUpgrade('${b.id}','${nextUpg.id}')` : `buyBusinessUpgrade('${b.id}','${nextUpg.id}')`) : '';
+            const buyFn = `buyOrUpgradeBusinessWorld(${worldNum}, '${b.id}')`;
+            const upgFn = nextUpg ? `buyBusinessUpgradeWorld(${worldNum}, '${b.id}', '${nextUpg.id}')` : '';
 
             return `
               <div class="ui-card rounded-3xl p-4 space-y-3">
@@ -4346,7 +5361,663 @@
       `;
     }
 
+    function renderWorld3ActivityScreen() {
+      const tabBtn = (id, label) => `<button onclick="w3ActivityTab='${id}'; renderCurrentTab();" class="py-2 rounded-xl text-[11px] font-bold ${w3ActivityTab === id ? 'bg-white text-[#111111]' : 'text-[#9A9A9A]'}">${label}</button>`;
+      return `
+        <div class="flex items-end justify-between">
+          <div>
+            <h2 class="text-2xl font-extrabold text-white tracking-tight">Брейново</h2>
+            <p class="text-xs text-[#9A9A9A] mt-0.5">Босс, челленджи и задания Мира 3</p>
+          </div>
+          <span class="px-2.5 py-1 rounded-xl bg-[#181818] border border-[#303030] text-[11px] font-bold text-[#C8C8C8]">Мир 3</span>
+        </div>
+        <div class="grid grid-cols-3 gap-1 bg-[#191919] border border-[#2D2D2D] p-1 rounded-2xl">
+          ${tabBtn('boss', 'Босс')}
+          ${tabBtn('challenges', 'Челленджи')}
+          ${tabBtn('quests', 'Задания')}
+        </div>
+        ${w3ActivityTab === 'boss' ? renderBossCard(3) : w3ActivityTab === 'challenges' ? renderWorld3Challenges() : renderWorld3Quests()}
+      `;
+    }
+
+    function renderWorld3Challenges() {
+      const now = getServerNow();
+      const balance = Number(state.world3.money) || 0;
+      return `
+        <div class="space-y-3">
+          <div class="ui-card rounded-2xl p-3 text-[11px] text-[#9A9A9A]">
+            Награда считается от текущего баланса Мира 3 в момент завершения. При поражении — $0, но перезарядка всё равно начинается.
+          </div>
+          ${WORLD3_CHALLENGES.map(cfg => {
+            const ch = state.world3.challenges[cfg.id] || { nextAvailableAt: 0, bestScore: 0, wins: 0, history: [] };
+            const char = WORLD3_CHARACTERS_DATA.find(c => c.id === cfg.charId);
+            const owned = (state.world3.chars[cfg.charId]?.level || 0) > 0;
+            const left = Math.max(0, (Number(ch.nextAvailableAt) || 0) - now);
+            const reward = Math.floor(balance * cfg.rewardPct);
+            const history = Array.isArray(ch.history) ? ch.history : [];
+            return `
+              <div class="ui-card rounded-3xl p-4 space-y-3">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="flex items-start gap-2.5 min-w-0">
+                    <div class="w-11 h-11 rounded-2xl bg-[#181818] border border-[#303030] flex items-center justify-center text-xl shrink-0">${cfg.icon}</div>
+                    <div class="min-w-0">
+                      <h3 class="text-sm font-extrabold text-white">${cfg.name}</h3>
+                      <p class="text-[11px] text-[#9A9A9A] mt-0.5">${cfg.desc}</p>
+                      <p class="text-[10px] text-[#7D7D7D] mt-1">${char ? char.name : ''}</p>
+                    </div>
+                  </div>
+                  <span class="px-2 py-1 rounded-lg bg-[#181818] border border-[#303030] text-[10px] font-bold tabular-nums shrink-0">${Math.round(cfg.rewardPct * 100)}%</span>
+                </div>
+                <div class="grid grid-cols-2 gap-2 text-[11px]">
+                  <div class="bg-[#181818] border border-[#2C2C2C] rounded-xl p-2">
+                    <div class="text-[#8E8E8E]">Награда сейчас</div>
+                    <div class="font-extrabold text-white tabular-nums">$${formatNum(reward)}</div>
+                  </div>
+                  <div class="bg-[#181818] border border-[#2C2C2C] rounded-xl p-2">
+                    <div class="text-[#8E8E8E]">Перезарядка</div>
+                    <div class="font-extrabold text-white tabular-nums">${formatCooldown(cfg.cooldownMs)}</div>
+                  </div>
+                </div>
+                <div class="flex items-center justify-between text-[10px] text-[#8E8E8E]">
+                  <span>Побед: ${Number(ch.wins) || 0}</span>
+                  <span>Рекорд: ${formatNum(Number(ch.bestScore) || 0)}</span>
+                </div>
+                <button onclick="startWorld3Challenge('${cfg.id}')" ${!owned || left > 0 ? 'disabled' : ''} class="w-full py-3.5 rounded-2xl btn-primary font-extrabold text-sm">
+                  ${!owned ? `🔒 Сначала наймите ${char ? char.name : 'персонажа'}` : left > 0 ? `⏳ Доступно через ${formatCooldown(left)}` : '▶ Играть сейчас'}
+                </button>
+                ${history.length > 0 ? `
+                  <div class="bg-[#181818] border border-[#2C2C2C] rounded-xl p-2.5 space-y-1">
+                    <div class="text-[10px] font-bold uppercase text-[#8E8E8E]">Последние попытки</div>
+                    ${history.slice(0, 3).map(h => `<div class="flex justify-between text-[11px]"><span class="text-[#C8C8C8]">${h.success ? '✅' : '❌'} ${h.scoreText || ''}</span><span class="font-bold text-white">+$${formatNum(Number(h.reward) || 0)}</span></div>`).join('')}
+                  </div>
+                ` : ''}
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function renderWorld3Quests() {
+      const completed = Array.isArray(state.world3.completedQuests) ? state.world3.completedQuests : [];
+      return `
+        <div class="space-y-3">
+          <div class="ui-card rounded-2xl p-3 text-[11px] text-[#9A9A9A]">
+            Цепочка заданий Брейново. Следующее открывается после получения награды за предыдущее. Босс доступен независимо от заданий.
+          </div>
+          ${WORLD3_QUESTS.map((q, i) => {
+            const done = completed.includes(q.id);
+            const prevDone = i === 0 || completed.includes(WORLD3_QUESTS[i - 1].id);
+            const unlocked = done || prevDone;
+            const ready = unlocked && !done && q.check(state);
+            const progress = q.progress(state);
+            return `
+              <div class="ui-card rounded-3xl p-4 space-y-2.5 ${done ? 'opacity-80' : ''}">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="flex items-start gap-2.5 min-w-0">
+                    <div class="w-9 h-9 rounded-xl bg-[#181818] border border-[#303030] flex items-center justify-center text-sm font-extrabold shrink-0">${done ? '✓' : i + 1}</div>
+                    <div class="min-w-0">
+                      <h3 class="text-sm font-extrabold text-white">${q.title}</h3>
+                      <p class="text-[11px] text-[#9A9A9A] mt-0.5">${q.desc}</p>
+                    </div>
+                  </div>
+                  ${done ? `<span class="px-2 py-1 rounded-lg bg-white text-[#111111] text-[10px] font-black shrink-0">ГОТОВО</span>` : !unlocked ? `<span class="px-2 py-1 rounded-lg bg-[#181818] border border-[#303030] text-[10px] font-bold text-[#8E8E8E] shrink-0">🔒</span>` : ''}
+                </div>
+                <div class="bg-[#181818] border border-[#2C2C2C] rounded-xl p-2.5 text-[11px] flex items-center justify-between gap-2">
+                  <span class="text-[#9A9A9A]">${progress}</span>
+                  <span class="font-bold text-white tabular-nums shrink-0">+$${formatNum(q.rewardMoney)}</span>
+                </div>
+                ${ready ? `<button onclick="claimW3Quest('${q.id}')" class="w-full py-3 rounded-2xl btn-primary font-extrabold text-xs">🏆 Забрать награду</button>` : ''}
+                ${!unlocked ? `<div class="text-[10px] text-[#8E8E8E]">Сначала завершите предыдущее задание.</div>` : ''}
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function claimW3Quest(questId) {
+      const q = WORLD3_QUESTS.find(x => x.id === questId);
+      if (!q) return;
+      if (!Array.isArray(state.world3.completedQuests)) state.world3.completedQuests = [];
+      const completed = state.world3.completedQuests;
+      const idx = WORLD3_QUESTS.findIndex(x => x.id === questId);
+      const prevDone = idx === 0 || completed.includes(WORLD3_QUESTS[idx - 1].id);
+      if (!prevDone || completed.includes(questId) || !q.check(state)) return;
+      state.world3.completedQuests.push(questId);
+      state.world3.money += q.rewardMoney;
+      if (!state.world3.stats || typeof state.world3.stats !== 'object') state.world3.stats = { totalEarned: 0, casesOpened: 0 };
+      state.world3.stats.totalEarned = (state.world3.stats.totalEarned || 0) + q.rewardMoney;
+      addXp(q.rewardXp, 3);
+      playSound('reward');
+      showToast(`Задание выполнено! +$${formatNum(q.rewardMoney)}`, '🏆');
+      saveGame(true);
+      updateHUD();
+      renderCurrentTab();
+    }
+
+
+    function getWorld3ChallengeCfg(id) {
+      return WORLD3_CHALLENGES.find(c => c.id === id);
+    }
+
+    function finishWorld3Challenge(id, success, score, scoreText) {
+      const cfg = getWorld3ChallengeCfg(id);
+      if (!cfg) return;
+      if (!state.world3.challenges) state.world3.challenges = createWorld3ChallengesDefault();
+      const ch = state.world3.challenges[id] || (state.world3.challenges[id] = { nextAvailableAt: 0, bestScore: 0, wins: 0, history: [] });
+      if (!Array.isArray(ch.history)) ch.history = [];
+      const now = getServerNow();
+      const reward = success ? Math.floor((Number(state.world3.money) || 0) * cfg.rewardPct) : 0;
+      ch.nextAvailableAt = now + cfg.cooldownMs;
+      ch.bestScore = Math.max(Number(ch.bestScore) || 0, Number(score) || 0);
+      if (success) {
+        ch.wins = (Number(ch.wins) || 0) + 1;
+        state.world3.money += reward;
+        if (!state.world3.stats || typeof state.world3.stats !== 'object') state.world3.stats = { totalEarned: 0, casesOpened: 0 };
+        state.world3.stats.totalEarned = (Number(state.world3.stats.totalEarned) || 0) + reward;
+      }
+      ch.history.unshift({ success: Boolean(success), score: Number(score) || 0, scoreText: scoreText || '', reward, at: now });
+      ch.history = ch.history.slice(0, 10);
+      activeChallengeRun = null;
+      saveGame(true);
+      updateHUD();
+      renderCurrentTab();
+      if (authToken && authUser) syncProgressToServer(true);
+      playSound(success ? 'reward' : 'error');
+      openModal(`
+        <div class="space-y-4 text-center">
+          <div class="text-4xl">${success ? '🏆' : '💀'}</div>
+          <div>
+            <h3 class="text-xl font-extrabold text-white">${success ? 'Челлендж пройден!' : 'Попытка не удалась'}</h3>
+            <p class="text-xs text-[#9A9A9A] mt-1">${cfg.name}${scoreText ? ` · ${scoreText}` : ''}</p>
+          </div>
+          <div class="bg-[#181818] border border-[#2C2C2C] rounded-2xl p-3.5 space-y-1.5 text-[11px]">
+            <div class="flex justify-between"><span class="text-[#9A9A9A]">Награда</span><span class="font-extrabold text-white tabular-nums">${success ? `+$${formatNum(reward)}` : '$0'}</span></div>
+            <div class="flex justify-between"><span class="text-[#9A9A9A]">Следующая попытка</span><span class="font-bold text-white tabular-nums">через ${formatCooldown(cfg.cooldownMs)}</span></div>
+            <div class="flex justify-between"><span class="text-[#9A9A9A]">Побед всего</span><span class="font-bold text-white tabular-nums">${Number(ch.wins) || 0}</span></div>
+          </div>
+          <button onclick="closeModal()" class="w-full py-3 rounded-xl btn-primary font-extrabold text-sm">Понятно</button>
+        </div>
+      `);
+    }
+
+    function abortWorld3Challenge(id) {
+      if (activeChallengeRun && typeof activeChallengeRun.abort === 'function') {
+        activeChallengeRun.abort();
+      } else {
+        finishWorld3Challenge(id, false, 0, 'Попытка прервана');
+      }
+    }
+
+    function startWorld3Challenge(id) {
+      const cfg = getWorld3ChallengeCfg(id);
+      if (!cfg || activeChallengeRun) return;
+      const ch = state.world3.challenges?.[id] || { nextAvailableAt: 0 };
+      if ((state.world3.chars[cfg.charId]?.level || 0) <= 0) {
+        showToast('Сначала наймите персонажа', '🔒');
+        return;
+      }
+      if (getServerNow() < (Number(ch.nextAvailableAt) || 0)) {
+        showToast(`Челлендж на перезарядке: ${formatCooldown(Number(ch.nextAvailableAt) - getServerNow())}`, '⏳');
+        return;
+      }
+      openModal(`
+        <div class="space-y-3">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <h3 class="text-base font-extrabold text-white">${cfg.icon} ${cfg.name}</h3>
+              <p class="text-[11px] text-[#9A9A9A] mt-0.5">${cfg.desc}</p>
+            </div>
+            <button onclick="abortWorld3Challenge('${cfg.id}')" class="px-2.5 py-1.5 rounded-xl btn-soft text-[10px] font-bold shrink-0">Сдаться</button>
+          </div>
+          <div id="w3-ch-hud" class="rounded-xl bg-[#181818] border border-[#2C2C2C] px-3 py-2 text-xs font-bold text-white tabular-nums"></div>
+          <canvas id="w3-ch-canvas" width="320" height="400" class="w-full rounded-2xl bg-[#111111] border border-[#323232] touch-none"></canvas>
+          <div id="w3-ch-controls"></div>
+        </div>
+      `);
+      const canvas = document.getElementById('w3-ch-canvas');
+      const ctx = canvas.getContext('2d');
+      if (cfg.type === 'banya') startW3Banya(cfg.id, canvas, ctx);
+      else if (cfg.type === 'standoff') startW3Standoff(cfg.id, canvas, ctx);
+      else if (cfg.type === 'runner') startW3Runner(cfg.id, canvas, ctx);
+      else if (cfg.type === 'maze') startW3Maze(cfg.id, canvas, ctx);
+      else startW3Hidden(cfg.id, canvas, ctx);
+    }
+
+    function startW3Banya(id, canvas, ctx) {
+      let raf = 0, last = 0, elapsed = 0, score = 0, misses = 0, playerX = 160, spawnTimer = 0, done = false;
+      const items = [];
+      const hud = document.getElementById('w3-ch-hud');
+      const setHud = () => { if (hud) hud.textContent = `🌿 Листья: ${score}/12 · Промахи: ${misses}/3 · ${Math.max(0, 30 - elapsed).toFixed(0)}с`; };
+      const setPlayer = e => {
+        const r = canvas.getBoundingClientRect();
+        const x = (e.clientX - r.left) / r.width * canvas.width;
+        playerX = Math.max(36, Math.min(284, x));
+      };
+      const onMove = e => { e.preventDefault(); setPlayer(e); };
+      const onDown = e => { e.preventDefault(); setPlayer(e); };
+      const onKey = e => { if (e.key === 'ArrowLeft') playerX = Math.max(36, playerX - 28); if (e.key === 'ArrowRight') playerX = Math.min(284, playerX + 28); };
+      canvas.addEventListener('pointermove', onMove);
+      canvas.addEventListener('pointerdown', onDown);
+      window.addEventListener('keydown', onKey);
+      function cleanup() {
+        cancelAnimationFrame(raf);
+        canvas.removeEventListener('pointermove', onMove);
+        canvas.removeEventListener('pointerdown', onDown);
+        window.removeEventListener('keydown', onKey);
+      }
+      function finish(success) {
+        if (done) return;
+        done = true;
+        cleanup();
+        finishWorld3Challenge(id, success, score, `Листья: ${score}/12`);
+      }
+      function draw() {
+        ctx.fillStyle = '#121816'; ctx.fillRect(0, 0, 320, 400);
+        ctx.strokeStyle = 'rgba(255,255,255,0.06)'; ctx.lineWidth = 1;
+        for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(0, 50 + i * 55); ctx.bezierCurveTo(80, 30 + i * 55, 220, 80 + i * 55, 320, 50 + i * 55); ctx.stroke(); }
+        ctx.fillStyle = '#2A1C12'; ctx.fillRect(0, 350, 320, 50);
+        ctx.fillStyle = '#D8D8D8'; ctx.fillRect(playerX - 38, 360, 76, 24);
+        ctx.fillStyle = '#111111'; ctx.fillRect(playerX - 30, 365, 60, 14);
+        ctx.font = '22px serif'; ctx.textAlign = 'center';
+        items.forEach(it => { ctx.fillText(it.kind === 'leaf' ? '🌿' : '🪨', it.x, it.y); });
+        ctx.textAlign = 'left';
+      }
+      function loop(ts) {
+        if (done) return;
+        if (!last) last = ts;
+        const dt = Math.min(0.05, (ts - last) / 1000); last = ts;
+        elapsed += dt; spawnTimer -= dt;
+        if (spawnTimer <= 0) {
+          spawnTimer = Math.max(0.28, 0.48 - elapsed * 0.006);
+          items.push({ x: 28 + Math.random() * 264, y: -20, kind: Math.random() < 0.76 ? 'leaf' : 'stone', speed: 115 + elapsed * 2.2 });
+        }
+        for (let i = items.length - 1; i >= 0; i--) {
+          const it = items[i]; it.y += it.speed * dt;
+          if (it.y > 350 && Math.abs(it.x - playerX) < 48) {
+            if (it.kind === 'leaf') score++; else misses++;
+            items.splice(i, 1);
+            if (misses >= 3) { finish(false); return; }
+            if (score >= 12) { finish(true); return; }
+          } else if (it.y > 420) items.splice(i, 1);
+        }
+        if (elapsed >= 30) { finish(false); return; }
+        draw(); setHud(); raf = requestAnimationFrame(loop);
+      }
+      activeChallengeRun = { stop: cleanup, abort: () => finish(false), abortOnClose: true };
+      draw(); setHud(); raf = requestAnimationFrame(loop);
+    }
+
+    function startW3Standoff(id, canvas, ctx) {
+      let raf = 0, last = 0, elapsed = 0, hits = 0, misses = 0, spawnTimer = 0, done = false;
+      const targets = [];
+      const hud = document.getElementById('w3-ch-hud');
+      const setHud = () => { if (hud) hud.textContent = `🎯 Цели: ${hits}/12 · Промахи: ${misses}/5 · ${Math.max(0, 20 - elapsed).toFixed(0)}с`; };
+      const onDown = e => {
+        e.preventDefault();
+        const r = canvas.getBoundingClientRect();
+        const x = (e.clientX - r.left) / r.width * canvas.width;
+        const y = (e.clientY - r.top) / r.height * canvas.height;
+        for (let i = targets.length - 1; i >= 0; i--) {
+          const t = targets[i];
+          if (Math.hypot(x - t.x, y - t.y) <= t.r + 8) {
+            targets.splice(i, 1); hits++;
+            if (hits >= 12) finish(true);
+            return;
+          }
+        }
+        misses++;
+        if (misses >= 5) finish(false);
+      };
+      canvas.addEventListener('pointerdown', onDown);
+      function cleanup() { cancelAnimationFrame(raf); canvas.removeEventListener('pointerdown', onDown); }
+      function finish(success) {
+        if (done) return;
+        done = true; cleanup();
+        finishWorld3Challenge(id, success, hits, `Цели: ${hits}/12`);
+      }
+      function draw() {
+        ctx.fillStyle = '#111315'; ctx.fillRect(0, 0, 320, 400);
+        ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+        for (let x = 0; x < 320; x += 32) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 400); ctx.stroke(); }
+        for (let y = 0; y < 400; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(320, y); ctx.stroke(); }
+        targets.forEach(t => {
+          ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2); ctx.stroke();
+          ctx.beginPath(); ctx.arc(t.x, t.y, Math.max(3, t.r * 0.35), 0, Math.PI * 2); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(t.x - t.r - 4, t.y); ctx.lineTo(t.x + t.r + 4, t.y); ctx.moveTo(t.x, t.y - t.r - 4); ctx.lineTo(t.x, t.y + t.r + 4); ctx.stroke();
+        });
+      }
+      function loop(ts) {
+        if (done) return;
+        if (!last) last = ts;
+        const dt = Math.min(0.05, (ts - last) / 1000); last = ts;
+        elapsed += dt; spawnTimer -= dt;
+        if (spawnTimer <= 0) {
+          spawnTimer = Math.max(0.25, 0.52 - elapsed * 0.01);
+          if (targets.length < 6) targets.push({ x: 34 + Math.random() * 252, y: 50 + Math.random() * 290, r: 22, life: 1.35 });
+        }
+        for (let i = targets.length - 1; i >= 0; i--) {
+          targets[i].life -= dt; targets[i].r = Math.max(12, 22 - (1.35 - targets[i].life) * 6);
+          if (targets[i].life <= 0) { targets.splice(i, 1); misses++; if (misses >= 5) { finish(false); return; } }
+        }
+        if (elapsed >= 20) { finish(false); return; }
+        draw(); setHud(); raf = requestAnimationFrame(loop);
+      }
+      activeChallengeRun = { stop: cleanup, abort: () => finish(false), abortOnClose: true };
+      draw(); setHud(); raf = requestAnimationFrame(loop);
+    }
+
+
+    function startW3Runner(id, canvas, ctx) {
+      let raf = 0, last = 0, elapsed = 0, distance = 0, playerLane = 1, spawnTimer = 0, done = false;
+      const obstacles = [];
+      const lanes = [80, 160, 240];
+      const hud = document.getElementById('w3-ch-hud');
+      const controls = document.getElementById('w3-ch-controls');
+      const setHud = () => { if (hud) hud.textContent = `🏃 Дистанция: ${Math.floor(distance)}/300м · ${Math.max(0, 30 - elapsed).toFixed(0)}с`; };
+      const setLane = n => { playerLane = Math.max(0, Math.min(2, n)); };
+      controls.innerHTML = `<div class="grid grid-cols-2 gap-2"><button id="w3-run-left" class="py-3 rounded-xl btn-soft font-extrabold">◀ Влево</button><button id="w3-run-right" class="py-3 rounded-xl btn-soft font-extrabold">Вправо ▶</button></div>`;
+      const leftBtn = document.getElementById('w3-run-left');
+      const rightBtn = document.getElementById('w3-run-right');
+      const onLeft = e => { e.preventDefault(); setLane(playerLane - 1); };
+      const onRight = e => { e.preventDefault(); setLane(playerLane + 1); };
+      leftBtn.addEventListener('pointerdown', onLeft);
+      rightBtn.addEventListener('pointerdown', onRight);
+      const onCanvas = e => {
+        e.preventDefault();
+        const r = canvas.getBoundingClientRect();
+        const x = (e.clientX - r.left) / r.width * canvas.width;
+        setLane(x < canvas.width / 2 ? playerLane - 1 : playerLane + 1);
+      };
+      const onKey = e => {
+        if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') setLane(playerLane - 1);
+        if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') setLane(playerLane + 1);
+      };
+      canvas.addEventListener('pointerdown', onCanvas);
+      window.addEventListener('keydown', onKey);
+      function cleanup() {
+        cancelAnimationFrame(raf);
+        canvas.removeEventListener('pointerdown', onCanvas);
+        window.removeEventListener('keydown', onKey);
+        leftBtn.removeEventListener('pointerdown', onLeft);
+        rightBtn.removeEventListener('pointerdown', onRight);
+      }
+      function finish(success) {
+        if (done) return;
+        done = true; cleanup();
+        finishWorld3Challenge(id, success, distance, `Дистанция: ${Math.floor(distance)}м`);
+      }
+      function draw() {
+        ctx.fillStyle = '#101214'; ctx.fillRect(0, 0, 320, 400);
+        ctx.fillStyle = '#1A1D20'; ctx.fillRect(44, 0, 232, 400);
+        ctx.strokeStyle = 'rgba(255,255,255,0.16)'; ctx.lineWidth = 2;
+        [80, 160, 240].forEach((x, i) => { ctx.beginPath(); ctx.moveTo(x - 40, 0); ctx.lineTo(x - 40, 400); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x + 40, 0); ctx.lineTo(x + 40, 400); ctx.stroke(); });
+        ctx.setLineDash([14, 14]); ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 1;
+        [80, 160, 240].forEach(x => { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 400); ctx.stroke(); });
+        ctx.setLineDash([]);
+        ctx.font = '20px serif'; ctx.textAlign = 'center';
+        ctx.fillText('🕵️', lanes[1], 34);
+        obstacles.forEach(o => { ctx.font = '28px serif'; ctx.fillText(o.icon, lanes[o.lane], o.y); });
+        ctx.font = '32px serif'; ctx.fillText('🏃', lanes[playerLane], 352);
+        ctx.textAlign = 'left';
+      }
+      function loop(ts) {
+        if (done) return;
+        if (!last) last = ts;
+        const dt = Math.min(0.05, (ts - last) / 1000); last = ts;
+        elapsed += dt; distance += dt * 22; spawnTimer -= dt;
+        if (spawnTimer <= 0) {
+          spawnTimer = Math.max(0.34, 0.68 - elapsed * 0.01);
+          obstacles.push({ lane: Math.floor(Math.random() * 3), y: -30, icon: ['🚧', '🛢️', '🪑'][Math.floor(Math.random() * 3)] });
+        }
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+          const o = obstacles[i]; o.y += (245 + elapsed * 4) * dt;
+          if (o.y > 320 && o.y < 390 && o.lane === playerLane) { finish(false); return; }
+          if (o.y > 430) obstacles.splice(i, 1);
+        }
+        if (distance >= 300) { finish(true); return; }
+        if (elapsed >= 30) { finish(false); return; }
+        draw(); setHud(); raf = requestAnimationFrame(loop);
+      }
+      activeChallengeRun = { stop: cleanup, abort: () => finish(false), abortOnClose: true };
+      draw(); setHud(); raf = requestAnimationFrame(loop);
+    }
+
+    function startW3Maze(id, canvas, ctx) {
+      const N = 15, CELL = 20, PAD = 10;
+      const grid = Array.from({ length: N }, () => Array.from({ length: N }, () => ({ n: true, e: true, s: true, w: true, v: false })));
+      const dirs = [['n', 0, -1, 's'], ['e', 1, 0, 'w'], ['s', 0, 1, 'n'], ['w', -1, 0, 'e']];
+      function carve(x, y) {
+        grid[y][x].v = true;
+        const order = dirs.slice().sort(() => Math.random() - 0.5);
+        order.forEach(([d, dx, dy, opp]) => {
+          const nx = x + dx, ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= N || ny >= N || grid[ny][nx].v) return;
+          grid[y][x][d] = false; grid[ny][nx][opp] = false; carve(nx, ny);
+        });
+      }
+      carve(0, 0);
+      let px = 0, py = 0, timeLeft = 60, steps = 0, last = 0, raf = 0, done = false;
+      const hud = document.getElementById('w3-ch-hud');
+      const controls = document.getElementById('w3-ch-controls');
+      const setHud = () => { if (hud) hud.textContent = `🌀 Выход: ${Math.max(0, Math.ceil(timeLeft))}с · Шагов: ${steps}`; };
+      controls.innerHTML = `<div class="grid grid-cols-3 gap-1 max-w-[190px] mx-auto"><span></span><button id="w3-mz-up" class="py-2.5 rounded-xl btn-soft font-extrabold">▲</button><span></span><button id="w3-mz-left" class="py-2.5 rounded-xl btn-soft font-extrabold">◀</button><button class="py-2.5 rounded-xl bg-[#181818] text-[#555555] text-[10px]">SWIPE</button><button id="w3-mz-right" class="py-2.5 rounded-xl btn-soft font-extrabold">▶</button><span></span><button id="w3-mz-down" class="py-2.5 rounded-xl btn-soft font-extrabold">▼</button><span></span></div>`;
+      const up = document.getElementById('w3-mz-up'), down = document.getElementById('w3-mz-down'), left = document.getElementById('w3-mz-left'), right = document.getElementById('w3-mz-right');
+      function move(dx, dy) {
+        if (done) return;
+        const cell = grid[py][px];
+        if (dx === 1 && cell.e) return;
+        if (dx === -1 && cell.w) return;
+        if (dy === 1 && cell.s) return;
+        if (dy === -1 && cell.n) return;
+        px += dx; py += dy; steps++;
+        if (px === N - 1 && py === N - 1) { finish(true); return; }
+        draw(); setHud();
+      }
+      const onUp = e => { e.preventDefault(); move(0, -1); };
+      const onDown = e => { e.preventDefault(); move(0, 1); };
+      const onLeft = e => { e.preventDefault(); move(-1, 0); };
+      const onRight = e => { e.preventDefault(); move(1, 0); };
+      up.addEventListener('pointerdown', onUp); down.addEventListener('pointerdown', onDown); left.addEventListener('pointerdown', onLeft); right.addEventListener('pointerdown', onRight);
+      const onKey = e => {
+        if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') { e.preventDefault(); move(0, -1); }
+        if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') { e.preventDefault(); move(0, 1); }
+        if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { e.preventDefault(); move(-1, 0); }
+        if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { e.preventDefault(); move(1, 0); }
+      };
+      window.addEventListener('keydown', onKey);
+      let sx = 0, sy = 0;
+      const onSwipeStart = e => { const r = canvas.getBoundingClientRect(); sx = e.clientX - r.left; sy = e.clientY - r.top; };
+      const onSwipeEnd = e => {
+        const r = canvas.getBoundingClientRect();
+        const dx = (e.clientX - r.left) - sx, dy = (e.clientY - r.top) - sy;
+        if (Math.abs(dx) < 18 && Math.abs(dy) < 18) return;
+        if (Math.abs(dx) > Math.abs(dy)) move(dx > 0 ? 1 : -1, 0); else move(0, dy > 0 ? 1 : -1);
+      };
+      canvas.addEventListener('pointerdown', onSwipeStart);
+      canvas.addEventListener('pointerup', onSwipeEnd);
+      function cleanup() {
+        cancelAnimationFrame(raf);
+        window.removeEventListener('keydown', onKey);
+        canvas.removeEventListener('pointerdown', onSwipeStart);
+        canvas.removeEventListener('pointerup', onSwipeEnd);
+        up.removeEventListener('pointerdown', onUp); down.removeEventListener('pointerdown', onDown); left.removeEventListener('pointerdown', onLeft); right.removeEventListener('pointerdown', onRight);
+      }
+      function finish(success) {
+        if (done) return;
+        done = true; cleanup();
+        finishWorld3Challenge(id, success, Math.ceil(timeLeft), success ? `Выход за ${Math.ceil(timeLeft)}с` : `Шагов: ${steps}`);
+      }
+      function draw() {
+        ctx.fillStyle = '#111111'; ctx.fillRect(0, 0, 320, 340);
+        for (let y = 0; y < N; y++) {
+          for (let x = 0; x < N; x++) {
+            const c = grid[y][x], X = PAD + x * CELL, Y = PAD + y * CELL;
+            ctx.fillStyle = (x === N - 1 && y === N - 1) ? '#D8D8D8' : '#1B1B1B';
+            ctx.fillRect(X, Y, CELL, CELL);
+            ctx.strokeStyle = '#D0D0D0'; ctx.lineWidth = 2;
+            if (c.n) { ctx.beginPath(); ctx.moveTo(X, Y); ctx.lineTo(X + CELL, Y); ctx.stroke(); }
+            if (c.w) { ctx.beginPath(); ctx.moveTo(X, Y); ctx.lineTo(X, Y + CELL); ctx.stroke(); }
+            if (x === N - 1 && c.e) { ctx.beginPath(); ctx.moveTo(X + CELL, Y); ctx.lineTo(X + CELL, Y + CELL); ctx.stroke(); }
+            if (y === N - 1 && c.s) { ctx.beginPath(); ctx.moveTo(X, Y + CELL); ctx.lineTo(X + CELL, Y + CELL); ctx.stroke(); }
+          }
+        }
+        ctx.font = '13px serif'; ctx.textAlign = 'center';
+        ctx.fillText('🚪', PAD + (N - 1) * CELL + CELL / 2, PAD + (N - 1) * CELL + CELL / 2 + 5);
+        ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(PAD + px * CELL + CELL / 2, PAD + py * CELL + CELL / 2, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.textAlign = 'left';
+      }
+      function loop(ts) {
+        if (done) return;
+        if (!last) last = ts;
+        const dt = Math.min(0.1, (ts - last) / 1000); last = ts;
+        timeLeft -= dt;
+        if (timeLeft <= 0) { finish(false); return; }
+        draw(); setHud(); raf = requestAnimationFrame(loop);
+      }
+      activeChallengeRun = { stop: cleanup, abort: () => finish(false), abortOnClose: true };
+      draw(); setHud(); raf = requestAnimationFrame(loop);
+    }
+
+    function startW3Hidden(id, canvas, ctx) {
+      let raf = 0, last = 0, timeLeft = 10, found = 0, done = false;
+      const rooms = [
+        { x: 8, y: 8, w: 148, h: 185, name: 'Гостиная' },
+        { x: 166, y: 8, w: 146, h: 185, name: 'Кухня' },
+        { x: 8, y: 201, w: 148, h: 185, name: 'Спальня' },
+        { x: 166, y: 201, w: 146, h: 185, name: 'Баня' }
+      ];
+      const husbands = [
+        { x: 52, y: 105, room: 0 }, { x: 118, y: 168, room: 0 }, { x: 142, y: 62, room: 0 },
+        { x: 205, y: 92, room: 1 }, { x: 284, y: 158, room: 1 }, { x: 238, y: 245, room: 1 },
+        { x: 56, y: 300, room: 2 }, { x: 126, y: 352, room: 2 }, { x: 282, y: 330, room: 2 },
+        { x: 218, y: 365, room: 3 }
+      ].map(h => ({ ...h, found: false }));
+      const hud = document.getElementById('w3-ch-hud');
+      const setHud = () => { if (hud) hud.textContent = `🕵️ Найдено: ${found}/10 · ${Math.max(0, Math.ceil(timeLeft))}с`; };
+      const onDown = e => {
+        e.preventDefault();
+        if (done) return;
+        const r = canvas.getBoundingClientRect();
+        const x = (e.clientX - r.left) / r.width * canvas.width;
+        const y = (e.clientY - r.top) / r.height * canvas.height;
+        let best = null, bestD = 20;
+        husbands.forEach(h => { if (!h.found) { const d = Math.hypot(x - h.x, y - h.y); if (d < bestD) { bestD = d; best = h; } } });
+        if (!best) return;
+        best.found = true; found++;
+        playSound('buy');
+        showToast(`Найден муж: ${found}/10`, '🕵️');
+        draw(); setHud();
+        if (found >= 10) finish(true);
+      };
+      canvas.addEventListener('pointerdown', onDown);
+      function cleanup() { cancelAnimationFrame(raf); canvas.removeEventListener('pointerdown', onDown); }
+      function finish(success) {
+        if (done) return;
+        done = true; cleanup();
+        finishWorld3Challenge(id, success, found, `Найдено: ${found}/10`);
+      }
+      function drawRoom(r) {
+        ctx.fillStyle = '#181818'; ctx.fillRect(r.x, r.y, r.w, r.h);
+        ctx.strokeStyle = '#3A3A3A'; ctx.lineWidth = 2; ctx.strokeRect(r.x, r.y, r.w, r.h);
+        ctx.fillStyle = '#8E8E8E'; ctx.font = '9px sans-serif'; ctx.textAlign = 'left'; ctx.fillText(r.name, r.x + 6, r.y + 13);
+      }
+      function draw() {
+        ctx.fillStyle = '#0F0F0F'; ctx.fillRect(0, 0, 320, 400);
+        rooms.forEach(drawRoom);
+        // Мебель и декор
+        ctx.fillStyle = '#2A2A2A'; ctx.fillRect(22, 122, 96, 32); ctx.fillStyle = '#3A3A3A'; ctx.fillRect(24, 118, 92, 10);
+        ctx.fillStyle = '#2A2A2A'; ctx.fillRect(112, 165, 52, 20); ctx.fillStyle = '#4A4A4A'; ctx.fillRect(116, 162, 44, 5);
+        ctx.font = '18px serif'; ctx.fillText('🪴', 140, 58); ctx.fillText('🖼️', 82, 50);
+        ctx.fillStyle = '#2A2A2A'; ctx.fillRect(180, 108, 104, 24); ctx.fillStyle = '#3A3A3A'; ctx.fillRect(182, 104, 100, 7);
+        ctx.fillStyle = '#2A2A2A'; ctx.fillRect(270, 42, 32, 54); ctx.fillStyle = '#4A4A4A'; ctx.fillRect(274, 48, 24, 20);
+        ctx.font = '18px serif'; ctx.fillText('🍳', 230, 95); ctx.fillText('🧊', 250, 265);
+        ctx.fillStyle = '#2A2A2A'; ctx.fillRect(20, 302, 92, 44); ctx.fillStyle = '#4A4A4A'; ctx.fillRect(24, 298, 84, 10);
+        ctx.fillStyle = '#2A2A2A'; ctx.fillRect(120, 230, 32, 62); ctx.strokeStyle = '#555555'; ctx.strokeRect(124, 235, 24, 52);
+        ctx.font = '18px serif'; ctx.fillText('🛏️', 60, 290); ctx.fillText('🪞', 100, 245);
+        ctx.fillStyle = '#2A2A2A'; ctx.fillRect(210, 320, 80, 40); ctx.strokeStyle = '#555555'; ctx.strokeRect(214, 324, 72, 32);
+        ctx.font = '18px serif'; ctx.fillText('🛁', 245, 315); ctx.fillText('🧖', 180, 240);
+        // Мужья: маленькие, часть тела прикрыта мебелью
+        ctx.font = '15px serif'; ctx.textAlign = 'center';
+        husbands.forEach(h => {
+          ctx.fillStyle = h.found ? '#FFFFFF' : '#C8C8C8';
+          ctx.fillText('👨', h.x, h.y);
+          if (!h.found) {
+            ctx.fillStyle = 'rgba(20,20,20,0.55)';
+            ctx.fillRect(h.x - 8, h.y + 2, 16, 8);
+          } else {
+            ctx.fillStyle = '#FFFFFF'; ctx.font = '11px sans-serif'; ctx.fillText('✓', h.x + 9, h.y - 7); ctx.font = '15px serif';
+          }
+        });
+        ctx.textAlign = 'left';
+      }
+      function loop(ts) {
+        if (done) return;
+        if (!last) last = ts;
+        const dt = Math.min(0.1, (ts - last) / 1000); last = ts;
+        timeLeft -= dt;
+        if (timeLeft <= 0) { finish(false); return; }
+        draw(); setHud(); raf = requestAnimationFrame(loop);
+      }
+      activeChallengeRun = { stop: cleanup, abort: () => finish(false), abortOnClose: true };
+      draw(); setHud(); raf = requestAnimationFrame(loop);
+    }
+
+
+    function renderBossCard(world) {
+      const boss = BOSS_DATA[world];
+      const b = state.bosses[world] || {};
+      const wobj = getWorldObjClient(world);
+      const normals = world === 3 ? WORLD3_CHARACTERS_DATA : world === 2 ? WORLD2_CHARACTERS_DATA : CHARACTERS_DATA;
+      const owned = normals.filter(c => (wobj.chars[c.id]?.level || 0) > 0).length;
+      const allOwned = owned >= normals.length;
+      const now = Date.now();
+      const cdLeft = Math.max(0, (Number(b.nextAttemptAt) || 0) - now);
+      const cost = boss.cost;
+      const canFight = !b.defeated && allOwned && (Number(wobj.money) || 0) >= cost && cdLeft <= 0;
+      const bossState = wobj.chars[boss.id];
+      const bossOwned = (bossState?.level || 0) > 0;
+      const bank = bossOwned ? Math.max(0, Number(bossState.bank) || 0) : 0;
+      const limit = bossOwned ? getCharBankLimit(world, boss.id) : 0;
+      const rate = bossOwned ? getCharBankRate(world, boss.id) : 0;
+      return `
+        <div class="ui-card rounded-3xl border ${b.defeated ? 'border-white/70' : 'border-[#303030]'} p-4 space-y-3">
+          <div class="flex items-start justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-16 h-20 rounded-2xl bg-[#1B1B1B] border border-[#303030] flex items-center justify-center p-1 shrink-0">
+                <img src="${getCharPhoto(boss.id, world)}" alt="${boss.name}" class="max-h-full max-w-full object-contain">
+              </div>
+              <div class="min-w-0">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">${boss.title}</div>
+                <h3 class="text-base font-extrabold text-white">${boss.name}</h3>
+                <p class="text-[11px] text-[#9A9A9A] mt-0.5">${boss.desc}</p>
+              </div>
+            </div>
+            ${b.defeated ? `<span class="px-2.5 py-1 rounded-xl bg-white text-[#111111] text-[11px] font-black shrink-0">В КОЛЛЕКЦИИ</span>` : ''}
+          </div>
+          <div class="bg-[#181818] border border-[#2C2C2C] rounded-xl p-2.5 space-y-1 text-[11px]">
+            <div class="flex justify-between"><span class="text-[#9A9A9A]">Персонажи мира</span><span class="font-bold">${owned} / ${normals.length}</span></div>
+            <div class="flex justify-between"><span class="text-[#9A9A9A]">Доступ к боссу</span><span class="font-bold tabular-nums">$${formatNum(cost)}</span></div>
+            ${b.defeated ? `
+              <div class="flex justify-between"><span class="text-[#9A9A9A]">Доход босса</span><span class="font-bold tabular-nums">$${formatNum(rate)}/сек</span></div>
+              <div class="flex justify-between"><span class="text-[#9A9A9A]">Банк босса</span><span class="font-bold tabular-nums">$${formatNum(bank)} / $${formatNum(limit)}</span></div>
+            ` : ''}
+          </div>
+          ${b.defeated ? `
+            <button onclick="collectBank('${boss.id}', ${world})" class="w-full py-3 rounded-2xl btn-primary font-extrabold text-xs">💰 Собрать банк босса</button>
+          ` : `
+            <button onclick="startBossBattle(${world})" ${!canFight ? 'disabled' : ''} class="w-full py-3.5 rounded-2xl btn-primary font-extrabold text-sm">
+              ${!allOwned ? `🔒 Сначала соберите всех героев (${owned}/${normals.length})` : cdLeft > 0 ? `⏳ Следующая попытка через ${formatCooldown(cdLeft)}` : (Number(wobj.money) || 0) < cost ? `🔒 Нужно $${formatNum(cost)}` : '⚔️ Начать битву'}
+            </button>
+          `}
+        </div>
+      `;
+    }
+
     function renderChallengesScreen() {
+      if (state.activeWorld === 3) return renderWorld3ActivityScreen();
       const now = Date.now();
       const chL = state.world2.challenges.lopata;
       const chP = state.world2.challenges.prizrak;
@@ -4360,6 +6031,8 @@
           <h2 class="text-2xl font-extrabold text-white tracking-tight">Челленджи</h2>
           <p class="text-xs text-[#9A9A9A] mt-0.5">Мини-игры Мира 2 с сохраняемыми таймерами</p>
         </div>
+
+        ${renderBossCard(2)}
 
         <div class="ui-card rounded-3xl p-4 space-y-3">
           <div class="flex items-start justify-between gap-2">
@@ -4402,7 +6075,7 @@
     }
 
     function renderQuestsScreen() {
-      if (state.activeWorld === 2) return renderChallengesScreen();
+      if (state.activeWorld === 2 || state.activeWorld === 3) return renderChallengesScreen();
       const quests = QUESTS_DATA.filter(q => questSubTab === 'personal' ? q.type === 'personal' : q.type === 'empire');
       return `
         <div class="flex items-end justify-between">
@@ -4412,6 +6085,7 @@
           </div>
           <button onclick="openDailyModal()" class="px-3.5 py-2 rounded-xl btn-soft text-xs font-semibold">Награда дня</button>
         </div>
+        ${renderBossCard(1)}
         <div class="grid grid-cols-3 gap-1 bg-[#191919] border border-[#2D2D2D] p-1 rounded-2xl">
           <button onclick="questSubTab='personal'; renderCurrentTab();" class="py-2 rounded-xl text-[11px] font-bold ${questSubTab === 'personal' ? 'bg-white text-[#111111]' : 'text-[#9A9A9A]'}">Герои</button>
           <button onclick="questSubTab='empire'; renderCurrentTab();" class="py-2 rounded-xl text-[11px] font-bold ${questSubTab === 'empire' ? 'bg-white text-[#111111]' : 'text-[#9A9A9A]'}">Империя</button>
@@ -4455,32 +6129,74 @@
       `;
     }
 
+    function renderSkinsShop() {
+      return `
+        <div class="space-y-3">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-[#8E8E8E]">Коллекция «Гули» + скин босса</div>
+          ${SKINS_DATA.map(s => {
+            const owned = state.skins.owned.includes(s.id);
+            const equipped = state.skins.equipped[s.charId] === s.id;
+            const char = s.charId === 'boss_bog' ? BOSS_DATA[1].char : CHARACTERS_DATA.find(c => c.id === s.charId);
+            const charOwned = (state.chars[s.charId]?.level || 0) > 0;
+            const bossOk = !s.requiresBoss || Boolean(state.bosses[s.requiresBoss]?.defeated);
+            const canBuy = !owned && charOwned && bossOk && state.money >= s.price;
+            return `
+              <div class="ui-card rounded-3xl p-4 space-y-3">
+                <div class="flex gap-3">
+                  <div class="w-24 h-28 rounded-2xl bg-[#1B1B1B] border border-[#303030] flex items-center justify-center p-1 shrink-0">
+                    <img src="${s.photo}" alt="${s.name}" class="max-h-full max-w-full object-contain">
+                  </div>
+                  <div class="min-w-0">
+                    <div class="text-sm font-extrabold text-white">${s.name}</div>
+                    <div class="text-[11px] text-[#9A9A9A]">${char ? char.name : ''}${s.requiresBoss ? ' · босс' : ''}</div>
+                    <div class="text-[11px] text-[#7D7D7D] mt-1">${s.desc}</div>
+                    <div class="mt-1 text-[10px] ${owned ? 'text-[#D4D4D4]' : 'text-[#8E8E8E]'}">${owned ? (equipped ? 'Надет' : 'Куплен') : `Цена: $${formatNum(s.price)}`}</div>
+                  </div>
+                </div>
+                ${owned
+                  ? `<button onclick="equipSkin('${s.id}')" class="w-full py-2.5 rounded-xl ${equipped ? 'btn-soft' : 'btn-primary'} text-xs font-extrabold">${equipped ? 'Снять скин' : 'Надеть скин'}</button>`
+                  : `<button onclick="buySkin('${s.id}')" ${!canBuy ? 'disabled' : ''} class="w-full py-2.5 rounded-xl btn-primary text-xs font-extrabold">${!charOwned ? 'Сначала наймите персонажа' : (!bossOk ? 'Сначала победите босса' : `Купить · $${formatNum(s.price)}`)}</button>`}
+              </div>`;
+          }).join('')}
+        </div>
+      `;
+    }
+
     function renderShopScreen() {
-      const isW2 = state.activeWorld === 2;
-      const worldNum = isW2 ? 2 : 1;
-      const cases = isW2 ? WORLD2_CASES_CATALOG : CASES_CATALOG;
-      const items = isW2 ? WORLD2_ITEMS_CATALOG : ITEMS_CATALOG;
-      const bag = isW2 ? state.world2.inventory : state.inventory;
-      const hist = isW2 ? state.world2.caseHistory : state.caseHistory;
-      const money = isW2 ? state.world2.money : state.money;
+      const worldNum = state.activeWorld === 3 ? 3 : state.activeWorld === 2 ? 2 : 1;
+      const isW2 = worldNum === 2;
+      const isW3 = worldNum === 3;
+      const wobj = isW3 ? state.world3 : isW2 ? state.world2 : state;
+      const cases = isW3 ? WORLD3_CASES_CATALOG : isW2 ? WORLD2_CASES_CATALOG : CASES_CATALOG;
+      const items = isW3 ? WORLD3_ITEMS_CATALOG : isW2 ? WORLD2_ITEMS_CATALOG : ITEMS_CATALOG;
+      const bag = wobj.inventory || {};
+      const hist = wobj.caseHistory || [];
+      const money = wobj.money;
       const ownedItems = items.filter(it => (bag[it.id] || 0) > 0);
+      const subtitle = isW3 ? 'Кейсы, предметы и коллекции Брейново' : isW2 ? 'Кейсы и предметы Мира 2' : 'Кейсы, предметы и ресурсы';
+      const skinsMessage = `
+        <div class="ui-card rounded-3xl p-6 text-center space-y-2">
+          <div class="text-3xl">🎨</div>
+          <div class="text-sm font-bold text-white">Скины в этом мире пока недоступны. Они находятся в разработке.</div>
+        </div>`;
 
       return `
         <div class="flex items-end justify-between">
           <div>
             <h2 class="text-2xl font-extrabold text-white tracking-tight">Магазин</h2>
-            <p class="text-xs text-[#9A9A9A] mt-0.5">${isW2 ? 'Кейсы и предметы Мира 2' : 'Кейсы, предметы и ресурсы'}</p>
+            <p class="text-xs text-[#9A9A9A] mt-0.5">${subtitle}</p>
           </div>
           <button onclick="openDailyModal()" class="px-3 py-1.5 rounded-xl btn-soft text-xs font-semibold">🎁 Награда</button>
         </div>
 
-        <div class="grid grid-cols-3 gap-1 bg-[#191919] border border-[#2D2D2D] p-1 rounded-2xl">
+        <div class="grid grid-cols-4 gap-1 bg-[#191919] border border-[#2D2D2D] p-1 rounded-2xl">
           <button onclick="shopSubTab='cases'; renderCurrentTab();" class="py-2 rounded-xl text-[11px] font-bold ${shopSubTab === 'cases' ? 'bg-white text-[#111111]' : 'text-[#9A9A9A]'}">Кейсы</button>
           <button onclick="shopSubTab='items'; renderCurrentTab();" class="py-2 rounded-xl text-[11px] font-bold ${shopSubTab === 'items' ? 'bg-white text-[#111111]' : 'text-[#9A9A9A]'}">Предметы</button>
           <button onclick="shopSubTab='inventory'; renderCurrentTab();" class="py-2 rounded-xl text-[11px] font-bold ${shopSubTab === 'inventory' ? 'bg-white text-[#111111]' : 'text-[#9A9A9A]'}">Инвентарь</button>
+          <button onclick="shopSubTab='skins'; renderCurrentTab();" class="py-2 rounded-xl text-[11px] font-bold ${shopSubTab === 'skins' ? 'bg-white text-[#111111]' : 'text-[#9A9A9A]'}">Скины</button>
         </div>
 
-        ${shopSubTab === 'cases' ? `
+        ${shopSubTab === 'skins' ? (worldNum === 1 ? renderSkinsShop() : skinsMessage) : shopSubTab === 'cases' ? `
           <div class="space-y-3">
             ${cases.map(cs => {
               const rar = RARITIES[cs.rarity];
@@ -4519,7 +6235,7 @@
           </div>
         ` : shopSubTab === 'items' ? `
           <div class="space-y-3">
-            ${!isW2 ? `
+            ${worldNum === 1 ? `
               <div class="text-[11px] font-bold uppercase tracking-wider text-[#8E8E8E] pt-1">Ресурсы для заданий</div>
               ${RESOURCE_SHOP.map(r => `
                 <div class="ui-card rounded-2xl p-3.5 flex items-center justify-between gap-3">
@@ -4582,20 +6298,69 @@
       `;
     }
 
+    async function buySkin(skinId) {
+      const skin = SKINS_DATA.find(s => s.id === skinId);
+      if (!skin) return;
+      if (authToken && authUser && serverOnline) {
+        try {
+          const res = await apiFetch('/api/skins/buy', { method: 'POST', body: JSON.stringify({ skinId }) });
+          applyServerGameState(res);
+          playSound('buy');
+          showToast(`Куплен скин: ${skin.name}`, '🎨');
+          return;
+        } catch (e) {
+          showToast(e.message || 'Ошибка покупки скина', '❌');
+          return;
+        }
+      }
+      if (state.skins.owned.includes(skinId)) return;
+      if ((state.chars[skin.charId]?.level || 0) <= 0) { showToast('Сначала наймите персонажа', '🔒'); return; }
+      if (skin.requiresBoss && !state.bosses[skin.requiresBoss]?.defeated) { showToast('Сначала победите босса', '🔒'); return; }
+      if (state.money < skin.price) { showToast('Недостаточно денег', '🔒'); return; }
+      state.money -= skin.price;
+      state.skins.owned.push(skinId);
+      saveGame(true);
+      updateHUD();
+      renderCurrentTab();
+      playSound('buy');
+      showToast(`Куплен скин: ${skin.name}`, '🎨');
+    }
+
+    async function equipSkin(skinId) {
+      const skin = SKINS_DATA.find(s => s.id === skinId);
+      if (!skin) return;
+      const isEquipped = state.skins.equipped[skin.charId] === skinId;
+      if (authToken && authUser && serverOnline) {
+        try {
+          const payload = isEquipped ? { charId: skin.charId, skinId: null } : { charId: skin.charId, skinId };
+          const res = await apiFetch('/api/skins/equip', { method: 'POST', body: JSON.stringify(payload) });
+          applyServerGameState(res);
+          showToast(isEquipped ? 'Скин снят' : `Надет скин: ${skin.name}`, '🎨');
+          return;
+        } catch (e) {
+          showToast(e.message || 'Ошибка экипировки скина', '❌');
+          return;
+        }
+      }
+      if (!state.skins.owned.includes(skinId)) return;
+      if (isEquipped) delete state.skins.equipped[skin.charId];
+      else state.skins.equipped[skin.charId] = skinId;
+      saveGame(true);
+      updateHUD();
+      renderCurrentTab();
+      showToast(isEquipped ? 'Скин снят' : `Надет скин: ${skin.name}`, '🎨');
+    }
+
     function buyItem(itemId, worldNum = state.activeWorld) {
       const isW2 = worldNum === 2;
-      const list = isW2 ? WORLD2_ITEMS_CATALOG : ITEMS_CATALOG;
+      const isW3 = worldNum === 3;
+      const list = isW3 ? WORLD3_ITEMS_CATALOG : isW2 ? WORLD2_ITEMS_CATALOG : ITEMS_CATALOG;
       const it = list.find(x => x.id === itemId);
       if (!it || !it.buyable) return;
-      const money = isW2 ? state.world2.money : state.money;
-      if (money < it.price) { playSound('error'); return; }
-      if (isW2) {
-        state.world2.money -= it.price;
-        state.world2.inventory[itemId] = (state.world2.inventory[itemId] || 0) + 1;
-      } else {
-        state.money -= it.price;
-        state.inventory[itemId] = (state.inventory[itemId] || 0) + 1;
-      }
+      const wobj = isW3 ? state.world3 : isW2 ? state.world2 : state;
+      if (wobj.money < it.price) { playSound('error'); return; }
+      wobj.money -= it.price;
+      wobj.inventory[itemId] = (wobj.inventory[itemId] || 0) + 1;
       playSound('buy');
       showToast(`Куплено: ${it.name}`, it.icon);
       saveGame(true);
@@ -4605,8 +6370,10 @@
 
     function useOrSellItem(itemId, action, worldNum = state.activeWorld) {
       const isW2 = worldNum === 2;
-      const list = isW2 ? WORLD2_ITEMS_CATALOG : ITEMS_CATALOG;
-      const bag = isW2 ? state.world2.inventory : state.inventory;
+      const isW3 = worldNum === 3;
+      const list = isW3 ? WORLD3_ITEMS_CATALOG : isW2 ? WORLD2_ITEMS_CATALOG : ITEMS_CATALOG;
+      const wobj = isW3 ? state.world3 : isW2 ? state.world2 : state;
+      const bag = wobj.inventory;
       const it = list.find(x => x.id === itemId);
       if (!it || (bag[itemId] || 0) <= 0) return;
 
@@ -4614,15 +6381,13 @@
         bag[itemId] -= 1;
         if (bag[itemId] <= 0) delete bag[itemId];
         const boostObj = { id: it.id, name: it.name, bonus: it.boostBonus, until: Date.now() + it.boostDuration * 1000 };
-        if (isW2) state.world2.activeBoosts.push(boostObj);
-        else state.activeBoosts.push(boostObj);
+        wobj.activeBoosts.push(boostObj);
         playSound('skill');
         showToast(`Активировано: ${it.name}`, it.icon);
       } else if (action === 'sell') {
         bag[itemId] -= 1;
         if (bag[itemId] <= 0) delete bag[itemId];
-        if (isW2) state.world2.money += it.sellPrice;
-        else state.money += it.sellPrice;
+        wobj.money += it.sellPrice;
         playSound('buy');
         showToast(`Продано за $${formatNum(it.sellPrice)}`, '💵');
       }
@@ -4717,16 +6482,18 @@
     // 11. ОБНОВЛЕНИЕ HUD, НАВИГАЦИЯ И ИГРОВОЙ ЦИКЛ
     // =========================================================================
     function updateHUD() {
-      const isW2 = state.activeWorld === 2;
-      const worldNum = isW2 ? 2 : 1;
-      const money = isW2 ? state.world2.money : state.money;
-      const inc = isW2 ? getW2TotalIncomePerSec() : getW1TotalIncomePerSec();
-      const charInc = isW2 ? getW2CharTotalIncomePerSec() : getW1CharTotalIncomePerSec();
-      const bizInc = isW2 ? getW2BizOfflinePerSec() : getW1BizOfflinePerSec();
-      const lvl = isW2 ? state.world2.playerLevel : state.playerLevel;
-      const xp = isW2 ? state.world2.xp : state.xp;
+      const worldNum = state.activeWorld === 3 ? 3 : state.activeWorld === 2 ? 2 : 1;
+      const isW2 = worldNum === 2;
+      const isW3 = worldNum === 3;
+      const wobj = getWorldObjClient(worldNum);
+      const money = wobj.money;
+      const inc = isW3 ? getW3TotalIncomePerSec() : isW2 ? getW2TotalIncomePerSec() : getW1TotalIncomePerSec();
+      const charInc = isW3 ? getW3CharTotalIncomePerSec() : isW2 ? getW2CharTotalIncomePerSec() : getW1CharTotalIncomePerSec();
+      const bizInc = isW3 ? getW3BizOfflinePerSec() : isW2 ? getW2BizOfflinePerSec() : getW1BizOfflinePerSec();
+      const lvl = wobj.playerLevel;
+      const xp = wobj.xp;
       const weeklyRew = getActiveWeeklyReward(worldNum);
-      const mult = (isW2 ? getW2PermanentMultiplier() * getW2TemporaryMultiplier() : getW1PermanentMultiplier() * getW1TemporaryMultiplier()) * (weeklyRew ? weeklyRew.multiplier : 1);
+      const mult = (isW3 ? getW3PermanentMultiplier() * getW3TemporaryMultiplier() : isW2 ? getW2PermanentMultiplier() * getW2TemporaryMultiplier() : getW1PermanentMultiplier() * getW1TemporaryMultiplier()) * (weeklyRew ? weeklyRew.multiplier : 1);
 
       const elMoney = document.getElementById('hud-money');
       const elInc = document.getElementById('hud-income');
@@ -4744,8 +6511,8 @@
       if (elSplit) elSplit.textContent = `Герои: $${formatNum(charInc)}/с · Бизнес (офлайн): $${formatNum(bizInc)}/с`;
       if (elLvl) elLvl.textContent = String(lvl);
       if (elXp) elXp.style.width = `${Math.min(100, Math.max(4, Math.floor((xp / getXpNeeded(lvl, worldNum)) * 100)))}%`;
-      if (elWorld) elWorld.textContent = isW2 ? '🌲 Мир 2' : '🌍 Мир 1';
-      if (elTab4) elTab4.textContent = isW2 ? 'Челленджи' : 'Задания';
+      if (elWorld) elWorld.textContent = isW3 ? '🧠 Мир 3' : isW2 ? '🌲 Мир 2' : '🌍 Мир 1';
+      if (elTab4) elTab4.textContent = isW3 ? 'Босс' : isW2 ? 'Челленджи' : 'Задания';
       if (elMult) {
         if (mult > 1.01) { elMult.classList.remove('hidden'); elMult.textContent = `x${mult.toFixed(2)}`; }
         else elMult.classList.add('hidden');
@@ -4766,10 +6533,15 @@
         }
       }
       if (elBadge) {
-        const hasReady = isW2
-          ? ((state.world2.chars.lopata.level > 0 && Date.now() >= state.world2.challenges.lopata.nextAvailableAt) ||
-             (state.world2.chars.prizrak.level > 0 && Date.now() >= state.world2.challenges.prizrak.nextAvailableAt))
-          : QUESTS_DATA.some(q => !state.completedQuests.includes(q.id) && q.check(state));
+        let hasReady;
+        if (isW3) {
+          hasReady = bossReady(3);
+        } else if (isW2) {
+          hasReady = ((state.world2.chars.lopata.level > 0 && Date.now() >= state.world2.challenges.lopata.nextAvailableAt) ||
+             (state.world2.chars.prizrak.level > 0 && Date.now() >= state.world2.challenges.prizrak.nextAvailableAt)) || bossReady(2);
+        } else {
+          hasReady = QUESTS_DATA.some(q => !state.completedQuests.includes(q.id) && q.check(state)) || bossReady(1);
+        }
         elBadge.classList.toggle('hidden', !hasReady);
       }
     }
@@ -4799,20 +6571,563 @@
       main.innerHTML = `<div class="tab-animate space-y-4">${html}</div>`;
     }
 
+    // =========================================================================
+    // 12. БОССЫ: ЗАПУСК БОЯ, МИНИ-ИГРЫ И НАГРАДЫ
+    // =========================================================================
+    let bossGame = null;
+
+    function bossCanvasSize() {
+      if (!bossGame) return { w: 0, h: 0 };
+      const r = bossGame.canvas.getBoundingClientRect();
+      return { w: Math.max(1, r.width), h: Math.max(1, r.height) };
+    }
+
+    function bossSetHud(html) {
+      const el = document.getElementById('boss-game-hud');
+      if (el) el.innerHTML = html;
+    }
+
+    function bossSetControls(html) {
+      const el = document.getElementById('boss-game-controls');
+      if (el) el.innerHTML = html;
+    }
+
+    function openBossGame(world) {
+      const boss = BOSS_DATA[world];
+      const overlay = document.getElementById('boss-overlay');
+      if (!overlay || !boss) return;
+      overlay.classList.remove('hidden');
+      document.getElementById('boss-game-title').textContent = `${boss.name} · ${boss.title}`;
+      document.getElementById('boss-game-subtitle').textContent = boss.desc;
+      bossSetHud('');
+      bossSetControls('');
+      const canvas = document.getElementById('boss-canvas');
+      const ctx = canvas.getContext('2d');
+      const resize = () => {
+        const r = canvas.getBoundingClientRect();
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        canvas.width = Math.max(1, Math.floor(r.width * dpr));
+        canvas.height = Math.max(1, Math.floor(r.height * dpr));
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      };
+      resize();
+      window.addEventListener('resize', resize);
+      bossGame = {
+        world, canvas, ctx, raf: 0, finished: false,
+        cleanup: () => window.removeEventListener('resize', resize)
+      };
+      if (world === 1) openBossWheel();
+      else if (world === 2) openBossDodge();
+      else openBossShooter();
+    }
+
+    function closeBossGame(force = false) {
+      if (!bossGame) return;
+      const g = bossGame;
+      if (g.raf) cancelAnimationFrame(g.raf);
+      if (g.cleanup) g.cleanup();
+      bossGame = null;
+      const overlay = document.getElementById('boss-overlay');
+      if (overlay) overlay.classList.add('hidden');
+      if (!force && !g.finished && g.world && state.bosses[g.world]?.attemptAt) {
+        finishBossBattle(g.world, false, true);
+      }
+    }
+
+    function addBossCharLocal(world) {
+      const boss = BOSS_DATA[world];
+      const wobj = getWorldObjClient(world);
+      wobj.chars[boss.id] = {
+        level: 1,
+        rarity: boss.char.baseRarity,
+        skillReadyAt: 0,
+        skillActiveUntil: 0,
+        bank: 0,
+        bankAt: getServerNow()
+      };
+    }
+
+    async function startBossBattle(world) {
+      const boss = BOSS_DATA[world];
+      const b = state.bosses[world];
+      const wobj = getWorldObjClient(world);
+      if (!boss || !b) return;
+      if (b.defeated) { showToast('Этот босс уже побеждён', '🏆'); return; }
+      if (Date.now() < (Number(b.nextAttemptAt) || 0)) {
+        showToast(`Следующая попытка через ${formatCooldown(Number(b.nextAttemptAt) - Date.now())}`, '⏳');
+        return;
+      }
+      const normals = world === 3 ? WORLD3_CHARACTERS_DATA : world === 2 ? WORLD2_CHARACTERS_DATA : CHARACTERS_DATA;
+      if (!normals.every(c => (wobj.chars[c.id]?.level || 0) > 0)) {
+        showToast('Сначала соберите всех обычных персонажей мира', '🔒');
+        return;
+      }
+      if ((Number(wobj.money) || 0) < boss.cost) {
+        showToast(`Нужно $${formatNum(boss.cost)} для доступа к боссу`, '🔒');
+        return;
+      }
+      if (authToken && authUser && serverOnline) {
+        try {
+          const res = await apiFetch('/api/boss/start', { method: 'POST', body: JSON.stringify({ world }) });
+          applyServerGameState(res);
+        } catch (e) {
+          showToast(e.message || 'Ошибка старта боя', '❌');
+          return;
+        }
+      } else {
+        wobj.money = Math.max(0, Number(wobj.money) - boss.cost);
+        b.attemptAt = Date.now();
+        b.attempts = (Number(b.attempts) || 0) + 1;
+        saveGame(true);
+        updateHUD();
+        renderCurrentTab();
+      }
+      openBossGame(world);
+    }
+
+    async function finishBossBattle(world, won, fromClose = false) {
+      if (bossGame) bossGame.finished = true;
+      const boss = BOSS_DATA[world];
+      if (authToken && authUser && serverOnline) {
+        try {
+          const res = await apiFetch('/api/boss/complete', { method: 'POST', body: JSON.stringify({ world, won }) });
+          applyServerGameState(res);
+        } catch (e) {
+          showToast(e.message || 'Ошибка завершения боя', '❌');
+        }
+      } else {
+        const b = state.bosses[world];
+        b.attemptAt = 0;
+        if (won) {
+          if (!b.defeated) {
+            b.defeated = true;
+            b.defeatedAt = Date.now();
+            b.wins = (Number(b.wins) || 0) + 1;
+            addBossCharLocal(world);
+          }
+        } else {
+          b.nextAttemptAt = Date.now() + boss.cooldownMs;
+        }
+        saveGame(true);
+        updateHUD();
+        renderCurrentTab();
+      }
+      closeBossGame(true);
+      if (won) {
+        playSound('reward');
+        if (world === 3) showGameCompleteModal();
+        else showBossVictoryModal(world);
+      } else if (!fromClose) {
+        playSound('error');
+        openModal(`
+          <div class="space-y-4 text-center">
+            <div class="text-4xl">💀</div>
+            <h3 class="text-xl font-extrabold text-white">Босс вырвался</h3>
+            <p class="text-xs text-[#9A9A9A]">Попытка потрачена. Следующая — через ${formatCooldown(boss.cooldownMs)}.</p>
+            <button onclick="closeModal()" class="w-full py-3 rounded-xl btn-primary font-extrabold text-sm">Понятно</button>
+          </div>
+        `);
+      } else {
+        showToast('Бой прерван. Попытка засчитана как поражение.', '⏳');
+      }
+    }
+
+    function showBossVictoryModal(world) {
+      const boss = BOSS_DATA[world];
+      const rate = getCharBankRate(world, boss.id);
+      const limit = getCharBankLimit(world, boss.id);
+      openModal(`
+        <div class="space-y-4 text-center">
+          <div class="text-4xl">🏆</div>
+          <h3 class="text-xl font-extrabold text-white">${boss.name} побеждён!</h3>
+          <p class="text-xs text-[#9A9A9A]">Босс добавлен в коллекцию и теперь приносит доход.</p>
+          <div class="bg-[#181818] border border-[#2C2C2C] rounded-2xl p-3 text-left space-y-1 text-[11px]">
+            <div class="flex justify-between"><span class="text-[#9A9A9A]">Доход</span><span class="font-bold tabular-nums">$${formatNum(rate)}/сек</span></div>
+            <div class="flex justify-between"><span class="text-[#9A9A9A]">Вместимость банка</span><span class="font-bold tabular-nums">$${formatNum(limit)}</span></div>
+          </div>
+          <button onclick="closeModal()" class="w-full py-3 rounded-xl btn-primary font-extrabold text-sm">Забрать</button>
+        </div>
+      `);
+    }
+
+    function showGameCompleteModal() {
+      openModal(`
+        <div class="space-y-4 text-center">
+          <div class="text-4xl">🏁</div>
+          <h3 class="text-xl font-extrabold text-white">Игра завершена</h3>
+          <p class="text-xs text-[#9A9A9A]">Вы победили финального босса Брейново — «Ла Суицид Комбинасьёнэ».</p>
+          <div class="bg-[#181818] border border-[#2C2C2C] rounded-2xl p-3 text-xs text-[#C8C8C8]">Продолжение появится в будущих обновлениях. 4-й мир уже в разработке, но пока недоступен.</div>
+          <button onclick="closeModal()" class="w-full py-3 rounded-xl btn-primary font-extrabold text-sm">Вернуться в игру</button>
+        </div>
+      `);
+    }
+
+    // --- БОСС 1: УДЕРЖИ БОГА В ЗОНЕ ---
+    function openBossWheel() {
+      const g = bossGame;
+      const ctx = g.ctx;
+      const zoneAngles = [90, 75, 60, 45, 32];
+      const speeds = [200, 240, 280, 320, 360];
+      g.stage = 0;
+      g.angle = 0;
+      g.zoneStart = Math.random() * 360;
+      g.stageStart = 0;
+      g.lastTs = 0;
+      g.running = true;
+      g.bossImg = new Image();
+      g.bossImg.src = BOSS_DATA[1].photo;
+      bossSetControls(`<button onclick="bossWheelStop()" class="w-full py-5 rounded-2xl btn-primary text-lg font-black tracking-wider">СТОП</button>`);
+      const draw = (ts) => {
+        if (!bossGame || bossGame !== g) return;
+        if (!g.lastTs) g.lastTs = ts;
+        const dt = Math.min(0.05, (ts - g.lastTs) / 1000);
+        g.lastTs = ts;
+        if (!g.stageStart) g.stageStart = ts;
+        const { w, h } = bossCanvasSize();
+        const elapsed = (ts - g.stageStart) / 1000;
+        const stage = Math.min(g.stage, zoneAngles.length - 1);
+        const zoneSize = zoneAngles[stage];
+        const speed = speeds[stage];
+        if (g.running) g.angle = (g.angle + speed * dt) % 360;
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = '#0B0B0B'; ctx.fillRect(0, 0, w, h);
+        const cx = w / 2, cy = h / 2, R = Math.min(w, h) * 0.32;
+        ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fillStyle = '#151515'; ctx.fill();
+        ctx.lineWidth = 2; ctx.strokeStyle = '#2E2E2E'; ctx.stroke();
+        const zStart = (g.zoneStart - 90) * Math.PI / 180;
+        const zEnd = (g.zoneStart + zoneSize - 90) * Math.PI / 180;
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, R, zStart, zEnd); ctx.closePath();
+        ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fill();
+        const img = g.bossImg;
+        if (img && img.complete && img.naturalWidth) {
+          const ir = R * 0.6;
+          ctx.save();
+          ctx.beginPath(); ctx.arc(cx, cy, ir, 0, Math.PI * 2); ctx.clip();
+          const iw = ir * 2, ih = iw * (img.naturalHeight / img.naturalWidth);
+          ctx.drawImage(img, cx - iw / 2, cy - ih / 2, iw, ih);
+          ctx.restore();
+          ctx.beginPath(); ctx.arc(cx, cy, ir, 0, Math.PI * 2);
+          ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2; ctx.stroke();
+        }
+        const a = (g.angle - 90) * Math.PI / 180;
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R);
+        ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 4; ctx.stroke();
+        ctx.beginPath(); ctx.arc(cx, cy, 6, 0, Math.PI * 2); ctx.fillStyle = '#FFFFFF'; ctx.fill();
+        ctx.fillStyle = '#9A9A9A'; ctx.font = '12px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(`Этап ${g.stage + 1} / 5`, cx, cy - R - 18);
+        ctx.fillText(`Осталось ${Math.max(0, 5 - elapsed).toFixed(1)} с`, cx, cy + R + 24);
+        if (elapsed > 5 && g.running) {
+          g.running = false;
+          g.finished = true;
+          finishBossBattle(1, false);
+          return;
+        }
+        g.raf = requestAnimationFrame(draw);
+      };
+      g.raf = requestAnimationFrame(draw);
+    }
+
+    function bossWheelStop() {
+      const g = bossGame;
+      if (!g || !g.running) return;
+      const zoneAngles = [90, 75, 60, 45, 32];
+      const zoneSize = zoneAngles[Math.min(g.stage, zoneAngles.length - 1)];
+      const diff = ((g.angle - g.zoneStart) % 360 + 360) % 360;
+      if (diff <= zoneSize) {
+        g.stage++;
+        if (g.stage >= 5) {
+          g.running = false;
+          g.finished = true;
+          finishBossBattle(1, true);
+          return;
+        }
+        g.angle = 0;
+        g.zoneStart = Math.random() * 360;
+        g.stageStart = 0;
+        g.lastTs = 0;
+        playSound('buy');
+      } else {
+        g.running = false;
+        g.finished = true;
+        finishBossBattle(1, false);
+      }
+    }
+
+    // --- БОСС 2: УКЛОНЕНИЕ ОТ ЛАЗЕРОВ 60 СЕКУНД ---
+    function openBossDodge() {
+      const g = bossGame;
+      const ctx = g.ctx;
+      const DURATION = 60;
+      g.startTs = 0;
+      g.lastTs = 0;
+      g.elapsed = 0;
+      g.beams = [];
+      g.spawnTimer = 0;
+      g.over = false;
+      g.bossImg = new Image();
+      g.bossImg.src = BOSS_DATA[2].photo;
+      g.playerImg = new Image();
+      g.playerImg.src = (WORLD2_CHARACTERS_DATA.find(c => c.id === 'prizrak') || {}).photo || '';
+      const size = bossCanvasSize();
+      g.player = { x: size.w / 2, y: size.h - 60, tx: size.w / 2, ty: size.h - 60, r: 12 };
+      bossSetControls(`<div class="text-center text-[11px] text-[#8E8E8E]">Водите пальцем или мышью, чтобы уклоняться. Продержитесь 60 секунд.</div>`);
+      const pointer = (e) => {
+        const r = g.canvas.getBoundingClientRect();
+        const cx = e.touches ? e.touches[0].clientX : e.clientX;
+        const cy = e.touches ? e.touches[0].clientY : e.clientY;
+        g.player.tx = Math.max(20, Math.min(r.width - 20, cx - r.left));
+        g.player.ty = Math.max(60, Math.min(r.height - 20, cy - r.top));
+      };
+      const down = (e) => { e.preventDefault(); pointer(e); };
+      const move = (e) => { e.preventDefault(); pointer(e); };
+      g.canvas.addEventListener('pointerdown', down);
+      g.canvas.addEventListener('pointermove', move);
+      const keys = {};
+      const kd = (e) => { keys[e.key.toLowerCase()] = true; };
+      const ku = (e) => { keys[e.key.toLowerCase()] = false; };
+      window.addEventListener('keydown', kd);
+      window.addEventListener('keyup', ku);
+      const oldCleanup = g.cleanup;
+      g.cleanup = () => {
+        oldCleanup();
+        g.canvas.removeEventListener('pointerdown', down);
+        g.canvas.removeEventListener('pointermove', move);
+        window.removeEventListener('keydown', kd);
+        window.removeEventListener('keyup', ku);
+      };
+      const draw = (ts) => {
+        if (!bossGame || bossGame !== g) return;
+        if (!g.lastTs) g.lastTs = ts;
+        const dt = Math.min(0.05, (ts - g.lastTs) / 1000);
+        g.lastTs = ts;
+        if (!g.startTs) g.startTs = ts;
+        g.elapsed = (ts - g.startTs) / 1000;
+        const { w, h } = bossCanvasSize();
+        const spd = 260;
+        if (keys['arrowleft'] || keys['a']) g.player.tx -= spd * dt;
+        if (keys['arrowright'] || keys['d']) g.player.tx += spd * dt;
+        if (keys['arrowup'] || keys['w']) g.player.ty -= spd * dt;
+        if (keys['arrowdown'] || keys['s']) g.player.ty += spd * dt;
+        g.player.tx = Math.max(20, Math.min(w - 20, g.player.tx));
+        g.player.ty = Math.max(60, Math.min(h - 20, g.player.ty));
+        g.player.x += (g.player.tx - g.player.x) * Math.min(1, dt * 14);
+        g.player.y += (g.player.ty - g.player.y) * Math.min(1, dt * 14);
+        const progress = Math.min(1, g.elapsed / DURATION);
+        const interval = 1.4 - 0.9 * progress;
+        g.spawnTimer -= dt;
+        if (g.spawnTimer <= 0) {
+          g.spawnTimer = interval;
+          const telegraph = 0.7 - 0.25 * progress;
+          const beamW = 22 + 16 * progress;
+          g.beams.push({ x: g.player.x, t: 0, telegraph, active: 0.32, w: beamW });
+        }
+        g.beams.forEach(b => { b.t += dt; });
+        g.beams = g.beams.filter(b => b.t < b.telegraph + b.active + 0.1);
+        if (!g.over) {
+          for (const b of g.beams) {
+            if (b.t >= b.telegraph && b.t < b.telegraph + b.active) {
+              if (Math.abs(g.player.x - b.x) < b.w / 2 + g.player.r) {
+                g.over = true;
+                g.finished = true;
+                finishBossBattle(2, false);
+                return;
+              }
+            }
+          }
+        }
+        if (g.elapsed >= DURATION) {
+          g.finished = true;
+          finishBossBattle(2, true);
+          return;
+        }
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = '#0B0B0B'; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#1E1E1E'; ctx.lineWidth = 1;
+        for (let y = 60; y < h; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+        const img = g.bossImg;
+        if (img && img.complete && img.naturalWidth) {
+          const iw = Math.min(w * 0.42, 180);
+          const ih = iw * (img.naturalHeight / img.naturalWidth);
+          ctx.save(); ctx.globalAlpha = 0.95;
+          ctx.drawImage(img, w / 2 - iw / 2, 10, iw, ih);
+          ctx.restore();
+        } else {
+          ctx.fillStyle = '#E0E0E0'; ctx.beginPath(); ctx.arc(w / 2, 60, 36, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#111'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('ПАЛЛАИЧ', w / 2, 64);
+        }
+        g.beams.forEach(b => {
+          if (b.t < b.telegraph) {
+            ctx.save();
+            ctx.globalAlpha = 0.25 + 0.35 * Math.abs(Math.sin(b.t * 18));
+            ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 1; ctx.setLineDash([6, 6]);
+            ctx.beginPath(); ctx.moveTo(b.x, 0); ctx.lineTo(b.x, h); ctx.stroke();
+            ctx.restore();
+          } else if (b.t < b.telegraph + b.active) {
+            const grad = ctx.createLinearGradient(0, 0, 0, h);
+            grad.addColorStop(0, 'rgba(255,255,255,0.95)');
+            grad.addColorStop(1, 'rgba(255,255,255,0.35)');
+            ctx.fillStyle = grad; ctx.fillRect(b.x - b.w / 2, 0, b.w, h);
+          }
+        });
+        const px = g.player.x, py = g.player.y;
+        const pimg = g.playerImg;
+        if (pimg && pimg.complete && pimg.naturalWidth) {
+          const pr = 18;
+          ctx.save();
+          ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.clip();
+          const iw = pr * 2, ih = iw * (pimg.naturalHeight / pimg.naturalWidth);
+          ctx.drawImage(pimg, px - iw / 2, py - ih / 2, iw, ih);
+          ctx.restore();
+          ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2);
+          ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2; ctx.stroke();
+        } else {
+          ctx.save(); ctx.globalAlpha = 0.95; ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath();
+          ctx.arc(px, py - 6, 11, Math.PI, 0);
+          ctx.lineTo(px + 11, py + 12);
+          ctx.lineTo(px + 6, py + 7);
+          ctx.lineTo(px, py + 13);
+          ctx.lineTo(px - 6, py + 7);
+          ctx.lineTo(px - 11, py + 12);
+          ctx.closePath(); ctx.fill();
+          ctx.fillStyle = '#111';
+          ctx.beginPath(); ctx.arc(px - 4, py - 7, 2, 0, Math.PI * 2); ctx.arc(px + 4, py - 7, 2, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+        bossSetHud(`<span>Осталось: ${Math.max(0, DURATION - g.elapsed).toFixed(1)} с</span><span>Уклоняйтесь от лазеров</span>`);
+        g.raf = requestAnimationFrame(draw);
+      };
+      g.raf = requestAnimationFrame(draw);
+    }
+
+    // --- БОСС 3: 10 ВОЛН ПЕРЕСТРЕЛКИ, 3 ПРОМАХА ---
+    function openBossShooter() {
+      const g = bossGame;
+      const ctx = g.ctx;
+      const WAVES = 10;
+      const MAX_MISSES = 3;
+      g.wave = 1;
+      g.hits = 0;
+      g.misses = 0;
+      g.over = false;
+      g.lastTs = 0;
+      g.shotCooldown = 0;
+      g.pointer = { x: 0, y: 0 };
+      g.bossImg = new Image();
+      g.bossImg.src = BOSS_DATA[3].photo;
+      const size = bossCanvasSize();
+      g.target = { x: size.w / 2, y: size.h / 2, vx: 130, vy: 95, r: 44 };
+      g.pointer.x = size.w / 2;
+      g.pointer.y = size.h / 2;
+      bossSetControls(`<div class="text-center text-[11px] text-[#8E8E8E]">Нажимайте по боссу. Промахов не больше 3. Всего 10 волн.</div>`);
+      const respawn = () => {
+        const s = bossCanvasSize();
+        g.target.x = 70 + Math.random() * Math.max(1, s.w - 140);
+        g.target.y = 90 + Math.random() * Math.max(1, s.h - 170);
+      };
+      const pointer = (e) => {
+        const r = g.canvas.getBoundingClientRect();
+        g.pointer.x = (e.clientX || 0) - r.left;
+        g.pointer.y = (e.clientY || 0) - r.top;
+      };
+      const shoot = (e) => {
+        if (g.over) return;
+        e.preventDefault();
+        const r = g.canvas.getBoundingClientRect();
+        const x = (e.clientX || 0) - r.left;
+        const y = (e.clientY || 0) - r.top;
+        g.pointer.x = x; g.pointer.y = y;
+        if (g.shotCooldown > 0) return;
+        g.shotCooldown = 0.12;
+        if (Math.hypot(x - g.target.x, y - g.target.y) <= g.target.r) {
+          g.hits++;
+          playSound('buy');
+          if (g.hits >= 1) {
+            g.wave++;
+            g.hits = 0;
+            if (g.wave > WAVES) {
+              g.over = true; g.finished = true;
+              finishBossBattle(3, true);
+              return;
+            }
+            g.target.vx = (130 + g.wave * 18) * (Math.random() < 0.5 ? -1 : 1);
+            g.target.vy = (95 + g.wave * 14) * (Math.random() < 0.5 ? -1 : 1);
+            g.target.r = Math.max(26, 44 - g.wave * 1.5);
+          }
+          respawn();
+        } else {
+          g.misses++;
+          playSound('error');
+          if (g.misses >= MAX_MISSES) {
+            g.over = true; g.finished = true;
+            finishBossBattle(3, false);
+          }
+        }
+      };
+      g.canvas.addEventListener('pointermove', pointer);
+      g.canvas.addEventListener('pointerdown', shoot);
+      const oldCleanup = g.cleanup;
+      g.cleanup = () => {
+        oldCleanup();
+        g.canvas.removeEventListener('pointermove', pointer);
+        g.canvas.removeEventListener('pointerdown', shoot);
+      };
+      const draw = (ts) => {
+        if (!bossGame || bossGame !== g) return;
+        if (!g.lastTs) g.lastTs = ts;
+        const dt = Math.min(0.05, (ts - g.lastTs) / 1000);
+        g.lastTs = ts;
+        if (g.shotCooldown > 0) g.shotCooldown -= dt;
+        const { w, h } = bossCanvasSize();
+        g.target.x += g.target.vx * dt;
+        g.target.y += g.target.vy * dt;
+        if (g.target.x < g.target.r) { g.target.x = g.target.r; g.target.vx = Math.abs(g.target.vx); }
+        if (g.target.x > w - g.target.r) { g.target.x = w - g.target.r; g.target.vx = -Math.abs(g.target.vx); }
+        if (g.target.y < g.target.r + 40) { g.target.y = g.target.r + 40; g.target.vy = Math.abs(g.target.vy); }
+        if (g.target.y > h - g.target.r) { g.target.y = h - g.target.r; g.target.vy = -Math.abs(g.target.vy); }
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = '#0B0B0B'; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#161616'; ctx.lineWidth = 1;
+        for (let x = 0; x < w; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+        for (let y = 0; y < h; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+        const tx = g.target.x, ty = g.target.y, tr = g.target.r;
+        ctx.save();
+        ctx.beginPath(); ctx.arc(tx, ty, tr, 0, Math.PI * 2); ctx.closePath(); ctx.clip();
+        ctx.fillStyle = '#FFFFFF'; ctx.fillRect(tx - tr, ty - tr, tr * 2, tr * 2);
+        const img = g.bossImg;
+        if (img && img.complete && img.naturalWidth) {
+          const iw = tr * 2, ih = iw * (img.naturalHeight / img.naturalWidth);
+          ctx.drawImage(img, tx - iw / 2, ty - ih / 2, iw, ih);
+        } else {
+          ctx.fillStyle = '#111'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('БОСС', tx, ty);
+        }
+        ctx.restore();
+        ctx.beginPath(); ctx.arc(tx, ty, tr, 0, Math.PI * 2);
+        ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.beginPath(); ctx.arc(tx, ty, tr + 4, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 1; ctx.stroke();
+        const px = g.pointer.x, py = g.pointer.y;
+        ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(px, py, 12, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(px - 18, py); ctx.lineTo(px - 6, py); ctx.moveTo(px + 6, py); ctx.lineTo(px + 18, py); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(px, py - 18); ctx.lineTo(px, py - 6); ctx.moveTo(px, py + 6); ctx.lineTo(px, py + 18); ctx.stroke();
+        bossSetHud(`<span>Волна ${Math.min(g.wave, WAVES)} / ${WAVES}</span><span>Попадания: ${g.hits} / 1</span><span>Промахи: ${g.misses} / ${MAX_MISSES}</span>`);
+        g.raf = requestAnimationFrame(draw);
+      };
+      g.raf = requestAnimationFrame(draw);
+    }
+
     // Главный тик (5 раз в секунду)
     let tickCounter = 0;
     function gameTick() {
       const dt = 0.2;
-      const now = Date.now();
 
-      // Доход Мира 1
-      const inc1 = getW1TotalIncomePerSec() * dt;
-      if (inc1 > 0) {
-        state.money += inc1;
-        state.stats.totalEarned = (state.stats.totalEarned || 0) + inc1;
-      }
+      // Персонажи больше не переводят доход на баланс автоматически:
+      // доход копится в индивидуальных банках и собирается вручную.
+      accrueLocalBanks(state.activeWorld, dt);
 
-      // Авто-добыча ресурсов бизнесами Мира 1
+      // Авто-добыча ресурсов бизнесами Мира 1 (без изменений)
       let resourceMined = false;
       BUSINESSES_DATA.forEach(b => {
         const bs = state.businesses[b.id];
@@ -4827,23 +7142,16 @@
       });
       if (resourceMined) saveGame(true);
 
-      // Доход Мира 2 (если открыт)
-      if (state.world2Unlocked) {
-        const inc2 = getW2TotalIncomePerSec() * dt;
-        if (inc2 > 0) {
-          state.world2.money += inc2;
-          state.world2.stats.totalEarned = (state.world2.stats.totalEarned || 0) + inc2;
-        }
-        state.world2.activeBoosts = state.world2.activeBoosts.filter(b => b.until > getServerNow());
-      }
+      if (state.world2Unlocked) state.world2.activeBoosts = state.world2.activeBoosts.filter(b => b.until > getServerNow());
+      if (state.world3Unlocked) state.world3.activeBoosts = state.world3.activeBoosts.filter(b => b.until > getServerNow());
       state.activeBoosts = state.activeBoosts.filter(b => b.until > getServerNow());
 
       updateHUD();
       tickCounter++;
       if (tickCounter % 10 === 0) saveGame(true); // Локальное сохранение каждые 2 сек
       if (tickCounter % 30 === 0) syncProgressToServer(); // Синхронизация с сервером каждые 6 сек
-      if (tickCounter % 5 === 0 && (currentTab === 'quests' && state.activeWorld === 2)) {
-        renderCurrentTab(); // Обновляем таймеры челленджей каждую секунду
+      if (tickCounter % 5 === 0 && currentTab === 'quests' && state.activeWorld !== 1) {
+        renderCurrentTab(); // Обновляем таймеры челленджей/боссов каждую секунду
       }
     }
 
@@ -4887,5 +7195,22 @@
       initApp();
     }
   </script>
+
+  <div id="boss-overlay" class="hidden fixed inset-0 z-[75] bg-[#0B0B0B] text-white">
+    <div class="h-full flex flex-col">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-[#232323]">
+        <div class="min-w-0">
+          <div id="boss-game-title" class="text-sm font-extrabold text-white truncate"></div>
+          <div id="boss-game-subtitle" class="text-[11px] text-[#8E8E8E]"></div>
+        </div>
+        <button onclick="closeBossGame()" class="w-9 h-9 rounded-xl bg-[#1E1E1E] border border-[#303030] text-[#B0B0B0] font-bold shrink-0">✕</button>
+      </div>
+      <div id="boss-game-hud" class="px-4 py-2 text-xs text-[#B0B0B0] flex items-center justify-between gap-2"></div>
+      <div class="flex-1 relative min-h-0">
+        <canvas id="boss-canvas" class="absolute inset-0 w-full h-full touch-none"></canvas>
+      </div>
+      <div id="boss-game-controls" class="px-4 pb-4 pt-2"></div>
+    </div>
+  </div>
 </body>
 </html>
