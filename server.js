@@ -56,6 +56,14 @@ const W2_CHAR_CONFIGS = [
   { id: 'maksym',         name: 'Максым Блэднов',  baseCost: 4800000,  costGrowth: 1.38 },
   { id: 'prizrak',        name: 'Призрак Бахмута', baseCost: 65000000, costGrowth: 1.40 }
 ];
+const W3_CHAR_CONFIGS = [
+  { id: 'w3_el_kochitos',       name: 'Эль Кочитос',        rarity: 0 },
+  { id: 'w3_el_patronus',       name: 'Эль Патронусы',      rarity: 1 },
+  { id: 'w3_timodzhons',        name: 'Тимоджоны',          rarity: 2 },
+  { id: 'w3_balerina_panterina',name: 'Балерина Пантерина', rarity: 3 },
+  { id: 'w3_panterina_ebina',   name: 'ПантеринаЕбина',     rarity: 4 }
+];
+const VALID_W3_CHARS = W3_CHAR_CONFIGS.map(c => c.id);
 const activeUpgradeLocks = new Set();
 
 // =========================================================================
@@ -454,6 +462,10 @@ function ensureStateSkeleton(gs) {
   [1, 2, 3].forEach(w => {
     if (!s.bosses[w] || typeof s.bosses[w] !== 'object') s.bosses[w] = createBossesDefault()[w];
     else s.bosses[w] = { ...createBossesDefault()[w], ...s.bosses[w] };
+    const bossCap = GAME_DATA.WORLD_BOSSES[w]?.cooldownMs || 10 * 60 * 1000;
+    if (Number(s.bosses[w].nextAttemptAt) > Date.now() + bossCap) {
+      s.bosses[w].nextAttemptAt = Date.now() + bossCap;
+    }
   });
 
   // Побеждённый босс всегда остаётся в коллекции, даже если старый клиент
@@ -561,7 +573,24 @@ function applyPatchToState(rawState, patch) {
     const target = patch.world === 2 ? s.world2 : patch.world === 3 ? s.world3 : s;
     const defRarity = patch.world === 2 ? 0 : 1;
     if (!target.chars[cid]) target.chars[cid] = { level: 0, rarity: defRarity, skillReadyAt: 0, skillActiveUntil: 0, bank: 0, bankAt: Date.now() };
+    if (Number.isFinite(Number(patch.rarity))) target.chars[cid].rarity = Number(patch.rarity);
     if ((target.chars[cid].level || 0) <= 0) target.chars[cid].level = 1;
+  } else if (patch.type === 'boss') {
+    const world = [1, 2, 3].includes(Number(patch.world)) ? Number(patch.world) : 1;
+    const boss = GAME_DATA.WORLD_BOSSES[world];
+    if (boss) {
+      if (!s.bosses || typeof s.bosses !== 'object') s.bosses = createBossesDefault();
+      const b = s.bosses[world] && typeof s.bosses[world] === 'object' ? s.bosses[world] : createBossesDefault()[world];
+      b.defeated = true;
+      b.defeatedAt = Date.now();
+      b.nextAttemptAt = 0;
+      b.attemptAt = 0;
+      b.wins = Math.max(1, Number(b.wins) || 0);
+      s.bosses[world] = b;
+      if (world === 2) s.world2Unlocked = true;
+      if (world === 3) s.world3Unlocked = true;
+      addBossChar(s, world, Date.now());
+    }
   } else if (patch.type === 'remove_char') {
     const cid = patch.charId;
     const target = patch.world === 2 ? s.world2 : patch.world === 3 ? s.world3 : s;
@@ -2768,25 +2797,52 @@ app.post('/api/admin/currency', requireAuth, requireStaff, async (req, res) => {
 app.post('/api/admin/character', requireAuth, requireStaff, async (req, res) => {
   try {
     const { nickname, world, charId } = req.body || {};
-    const w = Number(world) === 2 ? 2 : 1;
-    const valid = w === 2 ? VALID_W2_CHARS : VALID_W1_CHARS;
+    const w = [1, 2, 3].includes(Number(world)) ? Number(world) : 1;
+    const valid = w === 2 ? VALID_W2_CHARS : w === 3 ? VALID_W3_CHARS : VALID_W1_CHARS;
     if (!valid.includes(charId)) return res.status(400).json({ error: 'Выбран несуществующий персонаж.' });
+    const charCfg = w === 3 ? W3_CHAR_CONFIGS.find(c => c.id === charId) : null;
 
     const result = await applyAdminPatchToUser(
       nickname,
-      { type: 'char', world: w, charId, note: `Администратор выдал персонажа (${charId}, Мир ${w})` },
+      { type: 'char', world: w, charId, rarity: charCfg?.rarity, note: `Администратор выдал персонажа (${charId}, Мир ${w})` },
       (s) => {
-        const owned = w === 2 ? (s.world2?.chars?.[charId]?.level || 0) : (s.chars?.[charId]?.level || 0);
+        const owned = w === 2 ? (s.world2?.chars?.[charId]?.level || 0) : w === 3 ? (s.world3?.chars?.[charId]?.level || 0) : (s.chars?.[charId]?.level || 0);
         if (owned > 0) return 'У этого игрока уже есть данный персонаж.';
         return null;
       }
     );
     if (result.error) return res.status(result.status).json({ error: result.error });
 
-    await addAdminLog(req.user.nickname, result.target.nickname, 'GIVE_CHAR', `Выдан персонаж ${charId} (Мир ${w})`);
-    res.json({ ok: true, message: `Персонаж ${charId} выдан игроку ${result.target.nickname}.` });
+    const charName = charCfg?.name || charId;
+    await addAdminLog(req.user.nickname, result.target.nickname, 'GIVE_CHAR', `Выдан персонаж ${charName} (Мир ${w})`);
+    res.json({ ok: true, message: `Персонаж «${charName}» выдан игроку ${result.target.nickname}.` });
   } catch (e) {
     res.status(500).json({ error: 'Ошибка выдачи персонажа.' });
+  }
+});
+
+// Выдача босса: отмечает испытание пройденным и добавляет босса в коллекцию.
+app.post('/api/admin/boss', requireAuth, requireStaff, async (req, res) => {
+  try {
+    const { nickname, world } = req.body || {};
+    const w = [1, 2, 3].includes(Number(world)) ? Number(world) : 1;
+    const boss = GAME_DATA.WORLD_BOSSES[w];
+    if (!boss) return res.status(400).json({ error: 'Выбран несуществующий босс.' });
+
+    const result = await applyAdminPatchToUser(
+      nickname,
+      { type: 'boss', world: w, note: `Администратор выдал босса (${boss.id}, Мир ${w})` },
+      (s) => {
+        if (s.bosses?.[w]?.defeated) return 'Этот босс уже выдан игроку.';
+        return null;
+      }
+    );
+    if (result.error) return res.status(result.status).json({ error: result.error });
+
+    await addAdminLog(req.user.nickname, result.target.nickname, 'GIVE_BOSS', `Выдан босс ${boss.name} (Мир ${w})`);
+    res.json({ ok: true, message: `Босс «${boss.name}» выдан игроку ${result.target.nickname}.` });
+  } catch (e) {
+    res.status(500).json({ error: 'Ошибка выдачи босса.' });
   }
 });
 
@@ -2794,7 +2850,7 @@ app.post('/api/admin/character', requireAuth, requireStaff, async (req, res) => 
 app.get('/api/admin/user-characters', requireAuth, requireStaff, async (req, res) => {
   try {
     const q = typeof req.query.nickname === 'string' ? req.query.nickname.trim().toLowerCase() : '';
-    const world = Number(req.query.world) === 2 ? 2 : 1;
+    const world = [1, 2, 3].includes(Number(req.query.world)) ? Number(req.query.world) : 1;
     if (!q) return res.status(400).json({ error: 'Введите логин игрока.' });
 
     let target = null;
@@ -2813,8 +2869,8 @@ app.get('/api/admin/user-characters', requireAuth, requireStaff, async (req, res
     if (!target) return res.status(404).json({ error: 'Игрок с таким логином не найден.' });
 
     const merged = applyAllPatches(target.game_state, target.pending_patches).state;
-    const configs = world === 2 ? W2_CHAR_CONFIGS : W1_CHAR_CONFIGS;
-    const charsObj = world === 2 ? (merged.world2?.chars || {}) : (merged.chars || {});
+    const configs = world === 2 ? W2_CHAR_CONFIGS : world === 3 ? W3_CHAR_CONFIGS : W1_CHAR_CONFIGS;
+    const charsObj = world === 2 ? (merged.world2?.chars || {}) : world === 3 ? (merged.world3?.chars || {}) : (merged.chars || {});
     const owned = configs
       .filter(c => (charsObj[c.id]?.level || 0) > 0)
       .map(c => ({ id: c.id, name: c.name, level: Math.floor(Number(charsObj[c.id].level) || 0) }));
@@ -2833,17 +2889,17 @@ app.get('/api/admin/user-characters', requireAuth, requireStaff, async (req, res
 app.post('/api/admin/character/remove', requireAuth, requireStaff, async (req, res) => {
   try {
     const { nickname, world, charId } = req.body || {};
-    const w = Number(world) === 2 ? 2 : 1;
-    const configs = w === 2 ? W2_CHAR_CONFIGS : W1_CHAR_CONFIGS;
+    const w = [1, 2, 3].includes(Number(world)) ? Number(world) : 1;
+    const configs = w === 2 ? W2_CHAR_CONFIGS : w === 3 ? W3_CHAR_CONFIGS : W1_CHAR_CONFIGS;
     const charCfg = configs.find(c => c.id === charId);
     if (!charCfg) return res.status(400).json({ error: 'Выбран несуществующий персонаж.' });
 
-    const worldName = w === 2 ? 'Тайна СВО' : 'Одинцово';
+    const worldName = w === 2 ? 'Тайна СВО' : w === 3 ? 'Брейново' : 'Одинцово';
     const result = await applyAdminPatchToUser(
       nickname,
       { type: 'remove_char', world: w, charId, note: `Администратор удалил персонажа «${charCfg.name}» (${worldName})` },
       (s) => {
-        const owned = w === 2 ? (s.world2?.chars?.[charId]?.level || 0) : (s.chars?.[charId]?.level || 0);
+        const owned = w === 2 ? (s.world2?.chars?.[charId]?.level || 0) : w === 3 ? (s.world3?.chars?.[charId]?.level || 0) : (s.chars?.[charId]?.level || 0);
         if (owned <= 0) return 'У этого игрока нет данного персонажа.';
         return null;
       }
