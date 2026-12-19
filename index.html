@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <title>Мобильная игра из Одинцово</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
@@ -2957,6 +2958,28 @@
       renderAdminModalBody();
     }
 
+    function adminBossBlockHtml() {
+      return `
+        <div class="space-y-2 bg-[#161616] border border-[#2E2E2E] rounded-2xl p-3">
+          <div class="text-xs font-extrabold text-white">👑 Боссы: выдать / забрать / сбросить время</div>
+          <input id="adm-boss-nick" type="text" placeholder="Никнейм игрока" class="w-full px-3 py-2 rounded-xl bg-[#111111] border border-[#333333] text-xs text-white" />
+          <div class="grid grid-cols-2 gap-2">
+            <select id="adm-boss-world" onchange="updateAdminBossList()" class="px-2.5 py-2 rounded-xl bg-[#111111] border border-[#333333] text-xs text-white">
+              <option value="1">Мир 1</option>
+              <option value="2">Мир 2</option>
+              <option value="3">Мир 3</option>
+            </select>
+            <select id="adm-boss-id" class="px-2.5 py-2 rounded-xl bg-[#111111] border border-[#333333] text-xs text-white"></select>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="adminGiveBoss()" class="py-2.5 rounded-xl btn-primary text-xs font-extrabold">Выдать</button>
+            <button onclick="adminRemoveBoss()" class="py-2.5 rounded-xl bg-[#2A1818] border border-[#522A2A] text-red-300 text-xs font-extrabold">Забрать</button>
+          </div>
+          <button onclick="adminResetBossTimer()" class="w-full py-2.5 rounded-xl btn-soft text-xs font-extrabold">⏱ Сбросить время босса</button>
+        </div>
+      `;
+    }
+
     function renderAdminModalBody() {
       const tabBtn = (id, label) => `<button onclick="openAdminPanel('${id}')" class="py-1.5 rounded-lg text-[10px] font-bold ${adminSubTab === id ? 'bg-white text-[#111111]' : 'text-[#9A9A9A]'}">${label}</button>`;
       let content = '';
@@ -3020,6 +3043,8 @@
             </div>
           </div>
         `;
+      } else if (adminSubTab === 'bosses') {
+        content = `<div class="space-y-3">${adminBossBlockHtml()}</div>`;
       } else if (adminSubTab === 'grant') {
         content = `
           <div class="space-y-3">
@@ -3037,23 +3062,6 @@
               <button onclick="adminGiveChar()" class="w-full py-2.5 rounded-xl btn-primary text-xs font-extrabold">Выдать персонажа</button>
             </div>
 
-            <div class="space-y-2 bg-[#161616] border border-[#2E2E2E] rounded-2xl p-3">
-              <div class="text-xs font-extrabold text-white">👑 Выдать / забрать босса</div>
-              <input id="adm-boss-nick" type="text" placeholder="Никнейм игрока" class="w-full px-3 py-2 rounded-xl bg-[#111111] border border-[#333333] text-xs text-white" />
-              <div class="grid grid-cols-2 gap-2">
-                <select id="adm-boss-world" onchange="updateAdminBossList()" class="px-2.5 py-2 rounded-xl bg-[#111111] border border-[#333333] text-xs text-white">
-                  <option value="1">Мир 1</option>
-                  <option value="2">Мир 2</option>
-                  <option value="3">Мир 3</option>
-                </select>
-                <select id="adm-boss-id" class="px-2.5 py-2 rounded-xl bg-[#111111] border border-[#333333] text-xs text-white"></select>
-              </div>
-              <div class="grid grid-cols-2 gap-2">
-                <button onclick="adminGiveBoss()" class="py-2.5 rounded-xl btn-primary text-xs font-extrabold">Выдать</button>
-                <button onclick="adminRemoveBoss()" class="py-2.5 rounded-xl bg-[#2A1818] border border-[#522A2A] text-red-300 text-xs font-extrabold">Забрать</button>
-              </div>
-              <button onclick="adminResetBossTimer()" class="w-full py-2.5 rounded-xl btn-soft text-xs font-extrabold">⏱ Сбросить время босса</button>
-            </div>
 
             <div class="space-y-2 bg-[#161616] border border-[#2E2E2E] rounded-2xl p-3">
               <div class="text-xs font-extrabold text-white">🗑 Забрать персонажа у игрока</div>
@@ -3178,10 +3186,11 @@
               <div class="text-base font-extrabold text-white tabular-nums">${adminCache.stats?.onlineNow ?? 0}</div>
             </div>
           </div>
-          <div class="grid grid-cols-5 gap-1 bg-[#161616] border border-[#2C2C2C] p-1 rounded-xl">
+          <div class="grid grid-cols-3 gap-1 bg-[#161616] border border-[#2C2C2C] p-1 rounded-xl">
             ${tabBtn('promos', 'Промо')}
             ${tabBtn('currency', 'Валюта')}
             ${tabBtn('grant', 'Выдача')}
+            ${tabBtn('bosses', 'Боссы')}
             ${tabBtn('users', 'Игроки')}
             ${tabBtn('logs', 'Журнал')}
           </div>
@@ -3190,7 +3199,8 @@
       `);
 
       if (adminSubTab === 'promos') updateAdminPromoTargets();
-      if (adminSubTab === 'grant') { updateAdminCharList(); updateAdminBossList(); updateAdminItemList(); }
+      if (adminSubTab === 'grant') { updateAdminCharList(); updateAdminItemList(); }
+      if (adminSubTab === 'bosses') updateAdminBossList();
     }
 
     function updateAdminPromoTargets() {
@@ -7092,6 +7102,8 @@
       g.eyeXs = [size.w / 2 - 14, size.w / 2 + 14];
       g.eyeY = 60;
       g.canvas.style.cursor = 'crosshair';
+      g.canvas.style.touchAction = 'none';
+      g.canvas.style.userSelect = 'none';
       bossSetControls(`<div class="text-center text-[11px] text-[#8E8E8E]">Вы — ${g.playerName}. Водите пальцем или мышью и уклоняйтесь от красных лазеров 75 секунд.</div>`);
       const pointer = (e) => {
         const r = g.canvas.getBoundingClientRect();
@@ -7106,8 +7118,16 @@
         try { g.canvas.setPointerCapture(e.pointerId); } catch (err) {}
       };
       const move = (e) => { e.preventDefault(); pointer(e); };
+      const touch = (e) => {
+        const t = e.touches?.[0];
+        if (!t) return;
+        e.preventDefault();
+        pointer(t);
+      };
       g.canvas.addEventListener('pointerdown', down);
       g.canvas.addEventListener('pointermove', move);
+      g.canvas.addEventListener('touchstart', touch, { passive: false });
+      g.canvas.addEventListener('touchmove', touch, { passive: false });
       const keys = {};
       const kd = (e) => { keys[e.key.toLowerCase()] = true; };
       const ku = (e) => { keys[e.key.toLowerCase()] = false; };
@@ -7118,6 +7138,8 @@
         oldCleanup();
         g.canvas.removeEventListener('pointerdown', down);
         g.canvas.removeEventListener('pointermove', move);
+        g.canvas.removeEventListener('touchstart', touch);
+        g.canvas.removeEventListener('touchmove', touch);
         window.removeEventListener('keydown', kd);
         window.removeEventListener('keyup', ku);
       };
