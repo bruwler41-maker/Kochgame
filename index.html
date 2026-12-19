@@ -1028,6 +1028,8 @@
         world3: createWorld3Default(),
         bosses: createBossesDefault(),
         skins: createSkinsDefault(),
+        charTombstones: {},
+        charPurchases: {},
         easterEggs: {},
         lastSavedAt: Date.now()
       };
@@ -1185,6 +1187,20 @@
       merged.activeBoosts = Array.isArray(raw.activeBoosts) ? raw.activeBoosts : [];
       merged.completedQuests = Array.isArray(raw.completedQuests) ? raw.completedQuests : [];
       merged.achievements = Array.isArray(raw.achievements) ? raw.achievements : [];
+      merged.charTombstones = {};
+      if (raw.charTombstones && typeof raw.charTombstones === 'object') {
+        Object.keys(raw.charTombstones).forEach(key => {
+          const ts = Number(raw.charTombstones[key]);
+          if (key && Number.isFinite(ts) && ts >= 0) merged.charTombstones[key] = ts;
+        });
+      }
+      merged.charPurchases = {};
+      if (raw.charPurchases && typeof raw.charPurchases === 'object') {
+        Object.keys(raw.charPurchases).forEach(key => {
+          const ts = Number(raw.charPurchases[key]);
+          if (key && Number.isFinite(ts) && ts >= 0) merged.charPurchases[key] = ts;
+        });
+      }
 
       merged.chars = {};
       CHARACTERS_DATA.forEach(c => {
@@ -2078,6 +2094,18 @@
       if (world === 3) return state.world3;
       if (world === 2) return state.world2;
       return state;
+    }
+
+    function charTombstoneKey(world, charId) {
+      return `${Number(world) || 1}:${charId}`;
+    }
+
+    function markCharPurchased(world, charId) {
+      if (!state.charTombstones || typeof state.charTombstones !== 'object') state.charTombstones = {};
+      if (!state.charPurchases || typeof state.charPurchases !== 'object') state.charPurchases = {};
+      const key = charTombstoneKey(world, charId);
+      state.charTombstones[key] = 0;
+      state.charPurchases[key] = getServerNow();
     }
 
     function getWorldCtx(world) {
@@ -3772,6 +3800,7 @@
       state.money -= cost;
       const wasZero = state.chars[charId].level === 0;
       state.chars[charId].level += 1;
+      if (wasZero) markCharPurchased(1, charId);
       addXp(wasZero ? 35 : 15, 1);
       playSound('buy');
       if (wasZero) playCharacterVoice(charId, false);
@@ -3835,6 +3864,7 @@
       const wasZero = (cs.level || 0) === 0;
       wobj.money = Math.max(0, Number(wobj.money) - cost);
       cs.level = (cs.level || 0) + 1;
+      if (wasZero) markCharPurchased(world, charId);
       if (!Number.isFinite(Number(cs.bank))) cs.bank = 0;
       cs.bankAt = getServerNow();
       addXp(wasZero ? 35 : 15, world);
@@ -3953,6 +3983,7 @@
       state.world2.money -= cost;
       const wasZero = state.world2.chars[charId].level === 0;
       state.world2.chars[charId].level += 1;
+      if (wasZero) markCharPurchased(2, charId);
       addXp(wasZero ? 40 : 15, 2);
       playSound('buy');
       if (wasZero && c.hasVoice) playCharacterVoice(charId, false);
