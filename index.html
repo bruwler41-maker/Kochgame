@@ -1766,9 +1766,7 @@
       const c = CHARACTERS_DATA.find(x => x.id === charId);
       const cs = state.chars[charId];
       if (cs.level <= 0) return 0;
-      const rarMult = getCharRarityMult(cs, c);
-      const income = c.baseIncome * Math.pow(c.incomeGrowth, cs.level - 1) * rarMult * CHAR_INCOME_WEIGHT;
-      return income * (world === 3 ? WORLD3_INCOME_MULT : 1);
+      return c.baseIncome * Math.pow(c.incomeGrowth, cs.level - 1) * getCharRarityMult(cs, c) * CHAR_INCOME_WEIGHT;
     }
 
     function getBusinessCost(bizId) {
@@ -2032,7 +2030,8 @@
       const cs = getWorldObjClient(world).chars[charId];
       if (!c || !cs || (cs.level || 0) <= 0) return 0;
       const rarMult = getCharRarityMult(cs, c);
-      return c.baseIncome * Math.pow(c.incomeGrowth, cs.level - 1) * rarMult * CHAR_INCOME_WEIGHT;
+      const income = c.baseIncome * Math.pow(c.incomeGrowth, cs.level - 1) * rarMult * CHAR_INCOME_WEIGHT;
+      return income * (world === 3 ? WORLD3_INCOME_MULT : 1);
     }
 
     function getCharCostForWorld(world, charId) {
@@ -5323,7 +5322,7 @@
                 <div>
                   <div class="flex items-baseline justify-between gap-2">
                     <h3 class="text-lg font-extrabold text-white">${c.name}</h3>
-                    <span class="text-xs font-bold text-[#E0E0E0] tabular-nums">${(cs.level || 0) > 0 ? `$${formatNum(inc)} / сек` : `+$${formatNum(c.baseIncome * getCharRarityMult(cs, c) * CHAR_INCOME_WEIGHT)} / сек`}</span>
+                    <span class="text-xs font-bold text-[#E0E0E0] tabular-nums">${(cs.level || 0) > 0 ? `$${formatNum(inc)} / сек` : `+$${formatNum(c.baseIncome * getCharRarityMult(cs, c) * CHAR_INCOME_WEIGHT * (worldNum === 3 ? WORLD3_INCOME_MULT : 1))} / сек`}</span>
                   </div>
                   <p class="text-xs text-[#9A9A9A] mt-0.5">${c.dreamTitle}</p>
                   <p class="text-[11px] text-[#7D7D7D] mt-0.5">${c.dreamDesc}</p>
