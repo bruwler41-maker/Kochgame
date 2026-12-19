@@ -2480,12 +2480,13 @@ app.post('/api/easter-eggs/claim', requireAuth, async (req, res) => {
 });
 
 // =========================================================================
-// 7. ТАБЛИЦА ЛИДЕРОВ (ПО МИРУ 1 И МИРУ 2, БЕЗ ПРИВАТНЫХ ДАННЫХ)
+// 7. ТАБЛИЦА ЛИДЕРОВ (ПО МИРАМ 1, 2 И 3, БЕЗ ПРИВАТНЫХ ДАННЫХ)
 // =========================================================================
 app.get('/api/leaderboard', async (req, res) => {
   try {
     await ensureWeeklyRewardsFinalized();
-    const world = Number(req.query.world) === 2 ? 2 : 1;
+    const requestedWorld = Number(req.query.world);
+    const world = [1, 2, 3].includes(requestedWorld) ? requestedWorld : 1;
     const weekInfo = getServerWeekInfo();
 
     let myWeeklyReward = null;
@@ -2500,10 +2501,13 @@ app.get('/api/leaderboard', async (req, res) => {
 
     if (usePostgres) {
       const col = world === 2 ? 'w2_balance' : 'w1_balance';
+      const balanceExpr = world === 3
+        ? "COALESCE((game_state->'world3'->>'money')::double precision, 0)"
+        : col;
       const r = await pool.query(
-        `SELECT id, nickname, avatar, ${col} AS balance
+        `SELECT id, nickname, avatar, ${balanceExpr} AS balance
          FROM users
-         ORDER BY ${col} DESC, created_at ASC, id ASC
+         ORDER BY ${balanceExpr} DESC, created_at ASC, id ASC
          LIMIT 50`
       );
       res.json({
@@ -2517,13 +2521,14 @@ app.get('/api/leaderboard', async (req, res) => {
           nickname: row.nickname,
           avatar: row.avatar || null,
           balance: Number(row.balance) || 0,
-          prizeMult: WEEKLY_MULTIPLIERS[idx + 1] || null
+          prizeMult: world === 3 ? null : (WEEKLY_MULTIPLIERS[idx + 1] || null)
         }))
       });
     } else {
+      const getBalance = u => Number(world === 3 ? u.game_state?.world3?.money : world === 2 ? u.w2_balance : u.w1_balance) || 0;
       const sorted = [...localDb.users]
         .sort((a, b) => {
-          const balDiff = Number(world === 2 ? b.w2_balance : b.w1_balance) - Number(world === 2 ? a.w2_balance : a.w1_balance);
+          const balDiff = getBalance(b) - getBalance(a);
           if (balDiff !== 0) return balDiff;
           const timeDiff = new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
           if (timeDiff !== 0) return timeDiff;
@@ -2540,8 +2545,8 @@ app.get('/api/leaderboard', async (req, res) => {
           rank: idx + 1,
           nickname: u.nickname,
           avatar: u.avatar || null,
-          balance: Number(world === 2 ? u.w2_balance : u.w1_balance) || 0,
-          prizeMult: WEEKLY_MULTIPLIERS[idx + 1] || null
+          balance: getBalance(u),
+          prizeMult: world === 3 ? null : (WEEKLY_MULTIPLIERS[idx + 1] || null)
         }))
       });
     }
