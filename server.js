@@ -1087,6 +1087,18 @@ function getKyivClockEggKey(parts) {
   return null;
 }
 
+// Клик по часам и запрос до сервера не обязаны укладываться в одну секунду.
+// Даём небольшое окно, но ключ occurrence считаем по реальной совпавшей секунде,
+// чтобы повторный клик в том же окне не выдал награду ещё раз.
+const CLOCK_EGG_GRACE_SEC = 3;
+function findKyivClockEggMatch(requestedKey, nowMs) {
+  for (let offset = 0; offset <= CLOCK_EGG_GRACE_SEC; offset++) {
+    const parts = getKyivTimeParts(new Date(nowMs - offset * 1000));
+    if (getKyivClockEggKey(parts) === requestedKey) return parts;
+  }
+  return null;
+}
+
 // Ключ конкретного срабатывания: 'once' — раз на аккаунт, 'month:YYYY-MM' — раз в месяц,
 // 'at:<дата и время>' — каждое новое совпадение. Уникальный индекс в БД не даёт
 // повторному запросу выдать награду или бонус ещё раз.
@@ -2348,9 +2360,11 @@ app.post('/api/easter-eggs/claim', requireAuth, async (req, res) => {
     const kyiv = getKyivTimeParts(new Date(nowMs));
 
     // Защита от подделки времени: для часовых пасхалок сверяем реальное киевское время сервера.
+    // Небольшое окно компенсирует задержку клика/сети, не позволяя подделать время.
+    let matchedKyiv = kyiv;
     if (CLOCK_EGG_KEYS.has(key)) {
-      const currentKey = getKyivClockEggKey(kyiv);
-      if (currentKey !== key) {
+      matchedKyiv = findKyivClockEggMatch(key, nowMs);
+      if (!matchedKyiv) {
         return res.status(409).json({
           error: 'Сейчас неподходящая секунда для этого секрета.',
           serverNow: nowMs,
@@ -2359,7 +2373,7 @@ app.post('/api/easter-eggs/claim', requireAuth, async (req, res) => {
       }
     }
 
-    const occurrenceKey = getEggOccurrenceKey(cfg, kyiv);
+    const occurrenceKey = getEggOccurrenceKey(cfg, matchedKyiv);
     const foundAtIso = new Date(nowMs).toISOString();
 
     if (usePostgres) {

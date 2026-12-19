@@ -1517,10 +1517,17 @@
       state.easterEggs = map;
     }
 
+    function getRecentKyivClockEggKey() {
+      for (let offset = 0; offset <= 3; offset++) {
+        const key = getKyivClockEggKey(getKyivParts(new Date(getServerNow() - offset * 1000)));
+        if (key) return key;
+      }
+      return null;
+    }
+
     function onClickClock() {
       const el = document.getElementById('hud-clock');
-      const parts = getKyivParts(new Date(getServerNow()));
-      const key = getKyivClockEggKey(parts);
+      const key = getRecentKyivClockEggKey();
       if (!key) {
         if (el) { el.classList.add('clock-nudge'); setTimeout(() => el.classList.remove('clock-nudge'), 320); }
         return;
