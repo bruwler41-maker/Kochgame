@@ -2513,18 +2513,21 @@
     let cachedVisitorId = null;
     function getVisitorId() {
       if (cachedVisitorId) return cachedVisitorId;
-      try {
-        let id = localStorage.getItem(VISITOR_ID_KEY);
-        if (!id) {
-          id = 'v_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
-          localStorage.setItem(VISITOR_ID_KEY, id);
-        }
-        cachedVisitorId = id;
-        return id;
-      } catch (e) {
-        cachedVisitorId = 'v_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
-        return cachedVisitorId;
+      const storages = [];
+      try { storages.push(localStorage); } catch (e) {}
+      try { storages.push(sessionStorage); } catch (e) {}
+      for (const storage of storages) {
+        try {
+          const id = storage.getItem(VISITOR_ID_KEY);
+          if (id) { cachedVisitorId = id; return id; }
+        } catch (e) {}
       }
+      const id = 'v_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
+      for (const storage of storages) {
+        try { storage.setItem(VISITOR_ID_KEY, id); break; } catch (e) {}
+      }
+      cachedVisitorId = id;
+      return id;
     }
 
     function sendPresencePing() {
@@ -3067,6 +3070,7 @@
               <select id="adm-pr-world" onchange="updateAdminPromoTargets()" class="px-2.5 py-2 rounded-xl bg-[#111111] border border-[#333333] text-xs text-white">
                 <option value="1">Мир 1</option>
                 <option value="2">Мир 2</option>
+                <option value="3">Мир 3</option>
               </select>
             </div>
             <select id="adm-pr-target" class="hidden w-full px-2.5 py-2 rounded-xl bg-[#111111] border border-[#333333] text-xs text-white"></select>
@@ -3168,6 +3172,7 @@
                 <select id="adm-it-type" onchange="updateAdminItemList()" class="px-2.5 py-2 rounded-xl bg-[#111111] border border-[#333333] text-xs text-white">
                   <option value="item1">Предмет (М1)</option>
                   <option value="item2">Предмет (М2)</option>
+                  <option value="item3">Предмет (М3)</option>
                   <option value="resource">Ресурс (М1)</option>
                 </select>
                 <input id="adm-it-qty" type="number" value="1" min="1" placeholder="Кол-во" class="px-3 py-2 rounded-xl bg-[#111111] border border-[#333333] text-xs text-white" />
@@ -3207,9 +3212,10 @@
                   ${renderAvatarBadge(u.avatar, u.nickname, 'w-9 h-9 text-xs')}
                   <div class="min-w-0 flex-1">
                     <div class="font-extrabold text-white truncate">${u.nickname} ${u.role === 'admin' ? '<span class="text-[9px] px-1.5 py-0.5 rounded bg-white text-[#111111] ml-1">ADMIN</span>' : u.role === 'moderator' ? '<span class="text-[9px] px-1.5 py-0.5 rounded bg-[#3A3A3A] text-white ml-1">MODER</span>' : ''}</div>
-                    <div class="text-[11px] text-[#C8C8C8]">М1: $${formatNum(u.w1Balance)} · М2: $${formatNum(u.w2Balance)} · М3: $${formatExactNum(u.w3Balance)}</div>
+                    <div class="text-[11px] text-[#C8C8C8]">М1: $${formatExactNum(u.w1Balance)} · М2: $${formatExactNum(u.w2Balance)} · М3: $${formatExactNum(u.w3Balance)}</div>
                     <div class="text-[10px] text-[#8E8E8E] mt-0.5">Герои М1: ${u.w1Chars.length ? u.w1Chars.join(', ') : 'нет'}</div>
                     <div class="text-[10px] text-[#8E8E8E]">Герои М2: ${u.w2Chars.length ? u.w2Chars.join(', ') : 'нет'}</div>
+                    <div class="text-[10px] text-[#8E8E8E]">Герои М3: ${(u.w3Chars || []).length ? u.w3Chars.join(', ') : 'нет'}</div>
                   </div>
                 </div>
               `).join('') || '<div class="text-xs text-[#8E8E8E] text-center py-4">Игроки не найдены</div>'}
@@ -3243,8 +3249,9 @@
           </div>
           <div class="grid grid-cols-2 gap-2">
             <div class="bg-[#161616] border border-[#2E2E2E] rounded-xl px-3 py-2">
-              <div class="text-[10px] text-[#8E8E8E]">За всё время</div>
+              <div class="text-[10px] text-[#8E8E8E]">Аккаунтов за всё время</div>
               <div class="text-base font-extrabold text-white tabular-nums">${adminCache.stats?.totalPlayers ?? 0}</div>
+              <div class="text-[9px] text-[#7D7D7D]">гостей: ${adminCache.stats?.totalVisitors ?? 0}</div>
             </div>
             <div class="bg-[#161616] border border-[#2E2E2E] rounded-xl px-3 py-2">
               <div class="flex items-center gap-1.5 text-[10px] text-[#8E8E8E]">
@@ -3279,8 +3286,8 @@
       if (type === 'money') { sel.classList.add('hidden'); return; }
       sel.classList.remove('hidden');
       let opts = [];
-      if (type === 'char') opts = (world === 2 ? WORLD2_CHARACTERS_DATA : CHARACTERS_DATA).map(c => ({ id: c.id, name: c.name }));
-      else if (type === 'item') opts = (world === 2 ? WORLD2_ITEMS_CATALOG : ITEMS_CATALOG).map(i => ({ id: i.id, name: i.name }));
+      if (type === 'char') opts = (world === 2 ? WORLD2_CHARACTERS_DATA : world === 3 ? WORLD3_CHARACTERS_DATA : CHARACTERS_DATA).map(c => ({ id: c.id, name: c.name }));
+      else if (type === 'item') opts = (world === 2 ? WORLD2_ITEMS_CATALOG : world === 3 ? WORLD3_ITEMS_CATALOG : ITEMS_CATALOG).map(i => ({ id: i.id, name: i.name }));
       else if (type === 'resource') opts = RESOURCE_SHOP.map(r => ({ id: r.key, name: r.name }));
       sel.innerHTML = opts.map(o => `<option value="${o.id}">${o.name}</option>`).join('');
     }
@@ -3308,6 +3315,7 @@
       let opts = [];
       if (t === 'item1') opts = ITEMS_CATALOG.map(i => ({ id: i.id, name: i.name }));
       else if (t === 'item2') opts = WORLD2_ITEMS_CATALOG.map(i => ({ id: i.id, name: i.name }));
+      else if (t === 'item3') opts = WORLD3_ITEMS_CATALOG.map(i => ({ id: i.id, name: i.name }));
       else opts = RESOURCE_SHOP.map(r => ({ id: r.key, name: r.name }));
       sel.innerHTML = opts.map(o => `<option value="${o.id}">${o.name}</option>`).join('');
     }
@@ -3468,7 +3476,7 @@
       const t = document.getElementById('adm-it-type')?.value;
       const itemId = document.getElementById('adm-it-id')?.value;
       const amount = Number(document.getElementById('adm-it-qty')?.value) || 1;
-      const world = t === 'item2' ? 2 : 1;
+      const world = t === 'item2' ? 2 : t === 'item3' ? 3 : 1;
       const rewardType = t === 'resource' ? 'resource' : 'item';
       try {
         const res = await apiFetch('/api/admin/item', { method: 'POST', body: JSON.stringify({ nickname, world, rewardType, itemId, amount }) });
@@ -3508,7 +3516,7 @@
             <div class="flex justify-between"><span class="text-[#9A9A9A]">Никнейм:</span><span class="font-extrabold text-red-300">${nickname}</span></div>
           </div>
           <p class="text-[11px] text-[#A0A0A0] leading-relaxed">
-            Будут полностью сброшены деньги, персонажи, бизнесы, предметы, квесты и оба мира у этого игрока. Действие нельзя отменить.
+            Будут полностью сброшены деньги, персонажи, бизнесы, предметы, квесты и все миры у этого игрока. Действие нельзя отменить.
           </p>
           <div class="grid grid-cols-2 gap-2">
             <button onclick="openAdminPanel('users')" class="py-3 rounded-xl btn-soft text-xs font-bold">Отмена</button>
@@ -4147,7 +4155,7 @@
 
     function showMassUpgradeReportModal(r) {
       if (!r) { closeModal(); return; }
-      const worldName = r.world === 2 ? 'Тайна СВО' : 'Одинцово';
+      const worldName = r.world === 3 ? 'Брейново' : r.world === 2 ? 'Тайна СВО' : 'Одинцово';
       const noUpgradesReason = r.ownedCount === 0
         ? 'В этом мире у вас пока нет купленных персонажей.'
         : (r.minNextCost === null
