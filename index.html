@@ -583,7 +583,7 @@
       {
         id: 'prizrak',
         name: 'Призрак Бахмута',
-        photo: 'https://www.dropbox.com/scl/fi/mnswbul08qtt7na58pp9w/IMG_0689.png?rlkey=tusfmof5nor6a0onk0q1ngqmw&st=wmzb85iv&raw=1',
+        photo: 'assets/characters/prizrak_bahmut.png?v=2',
         voiceUrl: null,
         hasVoice: false,
         baseRarity: 4, rarityMult: 4.8,
@@ -3052,6 +3052,7 @@
                 <button onclick="adminGiveBoss()" class="py-2.5 rounded-xl btn-primary text-xs font-extrabold">Выдать</button>
                 <button onclick="adminRemoveBoss()" class="py-2.5 rounded-xl bg-[#2A1818] border border-[#522A2A] text-red-300 text-xs font-extrabold">Забрать</button>
               </div>
+              <button onclick="adminResetBossTimer()" class="w-full py-2.5 rounded-xl btn-soft text-xs font-extrabold">⏱ Сбросить время босса</button>
             </div>
 
             <div class="space-y-2 bg-[#161616] border border-[#2E2E2E] rounded-2xl p-3">
@@ -3292,6 +3293,15 @@
       try {
         const res = await apiFetch('/api/admin/boss/remove', { method: 'POST', body: JSON.stringify({ nickname, world }) });
         showToast(res.message, '🗑');
+      } catch (e) { showToast(e.message, '❌'); }
+    }
+
+    async function adminResetBossTimer() {
+      const nickname = document.getElementById('adm-boss-nick')?.value.trim();
+      const world = Number(document.getElementById('adm-boss-world')?.value) || 1;
+      try {
+        const res = await apiFetch('/api/admin/boss/reset', { method: 'POST', body: JSON.stringify({ nickname, world }) });
+        showToast(res.message, '⏱');
       } catch (e) { showToast(e.message, '❌'); }
     }
 
@@ -7068,25 +7078,33 @@
       g.lastTs = 0;
       g.elapsed = 0;
       g.beams = [];
-      g.spawnTimer = 0;
+      g.spawnTimer = 1.25;
+      g.firstBeam = true;
       g.over = false;
       g.bossImg = new Image();
       g.bossImg.src = BOSS_DATA[2].photo;
+      const prizrak = WORLD2_CHARACTERS_DATA.find(c => c.id === 'prizrak') || {};
+      g.playerName = prizrak.name || 'Призрак Бахмута';
       g.playerImg = new Image();
-      g.playerImg.src = (WORLD2_CHARACTERS_DATA.find(c => c.id === 'prizrak') || {}).photo || '';
+      g.playerImg.src = prizrak.photo || '';
       const size = bossCanvasSize();
-      g.player = { x: size.w / 2, y: size.h - 60, tx: size.w / 2, ty: size.h - 60, r: 12 };
+      g.player = { x: size.w / 2, y: size.h - 60, tx: size.w / 2, ty: size.h - 60, r: 18 };
       g.eyeXs = [size.w / 2 - 14, size.w / 2 + 14];
       g.eyeY = 60;
-      bossSetControls(`<div class="text-center text-[11px] text-[#8E8E8E]">Водите пальцем или мышью. Уклоняйтесь от красных лазеров из глаз 75 секунд.</div>`);
+      g.canvas.style.cursor = 'crosshair';
+      bossSetControls(`<div class="text-center text-[11px] text-[#8E8E8E]">Вы — ${g.playerName}. Водите пальцем или мышью и уклоняйтесь от красных лазеров 75 секунд.</div>`);
       const pointer = (e) => {
         const r = g.canvas.getBoundingClientRect();
-        const cx = e.touches ? e.touches[0].clientX : e.clientX;
-        const cy = e.touches ? e.touches[0].clientY : e.clientY;
+        const cx = Number.isFinite(e.clientX) ? e.clientX : (e.touches?.[0]?.clientX || 0);
+        const cy = Number.isFinite(e.clientY) ? e.clientY : (e.touches?.[0]?.clientY || 0);
         g.player.tx = Math.max(20, Math.min(r.width - 20, cx - r.left));
         g.player.ty = Math.max(60, Math.min(r.height - 20, cy - r.top));
       };
-      const down = (e) => { e.preventDefault(); pointer(e); };
+      const down = (e) => {
+        e.preventDefault();
+        pointer(e);
+        try { g.canvas.setPointerCapture(e.pointerId); } catch (err) {}
+      };
       const move = (e) => { e.preventDefault(); pointer(e); };
       g.canvas.addEventListener('pointerdown', down);
       g.canvas.addEventListener('pointermove', move);
@@ -7124,18 +7142,22 @@
         if (keys['arrowdown'] || keys['s']) g.player.ty += spd * dt;
         g.player.tx = Math.max(20, Math.min(w - 20, g.player.tx));
         g.player.ty = Math.max(60, Math.min(h - 20, g.player.ty));
-        g.player.x += (g.player.tx - g.player.x) * Math.min(1, dt * 14);
-        g.player.y += (g.player.ty - g.player.y) * Math.min(1, dt * 14);
+        g.player.x += (g.player.tx - g.player.x) * Math.min(1, dt * 22);
+        g.player.y += (g.player.ty - g.player.y) * Math.min(1, dt * 22);
         const progress = Math.min(1, g.elapsed / DURATION);
         const interval = 1.15 - 0.65 * progress;
         g.spawnTimer -= dt;
         if (g.spawnTimer <= 0) {
           g.spawnTimer = interval;
-          const telegraph = 0.65 - 0.28 * progress;
+          const first = g.firstBeam;
+          g.firstBeam = false;
+          const telegraph = first ? 1.0 : 0.65 - 0.28 * progress;
           const beamW = 24 + 22 * progress;
-          const both = progress >= 0.55 && Math.random() < 0.55;
+          const both = !first && progress >= 0.55 && Math.random() < 0.55;
           const eyeIdxs = both ? [0, 1] : [Math.random() < 0.5 ? 0 : 1];
-          const targetX = g.player.x;
+          const targetX = first
+            ? Math.max(50, Math.min(w - 50, g.player.x + 90))
+            : g.player.x;
           const targetY = g.player.y;
           eyeIdxs.forEach(eyeIdx => {
             const offset = both ? (eyeIdx === 0 ? -12 : 12) : 0;
@@ -7224,7 +7246,7 @@
         const px = g.player.x, py = g.player.y;
         const pimg = g.playerImg;
         if (pimg && pimg.complete && pimg.naturalWidth) {
-          const pr = 18;
+          const pr = 20;
           ctx.save();
           ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.clip();
           const piw = pr * 2, pih = piw * (pimg.naturalHeight / pimg.naturalWidth);
@@ -7246,7 +7268,16 @@
           ctx.beginPath(); ctx.arc(px - 4, py - 7, 2, 0, Math.PI * 2); ctx.arc(px + 4, py - 7, 2, 0, Math.PI * 2); ctx.fill();
           ctx.restore();
         }
-        bossSetHud(`<span>Осталось: ${Math.max(0, DURATION - g.elapsed).toFixed(1)} с</span><span>Красные лазеры из глаз</span>`);
+        ctx.save();
+        ctx.font = 'bold 16px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        if (g.elapsed < 1.25) {
+          ctx.font = 'bold 16px Inter, sans-serif';
+          ctx.fillStyle = 'rgba(255,255,255,0.85)';
+          ctx.fillText('ПРИГОТОВЬСЯ', w / 2, h / 2);
+        }
+        ctx.restore();
+        bossSetHud(`<span>Вы: ${g.playerName}</span><span>Осталось: ${Math.max(0, DURATION - g.elapsed).toFixed(1)} с</span>`);
         g.raf = requestAnimationFrame(draw);
       };
       g.raf = requestAnimationFrame(draw);
