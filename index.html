@@ -1052,10 +1052,10 @@
     let authUser = null;
     let serverOnline = true;
     let leaderboardWorld = 1;
-    let leaderboardData = { 1: [], 2: [] };
+    let leaderboardData = { 1: [], 2: [], 3: [] };
     let leaderboardMeta = { weekEndsInSec: 0, nextResetAt: null };
     let leaderboardLoading = false;
-    let serverWeeklyRewards = { 1: null, 2: null };
+    let serverWeeklyRewards = { 1: null, 2: null, 3: null };
     let serverTimeOffsetMs = 0;
     let adminSubTab = 'promos';
     let adminCache = { promos: [], users: [], logs: [], stats: { totalPlayers: 0, onlineNow: 0 } };
@@ -2762,13 +2762,14 @@
           <button onclick="syncProgressToServer().then(() => fetchLeaderboard(leaderboardWorld))" class="px-3 py-1.5 rounded-xl btn-soft text-xs font-bold">↻ Обновить</button>
         </div>
 
-        <div class="grid grid-cols-2 gap-1 bg-[#191919] border border-[#2D2D2D] p-1 rounded-2xl">
-          <button onclick="fetchLeaderboard(1)" class="py-2 rounded-xl text-xs font-bold ${leaderboardWorld === 1 ? 'bg-white text-[#111111]' : 'text-[#9A9A9A]'}">🏙️ Мир 1 (Одинцово)</button>
-          <button onclick="fetchLeaderboard(2)" class="py-2 rounded-xl text-xs font-bold ${leaderboardWorld === 2 ? 'bg-white text-[#111111]' : 'text-[#9A9A9A]'}">🌲 Мир 2 (Тайна СВО)</button>
+        <div class="grid grid-cols-3 gap-1 bg-[#191919] border border-[#2D2D2D] p-1 rounded-2xl">
+          <button onclick="fetchLeaderboard(1)" class="py-2 rounded-xl text-[11px] font-bold ${leaderboardWorld === 1 ? 'bg-white text-[#111111]' : 'text-[#9A9A9A]'}">🏙️ Мир 1</button>
+          <button onclick="fetchLeaderboard(2)" class="py-2 rounded-xl text-[11px] font-bold ${leaderboardWorld === 2 ? 'bg-white text-[#111111]' : 'text-[#9A9A9A]'}">🌲 Мир 2</button>
+          <button onclick="fetchLeaderboard(3)" class="py-2 rounded-xl text-[11px] font-bold ${leaderboardWorld === 3 ? 'bg-white text-[#111111]' : 'text-[#9A9A9A]'}">🧠 Мир 3</button>
         </div>
 
-        <!-- Еженедельные награды Топ-3 -->
-        <div class="ui-card rounded-2xl p-3.5 space-y-2">
+        <!-- Еженедельные награды Топ-3 (для Мира 3 пока не начисляются) -->
+        <div class="ui-card rounded-2xl p-3.5 space-y-2 ${leaderboardWorld === 3 ? 'hidden' : ''}">
           <div class="flex items-center justify-between gap-2">
             <span class="text-xs font-extrabold text-white">🏆 Еженедельные награды (24 ч)</span>
             <span class="text-[11px] font-bold text-[#C8C8C8] tabular-nums">До итогов: ${formatWeekCountdown()}</span>
