@@ -2336,7 +2336,8 @@
       if (data.weeklyRewards && typeof data.weeklyRewards === 'object') {
         serverWeeklyRewards = {
           1: data.weeklyRewards[1] || null,
-          2: data.weeklyRewards[2] || null
+          2: data.weeklyRewards[2] || null,
+          3: data.weeklyRewards[3] || null
         };
       }
     }
@@ -2536,7 +2537,7 @@
       try { if (authToken) await apiFetch('/api/auth/logout', { method: 'POST' }); } catch (e) {}
       setStoredToken(null);
       authUser = null;
-      serverWeeklyRewards = { 1: null, 2: null };
+      serverWeeklyRewards = { 1: null, 2: null, 3: null };
       closeModal();
       showToast('Вы вышли из аккаунта', '👋');
       updateHUD();
@@ -2768,8 +2769,8 @@
           <button onclick="fetchLeaderboard(3)" class="py-2 rounded-xl text-[11px] font-bold ${leaderboardWorld === 3 ? 'bg-white text-[#111111]' : 'text-[#9A9A9A]'}">🧠 Мир 3</button>
         </div>
 
-        <!-- Еженедельные награды Топ-3 (для Мира 3 пока не начисляются) -->
-        <div class="ui-card rounded-2xl p-3.5 space-y-2 ${leaderboardWorld === 3 ? 'hidden' : ''}">
+        <!-- Еженедельные награды Топ-3 -->
+        <div class="ui-card rounded-2xl p-3.5 space-y-2">
           <div class="flex items-center justify-between gap-2">
             <span class="text-xs font-extrabold text-white">🏆 Еженедельные награды (24 ч)</span>
             <span class="text-[11px] font-bold text-[#C8C8C8] tabular-nums">До итогов: ${formatWeekCountdown()}</span>

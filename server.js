@@ -731,9 +731,10 @@ function accrueWorldBanks(s, world, nowMs, weeklyMult = 1, maxElapsedSec = 60) {
 function accrueAllBanks(s, nowMs, weekly) {
   const w1 = weekly?.active?.[1]?.multiplier || 1;
   const w2 = weekly?.active?.[2]?.multiplier || 1;
+  const w3 = weekly?.active?.[3]?.multiplier || 1;
   accrueWorldBanks(s, 1, nowMs, w1, 60);
   if (s.world2Unlocked) accrueWorldBanks(s, 2, nowMs, w2, 60);
-  if (s.world3Unlocked) accrueWorldBanks(s, 3, nowMs, 1, 60);
+  if (s.world3Unlocked) accrueWorldBanks(s, 3, nowMs, w3, 60);
 }
 
 // Персонажи не зарабатывают офлайн: при загрузке профиля банки начинают
@@ -1206,12 +1207,12 @@ function getServerWeekInfo(nowDate = new Date()) {
   };
 }
 
-// Автоматическое подведение итогов завершившейся недели (раздельно для Мира 1 и Мира 2)
+// Автоматическое подведение итогов завершившейся недели (раздельно для Миров 1, 2 и 3)
 // Правило разрешения ничьей: больший баланс -> более ранняя дата регистрации -> меньший ID
 async function ensureWeeklyRewardsFinalized() {
   const { previousWeekKey } = getServerWeekInfo();
 
-  for (const world of [1, 2]) {
+  for (const world of [1, 2, 3]) {
     if (usePostgres) {
       const client = await pool.connect();
       try {
@@ -1225,10 +1226,13 @@ async function ensureWeeklyRewardsFinalized() {
           continue;
         }
         const col = world === 2 ? 'w2_balance' : 'w1_balance';
+        const balanceExpr = world === 3
+          ? "COALESCE((game_state->'world3'->>'money')::double precision, 0)"
+          : col;
         const top = await client.query(
           `SELECT id FROM users
-           WHERE ${col} > 0
-           ORDER BY ${col} DESC, created_at ASC, id ASC
+           WHERE ${balanceExpr} > 0
+           ORDER BY ${balanceExpr} DESC, created_at ASC, id ASC
            LIMIT 3`
         );
         for (let i = 0; i < top.rows.length; i++) {
@@ -1255,10 +1259,11 @@ async function ensureWeeklyRewardsFinalized() {
     } else {
       const exists = localDb.weekly_snapshots.some(s => s.week_key === previousWeekKey && s.world === world);
       if (exists) continue;
+      const getBalance = u => Number(world === 3 ? u.game_state?.world3?.money : world === 2 ? u.w2_balance : u.w1_balance) || 0;
       const top = [...localDb.users]
-        .filter(u => Number(world === 2 ? u.w2_balance : u.w1_balance) > 0)
+        .filter(u => getBalance(u) > 0)
         .sort((a, b) => {
-          const balDiff = Number(world === 2 ? b.w2_balance : b.w1_balance) - Number(world === 2 ? a.w2_balance : a.w1_balance);
+          const balDiff = getBalance(b) - getBalance(a);
           if (balDiff !== 0) return balDiff;
           const timeDiff = new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
           if (timeDiff !== 0) return timeDiff;
@@ -1289,7 +1294,7 @@ async function ensureWeeklyRewardsFinalized() {
 async function getAndActivateUserWeeklyRewards(userId) {
   await ensureWeeklyRewardsFinalized();
   const nowMs = Date.now();
-  const active = { 1: null, 2: null };
+  const active = { 1: null, 2: null, 3: null };
   const newlyActivated = [];
 
   if (usePostgres) {
@@ -1359,7 +1364,7 @@ async function getAndActivateUserWeeklyRewards(userId) {
     }
     if (changed) saveLocalDb();
 
-    for (const world of [1, 2]) {
+    for (const world of [1, 2, 3]) {
       const match = localDb.weekly_rewards
         .filter(r => r.user_id === userId && r.world === world && r.expires_at && new Date(r.expires_at).getTime() > nowMs)
         .sort((a, b) => Number(b.multiplier) - Number(a.multiplier))[0];
@@ -2521,7 +2526,7 @@ app.get('/api/leaderboard', async (req, res) => {
           nickname: row.nickname,
           avatar: row.avatar || null,
           balance: Number(row.balance) || 0,
-          prizeMult: world === 3 ? null : (WEEKLY_MULTIPLIERS[idx + 1] || null)
+          prizeMult: WEEKLY_MULTIPLIERS[idx + 1] || null
         }))
       });
     } else {
@@ -2546,7 +2551,7 @@ app.get('/api/leaderboard', async (req, res) => {
           nickname: u.nickname,
           avatar: u.avatar || null,
           balance: getBalance(u),
-          prizeMult: world === 3 ? null : (WEEKLY_MULTIPLIERS[idx + 1] || null)
+          prizeMult: WEEKLY_MULTIPLIERS[idx + 1] || null
         }))
       });
     }
