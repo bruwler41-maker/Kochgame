@@ -636,6 +636,12 @@ function applyPatchToState(rawState, patch) {
         cs.bankAt = Date.now();
       }
     }
+  } else if (patch.type === 'reset_boss_timer') {
+    const world = [1, 2, 3].includes(Number(patch.world)) ? Number(patch.world) : 1;
+    if (s.bosses?.[world]) {
+      s.bosses[world].nextAttemptAt = 0;
+      s.bosses[world].attemptAt = 0;
+    }
   } else if (patch.type === 'item') {
     const qty = Math.max(1, Math.floor(Number(patch.amount) || 1));
     if (patch.world === 2) {
@@ -876,6 +882,15 @@ function mergeProgressFromPrev(prevState, newState, incoming) {
   if (incoming && incoming.bosses === undefined && prevState.bosses) {
     newState.bosses = prevState.bosses;
   }
+  // Таймеры боссов — серверные. Старый клиент не должен вернуть отменённую
+  // перезарядку или затереть сброс, сделанный администратором.
+  [1, 2, 3].forEach(world => {
+    const pb = prevState.bosses?.[world];
+    const nb = newState.bosses?.[world];
+    if (!pb || !nb) return;
+    nb.nextAttemptAt = Number(pb.nextAttemptAt) || 0;
+    nb.attemptAt = Number(pb.attemptAt) || 0;
+  });
   if (incoming && incoming.skins === undefined && prevState.skins) {
     newState.skins = prevState.skins;
   }
@@ -1029,6 +1044,14 @@ function reapplyRemoveCharPatches(s, patches, nowMs) {
         cs.skillActiveUntil = 0;
         cs.bank = 0;
         cs.bankAt = nowMs;
+      }
+      return;
+    }
+    if (p.type === 'reset_boss_timer') {
+      const world = [1, 2, 3].includes(Number(p.world)) ? Number(p.world) : 1;
+      if (s.bosses?.[world]) {
+        s.bosses[world].nextAttemptAt = 0;
+        s.bosses[world].attemptAt = 0;
       }
       return;
     }
@@ -2956,6 +2979,28 @@ app.post('/api/admin/boss/remove', requireAuth, requireStaff, async (req, res) =
   } catch (e) {
     console.error('Remove boss error:', e);
     res.status(500).json({ error: 'Ошибка удаления босса.' });
+  }
+});
+
+// Сбросить перезарядку босса, чтобы игрок мог начать бой сразу.
+app.post('/api/admin/boss/reset', requireAuth, requireStaff, async (req, res) => {
+  try {
+    const { nickname, world } = req.body || {};
+    const w = [1, 2, 3].includes(Number(world)) ? Number(world) : 1;
+    const boss = GAME_DATA.WORLD_BOSSES[w];
+    if (!boss) return res.status(400).json({ error: 'Выбран несуществующий босс.' });
+
+    const result = await applyAdminPatchToUser(
+      nickname,
+      { type: 'reset_boss_timer', world: w, note: `Администратор сбросил таймер босса (${boss.id}, Мир ${w})` }
+    );
+    if (result.error) return res.status(result.status).json({ error: result.error });
+
+    await addAdminLog(req.user.nickname, result.target.nickname, 'RESET_BOSS_TIMER', `Сброшен таймер ${boss.name} (Мир ${w})`);
+    res.json({ ok: true, message: `Таймер босса «${boss.name}» сброшен у игрока ${result.target.nickname}.` });
+  } catch (e) {
+    console.error('Reset boss timer error:', e);
+    res.status(500).json({ error: 'Ошибка сброса таймера босса.' });
   }
 });
 
