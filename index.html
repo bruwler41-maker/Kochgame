@@ -1496,8 +1496,77 @@
 
     function updateClockDisplay() {
       const el = document.getElementById('hud-clock');
-      if (!el) return;
-      el.textContent = formatKyivClock(new Date(getServerNow()));
+      const timeText = formatKyivClock(new Date(getServerNow()));
+      if (el) el.textContent = timeText;
+      const modalTime = document.getElementById('clock-modal-time');
+      if (modalTime) {
+        modalTime.textContent = timeText;
+        updateClockModalState();
+      }
+    }
+
+    function getClockEggState() {
+      const key = getRecentKyivClockEggKey();
+      const meta = key ? EASTER_EGG_CATALOG[key] : null;
+      const alreadyFound = Boolean(key && state.easterEggs && state.easterEggs[key]);
+      return { key, meta, alreadyFound };
+    }
+
+    function updateClockModalState() {
+      const status = document.getElementById('clock-egg-status');
+      const btn = document.getElementById('clock-egg-btn');
+      if (!status || !btn) return;
+      const { key, meta, alreadyFound } = getClockEggState();
+      if (!meta) {
+        status.innerHTML = '<span class="text-[#A0A0A0]">Сейчас совпадения нет. Пасхалки открываются в 00:00:00, 11:22:33, 12:34:56 и когда часы, минуты и секунды совпадают.</span>';
+        btn.textContent = '🎁 Пасхалка';
+        btn.dataset.eggKey = '';
+        btn.classList.remove('opacity-50');
+        return;
+      }
+      status.innerHTML = alreadyFound
+        ? `<span class="text-[#A0A0A0]">Уже в коллекции: <b class="text-white">${meta.name}</b></span>`
+        : `<span class="text-white">Доступна пасхалка: <b>${meta.icon} ${meta.name}</b></span>`;
+      btn.textContent = alreadyFound ? '🗝️ Пасхалка уже найдена' : `🎁 Забрать пасхалку`;
+      btn.dataset.eggKey = key;
+      btn.classList.toggle('opacity-50', alreadyFound);
+    }
+
+    function openClockModal() {
+      openModal(`
+        <div class="space-y-3.5">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-lg font-extrabold text-white">🕰️ Часы Киева</h3>
+              <p class="text-[10px] text-[#9A9A9A]">Серверное время · пасхалки</p>
+            </div>
+            <button onclick="closeModal()" class="w-8 h-8 rounded-xl bg-[#262626] text-[#A0A0A0] font-bold">✕</button>
+          </div>
+          <div class="bg-[#111111] border border-[#333333] rounded-2xl px-4 py-5 text-center">
+            <div id="clock-modal-time" class="text-4xl font-black tracking-wider tabular-nums text-white">${formatKyivClock(new Date(getServerNow()))}</div>
+            <div class="text-[10px] text-[#8E8E8E] mt-1">Europe/Kyiv</div>
+          </div>
+          <div id="clock-egg-status" class="text-xs leading-relaxed bg-[#161616] border border-[#2E2E2E] rounded-xl p-3"></div>
+          <button id="clock-egg-btn" onclick="tryClockEasterEgg()" class="w-full py-3 rounded-xl btn-primary text-sm font-extrabold">🎁 Пасхалка</button>
+          <div class="text-[10px] text-[#8E8E8E] text-center">Секреты: 00:00:00 · 11:22:33 · 12:34:56 · одинаковые часы, минуты и секунды</div>
+        </div>
+      `);
+      updateClockModalState();
+    }
+
+    async function tryClockEasterEgg() {
+      const { key, meta, alreadyFound } = getClockEggState();
+      if (!key || !meta) {
+        showToast('Сейчас нет совпадения на часах. Попробуй в 00:00:00, 11:22:33, 12:34:56 или когда часы, минуты и секунды совпадают.', '⏱️');
+        updateClockModalState();
+        return;
+      }
+      if (alreadyFound) {
+        showToast(meta.limit === 'monthly' ? 'В этом месяце награда уже получена' : 'Этот секрет уже в твоей коллекции', '🗝️');
+        return;
+      }
+      closeModal();
+      await claimEasterEgg(key);
     }
 
     // Синхронизация часов с сервером: часы устройства не являются источником истины.
@@ -1527,13 +1596,7 @@
     }
 
     function onClickClock() {
-      const el = document.getElementById('hud-clock');
-      const key = getRecentKyivClockEggKey();
-      if (!key) {
-        if (el) { el.classList.add('clock-nudge'); setTimeout(() => el.classList.remove('clock-nudge'), 320); }
-        return;
-      }
-      claimEasterEgg(key);
+      openClockModal();
     }
 
     async function claimEasterEgg(key) {
@@ -1732,6 +1795,11 @@
       if (abs >= 1e4)  return sign + (abs / 1e3).toFixed(1).replace(/\.0$/, '') + 'K';
       if (abs < 10 && abs % 1 !== 0) return sign + abs.toFixed(1);
       return sign + Math.floor(abs).toLocaleString('en-US');
+    }
+
+    function formatExactNum(num) {
+      const n = Number(num);
+      return Number.isFinite(n) ? Math.floor(n).toLocaleString('ru-RU') : '0';
     }
 
     function getBusinessStageIndex(level) {
@@ -3139,7 +3207,7 @@
                   ${renderAvatarBadge(u.avatar, u.nickname, 'w-9 h-9 text-xs')}
                   <div class="min-w-0 flex-1">
                     <div class="font-extrabold text-white truncate">${u.nickname} ${u.role === 'admin' ? '<span class="text-[9px] px-1.5 py-0.5 rounded bg-white text-[#111111] ml-1">ADMIN</span>' : u.role === 'moderator' ? '<span class="text-[9px] px-1.5 py-0.5 rounded bg-[#3A3A3A] text-white ml-1">MODER</span>' : ''}</div>
-                    <div class="text-[11px] text-[#C8C8C8]">М1: $${formatNum(u.w1Balance)} · М2: $${formatNum(u.w2Balance)}</div>
+                    <div class="text-[11px] text-[#C8C8C8]">М1: $${formatNum(u.w1Balance)} · М2: $${formatNum(u.w2Balance)} · М3: $${formatExactNum(u.w3Balance)}</div>
                     <div class="text-[10px] text-[#8E8E8E] mt-0.5">Герои М1: ${u.w1Chars.length ? u.w1Chars.join(', ') : 'нет'}</div>
                     <div class="text-[10px] text-[#8E8E8E]">Герои М2: ${u.w2Chars.length ? u.w2Chars.join(', ') : 'нет'}</div>
                   </div>
@@ -3274,7 +3342,15 @@
       const world = Number(document.getElementById('adm-cur-world')?.value) || 1;
       try {
         const res = await apiFetch('/api/admin/currency', { method: 'POST', body: JSON.stringify({ nickname, amount, world, mode }) });
-        showToast(res.message, '✅');
+        const balance = res.balances ? res.balances[`w${world}`] : null;
+        if (res.balances && authUser && res.targetNickname && res.targetNickname.toLowerCase() === authUser.nickname.toLowerCase()) {
+          const wobj = getWorldObjClient(world);
+          if (wobj) wobj.money = Math.max(0, Number(balance) || 0);
+          saveGame(true);
+          updateHUD();
+          renderCurrentTab();
+        }
+        showToast(`${res.message}${Number.isFinite(Number(balance)) ? ` Баланс: $${formatExactNum(balance)}` : ''}`, '✅');
       } catch (e) { showToast(e.message, '❌'); }
     }
 
