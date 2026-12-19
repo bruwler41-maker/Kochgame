@@ -911,7 +911,7 @@
         photo: 'assets/bosses/boss_w2_pallaich.webp?v=2',
         cost: 100000000000,
         cooldownMs: 10 * 60 * 1000,
-        desc: 'Управляй Призраком Бахмута и уклоняйся от лазеров из глаз 60 секунд.',
+        desc: 'Управляй Призраком Бахмута и уклоняйся от красных лазеров из глаз 75 секунд.',
         conditionText: 'Соберите всех 6 обычных персонажей Мира 2',
         char: { id: 'boss_pallaich', name: 'Паллаич Движухин', photo: 'assets/bosses/boss_w2_pallaich.webp?v=2', baseRarity: 4, baseCost: 0, baseIncome: 200000000, costGrowth: 1, incomeGrowth: 1, bankSeconds: 900, dreamTitle: '👁️ Лазеры из глаз', dreamDesc: 'Побеждённый босс Мира 2. Теперь он в коллекции и приносит доход.', animClass: 'anim-float', skillName: '', skillCooldown: 0, skillDuration: 0, skillBonus: 0, isBoss: true, hasVoice: false, voiceUrl: null }
       },
@@ -3011,6 +3011,7 @@
               <select id="adm-cur-world" class="px-2.5 py-2.5 rounded-xl bg-[#111111] border border-[#333333] text-xs text-white">
                 <option value="1">Мир 1</option>
                 <option value="2">Мир 2</option>
+                <option value="3">Мир 3</option>
               </select>
             </div>
             <div class="grid grid-cols-2 gap-2">
@@ -3037,7 +3038,7 @@
             </div>
 
             <div class="space-y-2 bg-[#161616] border border-[#2E2E2E] rounded-2xl p-3">
-              <div class="text-xs font-extrabold text-white">👑 Выдать босса</div>
+              <div class="text-xs font-extrabold text-white">👑 Выдать / забрать босса</div>
               <input id="adm-boss-nick" type="text" placeholder="Никнейм игрока" class="w-full px-3 py-2 rounded-xl bg-[#111111] border border-[#333333] text-xs text-white" />
               <div class="grid grid-cols-2 gap-2">
                 <select id="adm-boss-world" onchange="updateAdminBossList()" class="px-2.5 py-2 rounded-xl bg-[#111111] border border-[#333333] text-xs text-white">
@@ -3047,11 +3048,14 @@
                 </select>
                 <select id="adm-boss-id" class="px-2.5 py-2 rounded-xl bg-[#111111] border border-[#333333] text-xs text-white"></select>
               </div>
-              <button onclick="adminGiveBoss()" class="w-full py-2.5 rounded-xl btn-primary text-xs font-extrabold">Выдать босса в коллекцию</button>
+              <div class="grid grid-cols-2 gap-2">
+                <button onclick="adminGiveBoss()" class="py-2.5 rounded-xl btn-primary text-xs font-extrabold">Выдать</button>
+                <button onclick="adminRemoveBoss()" class="py-2.5 rounded-xl bg-[#2A1818] border border-[#522A2A] text-red-300 text-xs font-extrabold">Забрать</button>
+              </div>
             </div>
 
             <div class="space-y-2 bg-[#161616] border border-[#2E2E2E] rounded-2xl p-3">
-              <div class="text-xs font-extrabold text-white">🗑 Удалить персонажа у игрока</div>
+              <div class="text-xs font-extrabold text-white">🗑 Забрать персонажа у игрока</div>
               <div class="flex gap-2">
                 <input id="adm-del-nick" type="text" value="${adminDelState.nickname}" placeholder="Логин игрока" class="flex-1 px-3 py-2 rounded-xl bg-[#111111] border border-[#333333] text-xs text-white" />
                 <button onclick="adminLoadUserCharsForDelete()" class="px-3 py-2 rounded-xl btn-primary text-xs font-extrabold shrink-0">Найти</button>
@@ -3279,6 +3283,15 @@
       try {
         const res = await apiFetch('/api/admin/boss', { method: 'POST', body: JSON.stringify({ nickname, world }) });
         showToast(res.message, '👑');
+      } catch (e) { showToast(e.message, '❌'); }
+    }
+
+    async function adminRemoveBoss() {
+      const nickname = document.getElementById('adm-boss-nick')?.value.trim();
+      const world = Number(document.getElementById('adm-boss-world')?.value) || 1;
+      try {
+        const res = await apiFetch('/api/admin/boss/remove', { method: 'POST', body: JSON.stringify({ nickname, world }) });
+        showToast(res.message, '🗑');
       } catch (e) { showToast(e.message, '❌'); }
     }
 
@@ -7046,11 +7059,11 @@
       }
     }
 
-    // --- БОСС 2: УКЛОНЕНИЕ ОТ ЛАЗЕРОВ 60 СЕКУНД ---
+    // --- БОСС 2: УКЛОНЕНИЕ ОТ КРАСНЫХ ЛАЗЕРОВ ИЗ ГЛАЗ 75 СЕКУНД ---
     function openBossDodge() {
       const g = bossGame;
       const ctx = g.ctx;
-      const DURATION = 60;
+      const DURATION = 75;
       g.startTs = 0;
       g.lastTs = 0;
       g.elapsed = 0;
@@ -7063,7 +7076,9 @@
       g.playerImg.src = (WORLD2_CHARACTERS_DATA.find(c => c.id === 'prizrak') || {}).photo || '';
       const size = bossCanvasSize();
       g.player = { x: size.w / 2, y: size.h - 60, tx: size.w / 2, ty: size.h - 60, r: 12 };
-      bossSetControls(`<div class="text-center text-[11px] text-[#8E8E8E]">Водите пальцем или мышью, чтобы уклоняться. Продержитесь 60 секунд.</div>`);
+      g.eyeXs = [size.w / 2 - 14, size.w / 2 + 14];
+      g.eyeY = 60;
+      bossSetControls(`<div class="text-center text-[11px] text-[#8E8E8E]">Водите пальцем или мышью. Уклоняйтесь от красных лазеров из глаз 75 секунд.</div>`);
       const pointer = (e) => {
         const r = g.canvas.getBoundingClientRect();
         const cx = e.touches ? e.touches[0].clientX : e.clientX;
@@ -7088,6 +7103,12 @@
         window.removeEventListener('keydown', kd);
         window.removeEventListener('keyup', ku);
       };
+      const distToSegment = (px, py, x1, y1, x2, y2) => {
+        const dx = x2 - x1, dy = y2 - y1;
+        const lenSq = dx * dx + dy * dy;
+        const t = lenSq > 0 ? Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq)) : 0;
+        return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+      };
       const draw = (ts) => {
         if (!bossGame || bossGame !== g) return;
         if (!g.lastTs) g.lastTs = ts;
@@ -7106,20 +7127,32 @@
         g.player.x += (g.player.tx - g.player.x) * Math.min(1, dt * 14);
         g.player.y += (g.player.ty - g.player.y) * Math.min(1, dt * 14);
         const progress = Math.min(1, g.elapsed / DURATION);
-        const interval = 1.4 - 0.9 * progress;
+        const interval = 1.15 - 0.65 * progress;
         g.spawnTimer -= dt;
         if (g.spawnTimer <= 0) {
           g.spawnTimer = interval;
-          const telegraph = 0.7 - 0.25 * progress;
-          const beamW = 22 + 16 * progress;
-          g.beams.push({ x: g.player.x, t: 0, telegraph, active: 0.32, w: beamW });
+          const telegraph = 0.65 - 0.28 * progress;
+          const beamW = 24 + 22 * progress;
+          const both = progress >= 0.55 && Math.random() < 0.55;
+          const eyeIdxs = both ? [0, 1] : [Math.random() < 0.5 ? 0 : 1];
+          const targetX = g.player.x;
+          const targetY = g.player.y;
+          eyeIdxs.forEach(eyeIdx => {
+            const offset = both ? (eyeIdx === 0 ? -12 : 12) : 0;
+            g.beams.push({
+              eyeIdx,
+              x1: g.eyeXs[eyeIdx], y1: g.eyeY,
+              x2: targetX + offset, y2: targetY,
+              t: 0, telegraph, active: 0.36, w: beamW
+            });
+          });
         }
         g.beams.forEach(b => { b.t += dt; });
         g.beams = g.beams.filter(b => b.t < b.telegraph + b.active + 0.1);
         if (!g.over) {
           for (const b of g.beams) {
             if (b.t >= b.telegraph && b.t < b.telegraph + b.active) {
-              if (Math.abs(g.player.x - b.x) < b.w / 2 + g.player.r) {
+              if (distToSegment(g.player.x, g.player.y, b.x1, b.y1, b.x2, b.y2) < b.w / 2 + g.player.r) {
                 g.over = true;
                 g.finished = true;
                 finishBossBattle(2, false);
@@ -7138,29 +7171,55 @@
         ctx.strokeStyle = '#1E1E1E'; ctx.lineWidth = 1;
         for (let y = 60; y < h; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
         const img = g.bossImg;
+        const iw = Math.min(w * 0.42, 180);
         if (img && img.complete && img.naturalWidth) {
-          const iw = Math.min(w * 0.42, 180);
           const ih = iw * (img.naturalHeight / img.naturalWidth);
           ctx.save(); ctx.globalAlpha = 0.95;
           ctx.drawImage(img, w / 2 - iw / 2, 10, iw, ih);
           ctx.restore();
+          g.eyeXs = [w / 2 - iw * 0.20, w / 2 + iw * 0.20];
+          g.eyeY = 10 + ih * 0.38;
         } else {
           ctx.fillStyle = '#E0E0E0'; ctx.beginPath(); ctx.arc(w / 2, 60, 36, 0, Math.PI * 2); ctx.fill();
           ctx.fillStyle = '#111'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('ПАЛЛАИЧ', w / 2, 64);
+          g.eyeXs = [w / 2 - 14, w / 2 + 14];
+          g.eyeY = 60;
         }
+        g.eyeXs.forEach(ex => {
+          ctx.save();
+          ctx.fillStyle = '#FF2B2B';
+          ctx.shadowColor = '#FF0000';
+          ctx.shadowBlur = 14;
+          ctx.beginPath(); ctx.arc(ex, g.eyeY, 3.5, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        });
         g.beams.forEach(b => {
+          ctx.save();
           if (b.t < b.telegraph) {
-            ctx.save();
-            ctx.globalAlpha = 0.25 + 0.35 * Math.abs(Math.sin(b.t * 18));
-            ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 1; ctx.setLineDash([6, 6]);
-            ctx.beginPath(); ctx.moveTo(b.x, 0); ctx.lineTo(b.x, h); ctx.stroke();
-            ctx.restore();
+            ctx.globalAlpha = 0.35 + 0.35 * Math.abs(Math.sin(b.t * 20));
+            ctx.strokeStyle = '#FF3B3B';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([8, 7]);
+            ctx.shadowColor = '#FF0000';
+            ctx.shadowBlur = 12;
+            ctx.beginPath(); ctx.moveTo(b.x1, b.y1); ctx.lineTo(b.x2, b.y2); ctx.stroke();
           } else if (b.t < b.telegraph + b.active) {
-            const grad = ctx.createLinearGradient(0, 0, 0, h);
-            grad.addColorStop(0, 'rgba(255,255,255,0.95)');
-            grad.addColorStop(1, 'rgba(255,255,255,0.35)');
-            ctx.fillStyle = grad; ctx.fillRect(b.x - b.w / 2, 0, b.w, h);
+            const grad = ctx.createLinearGradient(b.x1, b.y1, b.x2, b.y2);
+            grad.addColorStop(0, 'rgba(255,20,20,0.98)');
+            grad.addColorStop(0.65, 'rgba(255,45,45,0.92)');
+            grad.addColorStop(1, 'rgba(255,120,120,0.55)');
+            ctx.strokeStyle = grad;
+            ctx.lineWidth = b.w;
+            ctx.lineCap = 'round';
+            ctx.shadowColor = '#FF0000';
+            ctx.shadowBlur = 24;
+            ctx.beginPath(); ctx.moveTo(b.x1, b.y1); ctx.lineTo(b.x2, b.y2); ctx.stroke();
+            ctx.shadowBlur = 0;
+            ctx.strokeStyle = 'rgba(255,230,230,0.95)';
+            ctx.lineWidth = Math.max(2, b.w * 0.18);
+            ctx.beginPath(); ctx.moveTo(b.x1, b.y1); ctx.lineTo(b.x2, b.y2); ctx.stroke();
           }
+          ctx.restore();
         });
         const px = g.player.x, py = g.player.y;
         const pimg = g.playerImg;
@@ -7168,8 +7227,8 @@
           const pr = 18;
           ctx.save();
           ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.clip();
-          const iw = pr * 2, ih = iw * (pimg.naturalHeight / pimg.naturalWidth);
-          ctx.drawImage(pimg, px - iw / 2, py - ih / 2, iw, ih);
+          const piw = pr * 2, pih = piw * (pimg.naturalHeight / pimg.naturalWidth);
+          ctx.drawImage(pimg, px - piw / 2, py - pih / 2, piw, pih);
           ctx.restore();
           ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2);
           ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2; ctx.stroke();
@@ -7187,7 +7246,7 @@
           ctx.beginPath(); ctx.arc(px - 4, py - 7, 2, 0, Math.PI * 2); ctx.arc(px + 4, py - 7, 2, 0, Math.PI * 2); ctx.fill();
           ctx.restore();
         }
-        bossSetHud(`<span>Осталось: ${Math.max(0, DURATION - g.elapsed).toFixed(1)} с</span><span>Уклоняйтесь от лазеров</span>`);
+        bossSetHud(`<span>Осталось: ${Math.max(0, DURATION - g.elapsed).toFixed(1)} с</span><span>Красные лазеры из глаз</span>`);
         g.raf = requestAnimationFrame(draw);
       };
       g.raf = requestAnimationFrame(draw);

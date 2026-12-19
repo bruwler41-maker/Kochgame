@@ -185,6 +185,11 @@ function loadLocalDb() {
       if (!Array.isArray(localDb.weekly_rewards)) localDb.weekly_rewards = [];
       if (!Array.isArray(localDb.weekly_snapshots)) localDb.weekly_snapshots = [];
       if (!Array.isArray(localDb.easter_eggs)) localDb.easter_eggs = [];
+      (localDb.users || []).forEach(u => {
+        if (!Number.isFinite(Number(u.w3_balance))) {
+          u.w3_balance = Math.max(0, Number(u.game_state?.world3?.money) || 0);
+        }
+      });
       localDb.easter_eggs.forEach(e => {
         if (!e.occurrence_key) e.occurrence_key = 'once';
         if (!Number.isFinite(Number(e.balance_before))) e.balance_before = 0;
@@ -225,9 +230,16 @@ async function initDatabase() {
         pending_patches JSONB NOT NULL DEFAULT '[]'::jsonb,
         w1_balance DOUBLE PRECISION NOT NULL DEFAULT 120,
         w2_balance DOUBLE PRECISION NOT NULL DEFAULT 250,
+        w3_balance DOUBLE PRECISION NOT NULL DEFAULT 0,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS w3_balance DOUBLE PRECISION;
+      UPDATE users SET w3_balance = COALESCE((game_state->'world3'->>'money')::double precision, 0)
+      WHERE w3_balance IS NULL;
+      ALTER TABLE users ALTER COLUMN w3_balance SET DEFAULT 0;
+      UPDATE users SET w3_balance = 0 WHERE w3_balance IS NULL;
+      ALTER TABLE users ALTER COLUMN w3_balance SET NOT NULL;
       CREATE TABLE IF NOT EXISTS sessions (
         token_hash VARCHAR(128) PRIMARY KEY,
         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -338,8 +350,8 @@ async function ensureAdminAccount() {
     const existing = await pool.query('SELECT id FROM users WHERE nickname_lower = $1', [lower]);
     if (existing.rows.length === 0) {
       await pool.query(
-        `INSERT INTO users (nickname, nickname_lower, password_hash, role, game_state, w1_balance, w2_balance)
-         VALUES ($1, $2, $3, 'admin', $4::jsonb, 120, 250)`,
+        `INSERT INTO users (nickname, nickname_lower, password_hash, role, game_state, w1_balance, w2_balance, w3_balance)
+         VALUES ($1, $2, $3, 'admin', $4::jsonb, 120, 250, 0)`,
         [ADMIN_LOGIN, lower, pwHash, JSON.stringify({})]
       );
       console.log(`✅ Создан аккаунт администратора ${ADMIN_LOGIN}`);
@@ -364,6 +376,7 @@ async function ensureAdminAccount() {
         pending_patches: [],
         w1_balance: 120,
         w2_balance: 250,
+        w3_balance: 0,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString()
       };
@@ -601,6 +614,28 @@ function applyPatchToState(rawState, patch) {
       target.chars[cid].bank = 0;
       target.chars[cid].bankAt = Date.now();
     }
+  } else if (patch.type === 'remove_boss') {
+    const world = [1, 2, 3].includes(Number(patch.world)) ? Number(patch.world) : 1;
+    const boss = GAME_DATA.WORLD_BOSSES[world];
+    if (boss) {
+      if (!s.bosses || typeof s.bosses !== 'object') s.bosses = createBossesDefault();
+      const b = s.bosses[world] && typeof s.bosses[world] === 'object' ? s.bosses[world] : createBossesDefault()[world];
+      b.defeated = false;
+      b.defeatedAt = 0;
+      b.nextAttemptAt = 0;
+      b.attemptAt = 0;
+      b.wins = 0;
+      s.bosses[world] = b;
+      const target = getWorldObj(s, world);
+      const cs = target?.chars?.[boss.id];
+      if (cs) {
+        cs.level = 0;
+        cs.skillReadyAt = 0;
+        cs.skillActiveUntil = 0;
+        cs.bank = 0;
+        cs.bankAt = Date.now();
+      }
+    }
   } else if (patch.type === 'item') {
     const qty = Math.max(1, Math.floor(Number(patch.amount) || 1));
     if (patch.world === 2) {
@@ -635,7 +670,8 @@ function extractBalances(gs) {
   const s = ensureStateSkeleton(gs);
   return {
     w1: Math.max(0, Number(s.money) || 0),
-    w2: Math.max(0, Number(s.world2?.money) || 0)
+    w2: Math.max(0, Number(s.world2?.money) || 0),
+    w3: Math.max(0, Number(s.world3?.money) || 0)
   };
 }
 
@@ -973,7 +1009,30 @@ function mergeProgressFromPrev(prevState, newState, incoming) {
 
 function reapplyRemoveCharPatches(s, patches, nowMs) {
   (patches || []).forEach(p => {
-    if (!p || p.type !== 'remove_char') return;
+    if (!p) return;
+    if (p.type === 'remove_boss') {
+      const world = [1, 2, 3].includes(Number(p.world)) ? Number(p.world) : 1;
+      const boss = GAME_DATA.WORLD_BOSSES[world];
+      if (!boss) return;
+      if (s.bosses?.[world]) {
+        s.bosses[world].defeated = false;
+        s.bosses[world].defeatedAt = 0;
+        s.bosses[world].nextAttemptAt = 0;
+        s.bosses[world].attemptAt = 0;
+        s.bosses[world].wins = 0;
+      }
+      const target = getWorldObj(s, world);
+      const cs = target?.chars?.[boss.id];
+      if (cs) {
+        cs.level = 0;
+        cs.skillReadyAt = 0;
+        cs.skillActiveUntil = 0;
+        cs.bank = 0;
+        cs.bankAt = nowMs;
+      }
+      return;
+    }
+    if (p.type !== 'remove_char') return;
     const target = p.world === 2 ? s.world2 : p.world === 3 ? s.world3 : s;
     const cs = target?.chars?.[p.charId];
     if (cs) {
@@ -1173,6 +1232,7 @@ function sanitizeUserPublic(u) {
     isModerator: u.role === 'moderator',
     w1Balance: Math.max(0, Number(u.w1_balance ?? gs.money) || 0),
     w2Balance: Math.max(0, Number(u.w2_balance ?? gs.world2?.money) || 0),
+    w3Balance: Math.max(0, Number(u.w3_balance ?? gs.world3?.money) || 0),
     createdAt: u.created_at
   };
 }
@@ -1225,14 +1285,11 @@ async function ensureWeeklyRewardsFinalized() {
           await client.query('COMMIT');
           continue;
         }
-        const col = world === 2 ? 'w2_balance' : 'w1_balance';
-        const balanceExpr = world === 3
-          ? "COALESCE((game_state->'world3'->>'money')::double precision, 0)"
-          : col;
+        const col = world === 2 ? 'w2_balance' : world === 3 ? 'w3_balance' : 'w1_balance';
         const top = await client.query(
           `SELECT id FROM users
-           WHERE ${balanceExpr} > 0
-           ORDER BY ${balanceExpr} DESC, created_at ASC, id ASC
+           WHERE ${col} > 0
+           ORDER BY ${col} DESC, created_at ASC, id ASC
            LIMIT 3`
         );
         for (let i = 0; i < top.rows.length; i++) {
@@ -1259,7 +1316,7 @@ async function ensureWeeklyRewardsFinalized() {
     } else {
       const exists = localDb.weekly_snapshots.some(s => s.week_key === previousWeekKey && s.world === world);
       if (exists) continue;
-      const getBalance = u => Number(world === 3 ? u.game_state?.world3?.money : world === 2 ? u.w2_balance : u.w1_balance) || 0;
+      const getBalance = u => Number(world === 2 ? u.w2_balance : world === 3 ? u.w3_balance : u.w1_balance) || 0;
       const top = [...localDb.users]
         .filter(u => getBalance(u) > 0)
         .sort((a, b) => {
@@ -1520,9 +1577,9 @@ app.post('/api/auth/register', async (req, res) => {
       const exists = await pool.query('SELECT id FROM users WHERE nickname_lower = $1', [lower]);
       if (exists.rows.length > 0) return res.status(409).json({ error: 'Этот никнейм уже занят.' });
       const ins = await pool.query(
-        `INSERT INTO users (nickname, nickname_lower, password_hash, role, game_state, w1_balance, w2_balance)
-         VALUES ($1, $2, $3, 'user', $4::jsonb, $5, $6) RETURNING *`,
-        [cleanNick, lower, pwHash, JSON.stringify(safeState), bal.w1, bal.w2]
+        `INSERT INTO users (nickname, nickname_lower, password_hash, role, game_state, w1_balance, w2_balance, w3_balance)
+         VALUES ($1, $2, $3, 'user', $4::jsonb, $5, $6, $7) RETURNING *`,
+        [cleanNick, lower, pwHash, JSON.stringify(safeState), bal.w1, bal.w2, bal.w3]
       );
       user = ins.rows[0];
     } else {
@@ -1540,6 +1597,7 @@ app.post('/api/auth/register', async (req, res) => {
         pending_patches: [],
         w1_balance: bal.w1,
         w2_balance: bal.w2,
+        w3_balance: bal.w3,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString()
       };
@@ -1587,19 +1645,21 @@ app.post('/api/auth/login', async (req, res) => {
     const bal = extractBalances(patchedState);
     if (usePostgres) {
       await pool.query(
-        `UPDATE users SET game_state = $1::jsonb, pending_patches = '[]'::jsonb, w1_balance = $2, w2_balance = $3, updated_at = NOW() WHERE id = $4`,
-        [JSON.stringify(patchedState), bal.w1, bal.w2, user.id]
+        `UPDATE users SET game_state = $1::jsonb, pending_patches = '[]'::jsonb, w1_balance = $2, w2_balance = $3, w3_balance = $4, updated_at = NOW() WHERE id = $5`,
+        [JSON.stringify(patchedState), bal.w1, bal.w2, bal.w3, user.id]
       );
     } else {
       user.game_state = patchedState;
       user.pending_patches = [];
       user.w1_balance = bal.w1;
       user.w2_balance = bal.w2;
+      user.w3_balance = bal.w3;
       saveLocalDb();
     }
     user.game_state = patchedState;
     user.w1_balance = bal.w1;
     user.w2_balance = bal.w2;
+    user.w3_balance = bal.w3;
 
     const token = await createSession(user.id);
     const weekly = await getAndActivateUserWeeklyRewards(user.id);
@@ -1645,14 +1705,15 @@ app.get('/api/auth/me', requireAuth, async (req, res) => {
     const bal = extractBalances(patchedState);
     if (usePostgres) {
       await pool.query(
-        `UPDATE users SET game_state = $1::jsonb, pending_patches = '[]'::jsonb, w1_balance = $2, w2_balance = $3, updated_at = NOW() WHERE id = $4`,
-        [JSON.stringify(patchedState), bal.w1, bal.w2, user.id]
+        `UPDATE users SET game_state = $1::jsonb, pending_patches = '[]'::jsonb, w1_balance = $2, w2_balance = $3, w3_balance = $4, updated_at = NOW() WHERE id = $5`,
+        [JSON.stringify(patchedState), bal.w1, bal.w2, bal.w3, user.id]
       );
     } else {
       user.game_state = patchedState;
       user.pending_patches = [];
       user.w1_balance = bal.w1;
       user.w2_balance = bal.w2;
+      user.w3_balance = bal.w3;
       saveLocalDb();
     }
     const weekly = await getAndActivateUserWeeklyRewards(user.id);
@@ -1661,7 +1722,7 @@ app.get('/api/auth/me', requireAuth, async (req, res) => {
       allNotes.push(`🏆 Недельная награда (Мир ${w.world}): ${w.rank} место — множитель ×${w.multiplier} на 24 часа!`);
     });
     res.json({
-      user: sanitizeUserPublic({ ...user, w1_balance: bal.w1, w2_balance: bal.w2 }),
+      user: sanitizeUserPublic({ ...user, w1_balance: bal.w1, w2_balance: bal.w2, w3_balance: bal.w3 }),
       gameState: patchedState,
       notifications: allNotes,
       weeklyRewards: weekly.active,
@@ -1702,8 +1763,8 @@ app.post('/api/game/sync', requireAuth, async (req, res) => {
         accrueAllBanks(finalState, nowMs, weekly);
         const bal = extractBalances(finalState);
         await client.query(
-          `UPDATE users SET game_state = $1::jsonb, pending_patches = '[]'::jsonb, w1_balance = $2, w2_balance = $3, updated_at = NOW() WHERE id = $4`,
-          [JSON.stringify(finalState), bal.w1, bal.w2, req.user.id]
+          `UPDATE users SET game_state = $1::jsonb, pending_patches = '[]'::jsonb, w1_balance = $2, w2_balance = $3, w3_balance = $4, updated_at = NOW() WHERE id = $5`,
+          [JSON.stringify(finalState), bal.w1, bal.w2, bal.w3, req.user.id]
         );
         await client.query('COMMIT');
       } catch (err) {
@@ -1728,6 +1789,7 @@ app.post('/api/game/sync', requireAuth, async (req, res) => {
       u.pending_patches = [];
       u.w1_balance = bal.w1;
       u.w2_balance = bal.w2;
+      u.w3_balance = bal.w3;
       u.updated_at = new Date().toISOString();
       saveLocalDb();
     }
@@ -1774,8 +1836,8 @@ async function mutateUserGameState(userId, mutator) {
       const result = await mutator(state, ctx);
       const bal = extractBalances(state);
       await client.query(
-        `UPDATE users SET game_state = $1::jsonb, pending_patches = '[]'::jsonb, w1_balance = $2, w2_balance = $3, updated_at = NOW() WHERE id = $4`,
-        [JSON.stringify(state), bal.w1, bal.w2, userId]
+        `UPDATE users SET game_state = $1::jsonb, pending_patches = '[]'::jsonb, w1_balance = $2, w2_balance = $3, w3_balance = $4, updated_at = NOW() WHERE id = $5`,
+        [JSON.stringify(state), bal.w1, bal.w2, bal.w3, userId]
       );
       await client.query('COMMIT');
       return { state, result, notes: applied.notes, weekly };
@@ -1796,13 +1858,13 @@ async function mutateUserGameState(userId, mutator) {
   u.pending_patches = [];
   u.w1_balance = bal.w1;
   u.w2_balance = bal.w2;
+  u.w3_balance = bal.w3;
   u.updated_at = new Date().toISOString();
   saveLocalDb();
   return { state, result, notes: applied.notes, weekly };
 }
 
 function worldWeeklyMult(weekly, world) {
-  if (world === 3) return 1;
   return Number(weekly?.active?.[world]?.multiplier) || 1;
 }
 
@@ -2103,8 +2165,8 @@ app.post('/api/game/upgrade-all-chars', requireAuth, async (req, res) => {
         report = out.report;
         const bal = extractBalances(resultState);
         await client.query(
-          `UPDATE users SET game_state = $1::jsonb, pending_patches = '[]'::jsonb, w1_balance = $2, w2_balance = $3, updated_at = NOW() WHERE id = $4`,
-          [JSON.stringify(resultState), bal.w1, bal.w2, userId]
+          `UPDATE users SET game_state = $1::jsonb, pending_patches = '[]'::jsonb, w1_balance = $2, w2_balance = $3, w3_balance = $4, updated_at = NOW() WHERE id = $5`,
+          [JSON.stringify(resultState), bal.w1, bal.w2, bal.w3, userId]
         );
         await client.query('COMMIT');
       } catch (err) {
@@ -2128,6 +2190,7 @@ app.post('/api/game/upgrade-all-chars', requireAuth, async (req, res) => {
       u.pending_patches = [];
       u.w1_balance = bal.w1;
       u.w2_balance = bal.w2;
+      u.w3_balance = bal.w3;
       u.updated_at = new Date().toISOString();
       saveLocalDb();
     }
@@ -2276,8 +2339,8 @@ app.post('/api/promo/redeem', requireAuth, async (req, res) => {
         await client.query('INSERT INTO promo_redemptions (promo_id, user_id) VALUES ($1, $2)', [promo.id, req.user.id]);
         await client.query('UPDATE promos SET used_count = used_count + 1 WHERE id = $1', [promo.id]);
         await client.query(
-          `UPDATE users SET game_state = $1::jsonb, pending_patches = '[]'::jsonb, w1_balance = $2, w2_balance = $3, updated_at = NOW() WHERE id = $4`,
-          [JSON.stringify(updatedState), bal.w1, bal.w2, req.user.id]
+          `UPDATE users SET game_state = $1::jsonb, pending_patches = '[]'::jsonb, w1_balance = $2, w2_balance = $3, w3_balance = $4, updated_at = NOW() WHERE id = $5`,
+          [JSON.stringify(updatedState), bal.w1, bal.w2, bal.w3, req.user.id]
         );
         await client.query('COMMIT');
         res.json({ ok: true, message: `Промокод ${promo.code} активирован!`, gameState: updatedState });
@@ -2309,6 +2372,7 @@ app.post('/api/promo/redeem', requireAuth, async (req, res) => {
       u.pending_patches = [];
       u.w1_balance = bal.w1;
       u.w2_balance = bal.w2;
+      u.w3_balance = bal.w3;
       promo.used_count += 1;
       localDb.promo_redemptions.push({ id: localDb.nextId++, promo_id: promo.id, user_id: req.user.id, redeemed_at: new Date().toISOString() });
       saveLocalDb();
@@ -2411,8 +2475,8 @@ app.post('/api/easter-eggs/claim', requireAuth, async (req, res) => {
           [req.user.id, key, cfg.rarity, world, amount, balanceBefore, percent, occurrenceKey, foundAtIso]
         );
         await client.query(
-          `UPDATE users SET game_state = $1::jsonb, pending_patches = '[]'::jsonb, w1_balance = $2, w2_balance = $3, updated_at = NOW() WHERE id = $4`,
-          [JSON.stringify(rewarded), bal.w1, bal.w2, req.user.id]
+          `UPDATE users SET game_state = $1::jsonb, pending_patches = '[]'::jsonb, w1_balance = $2, w2_balance = $3, w3_balance = $4, updated_at = NOW() WHERE id = $5`,
+          [JSON.stringify(rewarded), bal.w1, bal.w2, bal.w3, req.user.id]
         );
         await client.query('COMMIT');
 
@@ -2450,6 +2514,7 @@ app.post('/api/easter-eggs/claim', requireAuth, async (req, res) => {
       user.pending_patches = [];
       user.w1_balance = bal.w1;
       user.w2_balance = bal.w2;
+      user.w3_balance = bal.w3;
       user.updated_at = new Date(nowMs).toISOString();
       localDb.easter_eggs.push({
         id: localDb.nextId++,
@@ -2505,14 +2570,11 @@ app.get('/api/leaderboard', async (req, res) => {
     }
 
     if (usePostgres) {
-      const col = world === 2 ? 'w2_balance' : 'w1_balance';
-      const balanceExpr = world === 3
-        ? "COALESCE((game_state->'world3'->>'money')::double precision, 0)"
-        : col;
+      const col = world === 2 ? 'w2_balance' : world === 3 ? 'w3_balance' : 'w1_balance';
       const r = await pool.query(
-        `SELECT id, nickname, avatar, ${balanceExpr} AS balance
+        `SELECT id, nickname, avatar, ${col} AS balance
          FROM users
-         ORDER BY ${balanceExpr} DESC, created_at ASC, id ASC
+         ORDER BY ${col} DESC, created_at ASC, id ASC
          LIMIT 50`
       );
       res.json({
@@ -2530,7 +2592,7 @@ app.get('/api/leaderboard', async (req, res) => {
         }))
       });
     } else {
-      const getBalance = u => Number(world === 3 ? u.game_state?.world3?.money : world === 2 ? u.w2_balance : u.w1_balance) || 0;
+      const getBalance = u => Number(world === 2 ? u.w2_balance : world === 3 ? u.w3_balance : u.w1_balance) || 0;
       const sorted = [...localDb.users]
         .sort((a, b) => {
           const balDiff = getBalance(b) - getBalance(a);
@@ -2753,7 +2815,7 @@ async function applyAdminPatchToUser(targetNickname, patch, validatorFn) {
       const r = await client.query('SELECT * FROM users WHERE nickname_lower = $1 FOR UPDATE', [lower]);
       const target = r.rows[0];
       if (!target) { await client.query('ROLLBACK'); return { error: 'Игрок с таким никнеймом не найден.', status: 404 }; }
-      const merged = applyAllPatches(target.game_state, target.pending_patches).state;
+      const merged = applyAllPatches(JSON.parse(JSON.stringify(target.game_state || {})), target.pending_patches).state;
       if (validatorFn) {
         const vErr = validatorFn(merged);
         if (vErr) { await client.query('ROLLBACK'); return { error: vErr, status: 400 }; }
@@ -2765,8 +2827,8 @@ async function applyAdminPatchToUser(targetNickname, patch, validatorFn) {
       // Патч остаётся в pending_patches и применяется к состоянию игрока ровно один раз.
       const nextPatches = Array.isArray(target.pending_patches) ? [...target.pending_patches, patch] : [patch];
       await client.query(
-        `UPDATE users SET pending_patches = $1::jsonb, w1_balance = $2, w2_balance = $3, updated_at = NOW() WHERE id = $4`,
-        [JSON.stringify(nextPatches), bal.w1, bal.w2, target.id]
+        `UPDATE users SET pending_patches = $1::jsonb, w1_balance = $2, w2_balance = $3, w3_balance = $4, updated_at = NOW() WHERE id = $5`,
+        [JSON.stringify(nextPatches), bal.w1, bal.w2, bal.w3, target.id]
       );
       await client.query('COMMIT');
       return { target, bal };
@@ -2779,7 +2841,7 @@ async function applyAdminPatchToUser(targetNickname, patch, validatorFn) {
   } else {
     const target = localDb.users.find(u => u.nickname_lower === lower);
     if (!target) return { error: 'Игрок с таким никнеймом не найден.', status: 404 };
-    const merged = applyAllPatches(target.game_state, target.pending_patches).state;
+    const merged = applyAllPatches(JSON.parse(JSON.stringify(target.game_state || {})), target.pending_patches).state;
     if (validatorFn) {
       const vErr = validatorFn(merged);
       if (vErr) return { error: vErr, status: 400 };
@@ -2790,6 +2852,7 @@ async function applyAdminPatchToUser(targetNickname, patch, validatorFn) {
     target.pending_patches = Array.isArray(target.pending_patches) ? [...target.pending_patches, patch] : [patch];
     target.w1_balance = bal.w1;
     target.w2_balance = bal.w2;
+    target.w3_balance = bal.w3;
     saveLocalDb();
     return { target, bal };
   }
@@ -2801,7 +2864,7 @@ app.post('/api/admin/currency', requireAuth, requireStaff, async (req, res) => {
     const { nickname, amount, world, mode } = req.body || {};
     const num = Number(amount);
     if (!Number.isFinite(num) || num <= 0) return res.status(400).json({ error: 'Укажите корректную сумму больше 0.' });
-    const w = Number(world) === 2 ? 2 : 1;
+    const w = [1, 2, 3].includes(Number(world)) ? Number(world) : 1;
     const signed = mode === 'take' ? -num : num;
     const note = mode === 'take'
       ? `Администратор снял $${num} (Мир ${w})`
@@ -2867,6 +2930,32 @@ app.post('/api/admin/boss', requireAuth, requireStaff, async (req, res) => {
     res.json({ ok: true, message: `Босс «${boss.name}» выдан игроку ${result.target.nickname}.` });
   } catch (e) {
     res.status(500).json({ error: 'Ошибка выдачи босса.' });
+  }
+});
+
+// Забрать босса: снимает победу и убирает босса из коллекции, не трогая остальной прогресс.
+app.post('/api/admin/boss/remove', requireAuth, requireStaff, async (req, res) => {
+  try {
+    const { nickname, world } = req.body || {};
+    const w = [1, 2, 3].includes(Number(world)) ? Number(world) : 1;
+    const boss = GAME_DATA.WORLD_BOSSES[w];
+    if (!boss) return res.status(400).json({ error: 'Выбран несуществующий босс.' });
+
+    const result = await applyAdminPatchToUser(
+      nickname,
+      { type: 'remove_boss', world: w, note: `Администратор забрал босса (${boss.id}, Мир ${w})` },
+      (s) => {
+        if (!s.bosses?.[w]?.defeated) return 'У этого игрока нет данного босса.';
+        return null;
+      }
+    );
+    if (result.error) return res.status(result.status).json({ error: result.error });
+
+    await addAdminLog(req.user.nickname, result.target.nickname, 'REMOVE_BOSS', `Забран босс ${boss.name} (Мир ${w})`);
+    res.json({ ok: true, message: `Босс «${boss.name}» забран у игрока ${result.target.nickname}.` });
+  } catch (e) {
+    console.error('Remove boss error:', e);
+    res.status(500).json({ error: 'Ошибка удаления босса.' });
   }
 });
 
