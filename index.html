@@ -670,6 +670,8 @@
     // =========================================================================
     // 2.5. МИР 3 — «БРЕЙНОВО» (5 ПЕРСОНАЖЕЙ + БОСС + 5 ПРЕДПРИЯТИЙ)
     // =========================================================================
+    // Эндгейм-мир: доход снижен, чтобы 1 трлн не набирался за минуты.
+    const WORLD3_INCOME_MULT = 0.02;
     const WORLD3_CHARACTERS_DATA = [
       {
         id: 'w3_el_kochitos',
@@ -1765,7 +1767,8 @@
       const cs = state.chars[charId];
       if (cs.level <= 0) return 0;
       const rarMult = getCharRarityMult(cs, c);
-      return c.baseIncome * Math.pow(c.incomeGrowth, cs.level - 1) * rarMult * CHAR_INCOME_WEIGHT;
+      const income = c.baseIncome * Math.pow(c.incomeGrowth, cs.level - 1) * rarMult * CHAR_INCOME_WEIGHT;
+      return income * (world === 3 ? WORLD3_INCOME_MULT : 1);
     }
 
     function getBusinessCost(bizId) {
@@ -1946,7 +1949,7 @@
       const c = WORLD3_CHARACTERS_DATA.find(x => x.id === charId);
       const cs = state.world3.chars[charId];
       if (!c || !cs || cs.level <= 0) return 0;
-      return c.baseIncome * Math.pow(c.incomeGrowth, cs.level - 1) * getCharRarityMult(cs, c) * CHAR_INCOME_WEIGHT;
+      return c.baseIncome * Math.pow(c.incomeGrowth, cs.level - 1) * getCharRarityMult(cs, c) * CHAR_INCOME_WEIGHT * WORLD3_INCOME_MULT;
     }
 
     function getW3BizCost(bizId) {
@@ -1961,7 +1964,7 @@
       let inc = b.baseIncome * bs.level * (1 + getBusinessStageIndex(bs.level) * 0.10) * BUSINESS_INCOME_WEIGHT;
       if ((state.world3.chars[b.ownerId]?.level || 0) > 0) inc *= 1.25;
       b.upgrades.forEach(u => { if (bs.upgrades.includes(u.id)) inc *= u.mult; });
-      return inc;
+      return inc * WORLD3_INCOME_MULT;
     }
 
     function getW3RawCharIncome() {

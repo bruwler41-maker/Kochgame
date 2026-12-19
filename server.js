@@ -715,7 +715,7 @@ function accrueWorldBanks(s, world, nowMs, weeklyMult = 1, maxElapsedSec = 60) {
     if (!cs || (Number(cs.level) || 0) <= 0) return;
     if (!Number.isFinite(Number(cs.bank))) cs.bank = 0;
     if (!Number.isFinite(Number(cs.bankAt)) || Number(cs.bankAt) <= 0) cs.bankAt = nowMs;
-    const rate = getCharRate(c, cs, perm, temp, weeklyMult);
+    const rate = getCharRate(c, cs, perm, temp, weeklyMult) * (world === 3 ? (GAME_DATA.WORLD3_INCOME_MULT || 1) : 1);
     if (rate <= 0) { cs.bankAt = nowMs; return; }
     const limit = getBankLimit(rate, c);
     if (Number(cs.bank) < limit) {

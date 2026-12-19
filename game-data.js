@@ -7,6 +7,8 @@ const CHAR_INCOME_WEIGHT = 0.5;
 const BUSINESS_INCOME_WEIGHT = 0.35;
 const BUSINESS_OFFLINE_RATE = 0.1;
 const MAX_CHAR_LEVEL = 100;
+// Мир 3 — эндгейм: доход намеренно ниже, чтобы 1 трлн накапливался заметно дольше.
+const WORLD3_INCOME_MULT = 0.02;
 
 const WORLD_CHARACTERS = {
   1: [
@@ -139,5 +141,6 @@ module.exports = {
   ACHIEVEMENT_BONUS,
   WORLD_BOSSES,
   WORLD_UNLOCK_COST,
+  WORLD3_INCOME_MULT,
   SKINS
 };
