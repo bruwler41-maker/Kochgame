@@ -670,6 +670,8 @@
     // =========================================================================
     // 2.5. МИР 3 — «БРЕЙНОВО» (5 ПЕРСОНАЖЕЙ + БОСС + 5 ПРЕДПРИЯТИЙ)
     // =========================================================================
+    // Эндгейм-мир: доход снижен, чтобы 1 трлн не набирался за минуты.
+    const WORLD3_INCOME_MULT = 0.02;
     const WORLD3_CHARACTERS_DATA = [
       {
         id: 'w3_el_kochitos',
@@ -680,7 +682,7 @@
         baseRarity: 0,
         baseCost: 100000000,
         baseIncome: 20000000,
-        costGrowth: 1.32,
+        costGrowth: 1.37,
         incomeGrowth: 1.26,
         bankSeconds: 600,
         dreamTitle: '🧖‍♂️ Любят париться вместе в баньке',
@@ -700,7 +702,7 @@
         baseRarity: 1,
         baseCost: 1000000000,
         baseIncome: 120000000,
-        costGrowth: 1.33,
+        costGrowth: 1.38,
         incomeGrowth: 1.27,
         bankSeconds: 600,
         dreamTitle: '🎮 Любят играть в Standoff 2',
@@ -720,7 +722,7 @@
         baseRarity: 2,
         baseCost: 10000000000,
         baseIncome: 800000000,
-        costGrowth: 1.34,
+        costGrowth: 1.39,
         incomeGrowth: 1.28,
         bankSeconds: 600,
         dreamTitle: '⛏️ Ищут медь',
@@ -740,7 +742,7 @@
         baseRarity: 3,
         baseCost: 100000000000,
         baseIncome: 6000000000,
-        costGrowth: 1.35,
+        costGrowth: 1.40,
         incomeGrowth: 1.29,
         bankSeconds: 600,
         dreamTitle: '☕ Любит пить кофе в коттедже',
@@ -760,7 +762,7 @@
         baseRarity: 4,
         baseCost: 1000000000000,
         baseIncome: 40000000000,
-        costGrowth: 1.36,
+        costGrowth: 1.41,
         incomeGrowth: 1.30,
         bankSeconds: 600,
         dreamTitle: '🏡 Любит бывать в коттедже со своими 100 мужьями',
@@ -1765,7 +1767,8 @@
       const cs = state.chars[charId];
       if (cs.level <= 0) return 0;
       const rarMult = getCharRarityMult(cs, c);
-      return c.baseIncome * Math.pow(c.incomeGrowth, cs.level - 1) * rarMult * CHAR_INCOME_WEIGHT;
+      const income = c.baseIncome * Math.pow(c.incomeGrowth, cs.level - 1) * rarMult * CHAR_INCOME_WEIGHT;
+      return income * (world === 3 ? WORLD3_INCOME_MULT : 1);
     }
 
     function getBusinessCost(bizId) {
@@ -1946,7 +1949,7 @@
       const c = WORLD3_CHARACTERS_DATA.find(x => x.id === charId);
       const cs = state.world3.chars[charId];
       if (!c || !cs || cs.level <= 0) return 0;
-      return c.baseIncome * Math.pow(c.incomeGrowth, cs.level - 1) * getCharRarityMult(cs, c) * CHAR_INCOME_WEIGHT;
+      return c.baseIncome * Math.pow(c.incomeGrowth, cs.level - 1) * getCharRarityMult(cs, c) * CHAR_INCOME_WEIGHT * WORLD3_INCOME_MULT;
     }
 
     function getW3BizCost(bizId) {
@@ -1961,7 +1964,7 @@
       let inc = b.baseIncome * bs.level * (1 + getBusinessStageIndex(bs.level) * 0.10) * BUSINESS_INCOME_WEIGHT;
       if ((state.world3.chars[b.ownerId]?.level || 0) > 0) inc *= 1.25;
       b.upgrades.forEach(u => { if (bs.upgrades.includes(u.id)) inc *= u.mult; });
-      return inc;
+      return inc * WORLD3_INCOME_MULT;
     }
 
     function getW3RawCharIncome() {
@@ -2208,7 +2211,7 @@
     }
 
     function getXpNeeded(lvl, worldNum = 1) {
-      const growth = worldNum === 3 ? 1.32 : worldNum === 2 ? 1.34 : 1.42;
+      const growth = worldNum === 3 ? 1.45 : worldNum === 2 ? 1.34 : 1.42;
       return Math.floor(100 * Math.pow(growth, lvl - 1));
     }
 
