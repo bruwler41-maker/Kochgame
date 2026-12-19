@@ -455,12 +455,33 @@ function ensureWorldBanks(worldObj, worldNum) {
   });
 }
 
+function charTombstoneKey(world, charId) {
+  const w = [1, 2, 3].includes(Number(world)) ? Number(world) : 1;
+  return `${w}:${charId}`;
+}
+
 function ensureStateSkeleton(gs) {
   const s = (gs && typeof gs === 'object') ? { ...gs } : {};
   if (!Number.isFinite(Number(s.money))) s.money = 120;
   if (!s.chars || typeof s.chars !== 'object') s.chars = {};
   if (!s.resources || typeof s.resources !== 'object') s.resources = { venik: 0, gold: 0, silver: 0, pizza: 0, cottage: 0 };
   if (!s.inventory || typeof s.inventory !== 'object') s.inventory = {};
+  const cleanTombstones = {};
+  if (s.charTombstones && typeof s.charTombstones === 'object') {
+    Object.entries(s.charTombstones).forEach(([key, value]) => {
+      const ts = Number(value);
+      if (key && Number.isFinite(ts) && ts >= 0) cleanTombstones[key] = ts;
+    });
+  }
+  s.charTombstones = cleanTombstones;
+  const cleanPurchases = {};
+  if (s.charPurchases && typeof s.charPurchases === 'object') {
+    Object.entries(s.charPurchases).forEach(([key, value]) => {
+      const ts = Number(value);
+      if (key && Number.isFinite(ts) && ts >= 0) cleanPurchases[key] = ts;
+    });
+  }
+  s.charPurchases = cleanPurchases;
   if (!s.world2 || typeof s.world2 !== 'object') s.world2 = { money: 250, chars: {}, businesses: {}, inventory: {} };
   if (!Number.isFinite(Number(s.world2.money))) s.world2.money = 250;
   if (!s.world2.chars || typeof s.world2.chars !== 'object') s.world2.chars = {};
@@ -550,6 +571,8 @@ function applyPatchToState(rawState, patch) {
         xp: 0,
         playerLevel: 1,
         chars: {},
+        charTombstones: {},
+        charPurchases: {},
         businesses: {},
         resources: { venik: 0, gold: 0, silver: 0, pizza: 0, cottage: 0 },
         inventory: {},
@@ -601,6 +624,10 @@ function applyPatchToState(rawState, patch) {
     const defRarity = patch.world === 2 ? 0 : 1;
     if (!target.chars[cid]) target.chars[cid] = { level: 0, rarity: defRarity, skillReadyAt: 0, skillActiveUntil: 0, bank: 0, bankAt: Date.now() };
     if (Number.isFinite(Number(patch.rarity))) target.chars[cid].rarity = Number(patch.rarity);
+    if (!s.charTombstones || typeof s.charTombstones !== 'object') s.charTombstones = {};
+    if (!s.charPurchases || typeof s.charPurchases !== 'object') s.charPurchases = {};
+    s.charTombstones[charTombstoneKey(patch.world, cid)] = 0;
+    s.charPurchases[charTombstoneKey(patch.world, cid)] = Date.now();
     if ((target.chars[cid].level || 0) <= 0) target.chars[cid].level = 1;
   } else if (patch.type === 'boss') {
     const world = [1, 2, 3].includes(Number(patch.world)) ? Number(patch.world) : 1;
@@ -621,6 +648,8 @@ function applyPatchToState(rawState, patch) {
   } else if (patch.type === 'remove_char') {
     const cid = patch.charId;
     const target = patch.world === 2 ? s.world2 : patch.world === 3 ? s.world3 : s;
+    if (!s.charTombstones || typeof s.charTombstones !== 'object') s.charTombstones = {};
+    s.charTombstones[charTombstoneKey(patch.world, cid)] = Date.now();
     if (target.chars[cid]) {
       target.chars[cid].level = 0;
       target.chars[cid].skillReadyAt = 0;
@@ -863,6 +892,40 @@ function hasMeaningfulProgress(s) {
   return false;
 }
 
+function enforceCharTombstones(prevState, newState) {
+  if (!newState || typeof newState !== 'object') return;
+  const prevT = prevState && typeof prevState.charTombstones === 'object' ? prevState.charTombstones : {};
+  const nextT = newState.charTombstones && typeof newState.charTombstones === 'object' ? { ...newState.charTombstones } : {};
+  const keys = new Set([...Object.keys(prevT), ...Object.keys(nextT)]);
+  const nextPurchases = newState.charPurchases && typeof newState.charPurchases === 'object' ? newState.charPurchases : {};
+  keys.forEach(key => {
+    const hasNext = Object.prototype.hasOwnProperty.call(nextT, key);
+    const nextValue = hasNext ? Number(nextT[key]) : null;
+    const prevValue = Number(prevT[key]) || 0;
+    const purchasedAt = Number(nextPurchases[key]) || 0;
+    if (hasNext && Number.isFinite(nextValue) && nextValue === 0 && purchasedAt > prevValue) {
+      nextT[key] = 0;
+      return;
+    }
+    const ts = Math.max(prevValue, Number.isFinite(nextValue) ? nextValue : 0);
+    if (!(ts > 0)) return;
+    const sep = key.indexOf(':');
+    const world = sep >= 0 ? Number(key.slice(0, sep)) : 1;
+    const charId = sep >= 0 ? key.slice(sep + 1) : '';
+    const target = getWorldObj(newState, world);
+    const cs = target?.chars?.[charId];
+    if (cs) {
+      cs.level = 0;
+      cs.skillReadyAt = 0;
+      cs.skillActiveUntil = 0;
+      cs.bank = 0;
+      cs.bankAt = Date.now();
+    }
+    nextT[key] = ts;
+  });
+  newState.charTombstones = nextT;
+}
+
 function mergeProgressFromPrev(prevState, newState, incoming) {
   if (!prevState || !newState) return;
   if (!hasMeaningfulProgress(newState) && hasMeaningfulProgress(prevState)) {
@@ -1036,6 +1099,13 @@ function mergeProgressFromPrev(prevState, newState, incoming) {
   if (prevState.stats && newState.stats) {
     newState.stats.totalEarned = Math.max(Number(prevState.stats.totalEarned) || 0, Number(newState.stats.totalEarned) || 0);
   }
+  const prevPurchases = prevState.charPurchases && typeof prevState.charPurchases === 'object' ? prevState.charPurchases : {};
+  const nextPurchases = newState.charPurchases && typeof newState.charPurchases === 'object' ? { ...newState.charPurchases } : {};
+  new Set([...Object.keys(prevPurchases), ...Object.keys(nextPurchases)]).forEach(key => {
+    nextPurchases[key] = Math.max(Number(prevPurchases[key]) || 0, Number(nextPurchases[key]) || 0);
+  });
+  newState.charPurchases = nextPurchases;
+  enforceCharTombstones(prevState, newState);
 }
 
 function reapplyRemoveCharPatches(s, patches, nowMs) {
@@ -1072,6 +1142,8 @@ function reapplyRemoveCharPatches(s, patches, nowMs) {
       return;
     }
     if (p.type !== 'remove_char') return;
+    if (!s.charTombstones || typeof s.charTombstones !== 'object') s.charTombstones = {};
+    s.charTombstones[charTombstoneKey(p.world, p.charId)] = nowMs;
     const target = p.world === 2 ? s.world2 : p.world === 3 ? s.world3 : s;
     const cs = target?.chars?.[p.charId];
     if (cs) {
