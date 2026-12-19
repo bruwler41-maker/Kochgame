@@ -2905,7 +2905,13 @@ app.post('/api/admin/currency', requireAuth, requireStaff, async (req, res) => {
     if (result.error) return res.status(result.status).json({ error: result.error });
 
     await addAdminLog(req.user.nickname, result.target.nickname, mode === 'take' ? 'TAKE_CURRENCY' : 'GIVE_CURRENCY', `${mode === 'take' ? 'Снято' : 'Выдано'} $${num} в Мир ${w}`);
-    res.json({ ok: true, message: `${mode === 'take' ? 'Снято' : 'Начислено'} $${num} игроку ${result.target.nickname} (Мир ${w}).` });
+    res.json({
+      ok: true,
+      message: `${mode === 'take' ? 'Снято' : 'Начислено'} $${num} игроку ${result.target.nickname} (Мир ${w}).`,
+      targetNickname: result.target.nickname,
+      world: w,
+      balances: result.bal
+    });
   } catch (e) {
     res.status(500).json({ error: 'Ошибка операции с валютой.' });
   }
@@ -3191,8 +3197,8 @@ app.get('/api/admin/users', requireAuth, requireStaff, async (req, res) => {
     let rows = [];
     if (usePostgres) {
       const r = q
-        ? await pool.query('SELECT id, nickname, role, avatar, w1_balance, w2_balance, game_state, created_at FROM users WHERE nickname_lower LIKE $1 ORDER BY w1_balance DESC LIMIT 30', [`%${q}%`])
-        : await pool.query('SELECT id, nickname, role, avatar, w1_balance, w2_balance, game_state, created_at FROM users ORDER BY created_at DESC LIMIT 30');
+        ? await pool.query('SELECT id, nickname, role, avatar, w1_balance, w2_balance, w3_balance, game_state, created_at FROM users WHERE nickname_lower LIKE $1 ORDER BY w1_balance DESC LIMIT 30', [`%${q}%`])
+        : await pool.query('SELECT id, nickname, role, avatar, w1_balance, w2_balance, w3_balance, game_state, created_at FROM users ORDER BY created_at DESC LIMIT 30');
       rows = r.rows;
     } else {
       rows = localDb.users
@@ -3211,6 +3217,7 @@ app.get('/api/admin/users', requireAuth, requireStaff, async (req, res) => {
         avatar: u.avatar || null,
         w1Balance: Number(u.w1_balance) || 0,
         w2Balance: Number(u.w2_balance) || 0,
+        w3Balance: Number(u.w3_balance ?? s.world3?.money) || 0,
         w1Chars,
         w2Chars,
         createdAt: u.created_at
