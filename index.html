@@ -680,7 +680,7 @@
         baseRarity: 0,
         baseCost: 100000000,
         baseIncome: 20000000,
-        costGrowth: 1.32,
+        costGrowth: 1.37,
         incomeGrowth: 1.26,
         bankSeconds: 600,
         dreamTitle: '🧖‍♂️ Любят париться вместе в баньке',
@@ -700,7 +700,7 @@
         baseRarity: 1,
         baseCost: 1000000000,
         baseIncome: 120000000,
-        costGrowth: 1.33,
+        costGrowth: 1.38,
         incomeGrowth: 1.27,
         bankSeconds: 600,
         dreamTitle: '🎮 Любят играть в Standoff 2',
@@ -720,7 +720,7 @@
         baseRarity: 2,
         baseCost: 10000000000,
         baseIncome: 800000000,
-        costGrowth: 1.34,
+        costGrowth: 1.39,
         incomeGrowth: 1.28,
         bankSeconds: 600,
         dreamTitle: '⛏️ Ищут медь',
@@ -740,7 +740,7 @@
         baseRarity: 3,
         baseCost: 100000000000,
         baseIncome: 6000000000,
-        costGrowth: 1.35,
+        costGrowth: 1.40,
         incomeGrowth: 1.29,
         bankSeconds: 600,
         dreamTitle: '☕ Любит пить кофе в коттедже',
@@ -760,7 +760,7 @@
         baseRarity: 4,
         baseCost: 1000000000000,
         baseIncome: 40000000000,
-        costGrowth: 1.36,
+        costGrowth: 1.41,
         incomeGrowth: 1.30,
         bankSeconds: 600,
         dreamTitle: '🏡 Любит бывать в коттедже со своими 100 мужьями',
@@ -2208,7 +2208,7 @@
     }
 
     function getXpNeeded(lvl, worldNum = 1) {
-      const growth = worldNum === 3 ? 1.32 : worldNum === 2 ? 1.34 : 1.42;
+      const growth = worldNum === 3 ? 1.45 : worldNum === 2 ? 1.34 : 1.42;
       return Math.floor(100 * Math.pow(growth, lvl - 1));
     }
 
