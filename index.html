@@ -4425,7 +4425,11 @@
       const rew = DAILY_REWARDS[idx];
       state.daily.lastClaimDate = getLocalDateKey();
       state.daily.streak = (state.daily.streak || 0) + 1;
-      if (state.activeWorld === 2) {
+      if (state.activeWorld === 3) {
+        state.world3.money += rew.money;
+        state.world3.stats.totalEarned += rew.money;
+        addXp(rew.xp, 3);
+      } else if (state.activeWorld === 2) {
         state.world2.money += rew.money;
         state.world2.stats.totalEarned += rew.money;
         addXp(rew.xp, 2);
