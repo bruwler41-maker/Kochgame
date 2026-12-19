@@ -64,6 +64,12 @@ const W3_CHAR_CONFIGS = [
   { id: 'w3_panterina_ebina',   name: 'ПантеринаЕбина',     rarity: 4 }
 ];
 const VALID_W3_CHARS = W3_CHAR_CONFIGS.map(c => c.id);
+const VALID_W3_ITEMS = [
+  'w3_item_birch_broom', 'w3_item_steam_crystal', 'w3_item_tactical_mouse', 'w3_item_neon_hoodie',
+  'w3_item_golden_deagle', 'w3_item_copper_pickaxe', 'w3_item_ore_lamp', 'w3_item_copper_crown',
+  'w3_item_cottage_key', 'w3_item_coffee_gold', 'w3_item_husband_card', 'w3_item_brain_crown',
+  'w3_boost_steam', 'w3_boost_energy', 'w3_boost_adrenaline', 'w3_boost_coffee'
+];
 const activeUpgradeLocks = new Set();
 
 // =========================================================================
@@ -668,7 +674,9 @@ function applyPatchToState(rawState, patch) {
 }
 
 function applyAllPatches(rawState, patches) {
-  let s = ensureStateSkeleton(rawState);
+  // Deep clone: patches must never mutate the stored game_state while merely
+  // previewing it (admin lists, character picker) or they would be applied twice.
+  let s = ensureStateSkeleton(JSON.parse(JSON.stringify(rawState || {})));
   const notes = [];
   if (Array.isArray(patches)) {
     for (const p of patches) {
@@ -2741,21 +2749,21 @@ app.post('/api/admin/promos', requireAuth, requireStaff, async (req, res) => {
     const cleanCode = typeof code === 'string' ? code.trim().toUpperCase() : '';
     if (cleanCode.length < 3 || cleanCode.length > 32) return res.status(400).json({ error: 'Название промокода: от 3 до 32 символов.' });
     if (!['money', 'char', 'item', 'resource'].includes(rewardType)) return res.status(400).json({ error: 'Неверный тип награды.' });
-    const world = Number(rewardWorld) === 2 ? 2 : 1;
+    const world = [1, 2, 3].includes(Number(rewardWorld)) ? Number(rewardWorld) : 1;
     const uses = Math.max(1, Math.min(100000, Math.floor(Number(maxUses) || 1)));
     const amount = Math.max(0, Number(rewardAmount) || 0);
 
     if (rewardType === 'money' && amount <= 0) return res.status(400).json({ error: 'Укажите сумму больше 0.' });
     if (rewardType === 'char') {
-      const valid = world === 2 ? VALID_W2_CHARS : VALID_W1_CHARS;
+      const valid = world === 2 ? VALID_W2_CHARS : world === 3 ? VALID_W3_CHARS : VALID_W1_CHARS;
       if (!valid.includes(rewardTarget)) return res.status(400).json({ error: 'Неверный персонаж для выбранного мира.' });
     }
     if (rewardType === 'item') {
-      const valid = world === 2 ? VALID_W2_ITEMS : VALID_W1_ITEMS;
+      const valid = world === 2 ? VALID_W2_ITEMS : world === 3 ? VALID_W3_ITEMS : VALID_W1_ITEMS;
       if (!valid.includes(rewardTarget)) return res.status(400).json({ error: 'Неверный предмет для выбранного мира.' });
     }
-    if (rewardType === 'resource' && !VALID_W1_RESOURCES.includes(rewardTarget)) {
-      return res.status(400).json({ error: 'Неверный ресурс Мира 1.' });
+    if (rewardType === 'resource' && (world !== 1 || !VALID_W1_RESOURCES.includes(rewardTarget))) {
+      return res.status(400).json({ error: 'Ресурсы доступны только в Мире 1.' });
     }
 
     if (usePostgres) {
@@ -2922,9 +2930,10 @@ app.post('/api/admin/character', requireAuth, requireStaff, async (req, res) => 
   try {
     const { nickname, world, charId } = req.body || {};
     const w = [1, 2, 3].includes(Number(world)) ? Number(world) : 1;
-    const valid = w === 2 ? VALID_W2_CHARS : w === 3 ? VALID_W3_CHARS : VALID_W1_CHARS;
+    const configs = w === 2 ? W2_CHAR_CONFIGS : w === 3 ? W3_CHAR_CONFIGS : W1_CHAR_CONFIGS;
+    const valid = configs.map(c => c.id);
     if (!valid.includes(charId)) return res.status(400).json({ error: 'Выбран несуществующий персонаж.' });
-    const charCfg = w === 3 ? W3_CHAR_CONFIGS.find(c => c.id === charId) : null;
+    const charCfg = configs.find(c => c.id === charId);
 
     const result = await applyAdminPatchToUser(
       nickname,
@@ -3028,17 +3037,12 @@ app.get('/api/admin/user-characters', requireAuth, requireStaff, async (req, res
     let target = null;
     if (usePostgres) {
       const exact = await pool.query('SELECT id, nickname, role, game_state, pending_patches FROM users WHERE nickname_lower = $1 LIMIT 1', [q]);
-      if (exact.rows[0]) {
-        target = exact.rows[0];
-      } else {
-        const partial = await pool.query('SELECT id, nickname, role, game_state, pending_patches FROM users WHERE nickname_lower LIKE $1 ORDER BY id ASC LIMIT 1', [`%${q}%`]);
-        target = partial.rows[0] || null;
-      }
+      target = exact.rows[0] || null;
     } else {
-      target = localDb.users.find(u => u.nickname_lower === q) || localDb.users.find(u => u.nickname_lower.includes(q)) || null;
+      target = localDb.users.find(u => u.nickname_lower === q) || null;
     }
 
-    if (!target) return res.status(404).json({ error: 'Игрок с таким логином не найден.' });
+    if (!target) return res.status(404).json({ error: 'Игрок с таким никнеймом не найден. Введите точный логин.' });
 
     const merged = applyAllPatches(target.game_state, target.pending_patches).state;
     const configs = world === 2 ? W2_CHAR_CONFIGS : world === 3 ? W3_CHAR_CONFIGS : W1_CHAR_CONFIGS;
@@ -3098,13 +3102,13 @@ app.post('/api/admin/character/remove', requireAuth, requireStaff, async (req, r
 app.post('/api/admin/item', requireAuth, requireStaff, async (req, res) => {
   try {
     const { nickname, world, rewardType, itemId, amount } = req.body || {};
-    const w = Number(world) === 2 ? 2 : 1;
+    const w = [1, 2, 3].includes(Number(world)) ? Number(world) : 1;
     const qty = Math.max(1, Math.min(1000, Math.floor(Number(amount) || 1)));
 
     if (rewardType === 'resource') {
-      if (!VALID_W1_RESOURCES.includes(itemId)) return res.status(400).json({ error: 'Выбран несуществующий ресурс.' });
+      if (w !== 1 || !VALID_W1_RESOURCES.includes(itemId)) return res.status(400).json({ error: 'Ресурсы доступны только в Мире 1.' });
     } else {
-      const valid = w === 2 ? VALID_W2_ITEMS : VALID_W1_ITEMS;
+      const valid = w === 2 ? VALID_W2_ITEMS : w === 3 ? VALID_W3_ITEMS : VALID_W1_ITEMS;
       if (!valid.includes(itemId)) return res.status(400).json({ error: 'Выбран несуществующий предмет.' });
     }
 
@@ -3139,7 +3143,7 @@ app.post('/api/admin/reset-player', requireAuth, requireStaff, async (req, res) 
       req.user.nickname,
       result.target.nickname,
       'RESET_PLAYER',
-      'Полностью сброшен весь игровой прогресс (Мир 1 и Мир 2)'
+      'Полностью сброшен весь игровой прогресс (Мир 1, 2 и 3)'
     );
     res.json({ ok: true, message: `Весь прогресс игрока ${result.target.nickname} сброшен.` });
   } catch (e) {
@@ -3197,8 +3201,8 @@ app.get('/api/admin/users', requireAuth, requireStaff, async (req, res) => {
     let rows = [];
     if (usePostgres) {
       const r = q
-        ? await pool.query('SELECT id, nickname, role, avatar, w1_balance, w2_balance, w3_balance, game_state, created_at FROM users WHERE nickname_lower LIKE $1 ORDER BY w1_balance DESC LIMIT 30', [`%${q}%`])
-        : await pool.query('SELECT id, nickname, role, avatar, w1_balance, w2_balance, w3_balance, game_state, created_at FROM users ORDER BY created_at DESC LIMIT 30');
+        ? await pool.query('SELECT id, nickname, role, avatar, w1_balance, w2_balance, w3_balance, game_state, pending_patches, created_at FROM users WHERE nickname_lower LIKE $1 ORDER BY w1_balance DESC LIMIT 30', [`%${q}%`])
+        : await pool.query('SELECT id, nickname, role, avatar, w1_balance, w2_balance, w3_balance, game_state, pending_patches, created_at FROM users ORDER BY created_at DESC LIMIT 30');
       rows = r.rows;
     } else {
       rows = localDb.users
@@ -3207,9 +3211,11 @@ app.get('/api/admin/users', requireAuth, requireStaff, async (req, res) => {
     }
 
     const users = rows.map(u => {
-      const s = ensureStateSkeleton(u.game_state);
+      const merged = applyAllPatches(u.game_state, u.pending_patches).state;
+      const s = ensureStateSkeleton(merged);
       const w1Chars = VALID_W1_CHARS.filter(id => (s.chars?.[id]?.level || 0) > 0);
       const w2Chars = VALID_W2_CHARS.filter(id => (s.world2?.chars?.[id]?.level || 0) > 0);
+      const w3Chars = VALID_W3_CHARS.filter(id => (s.world3?.chars?.[id]?.level || 0) > 0);
       return {
         id: u.id,
         nickname: u.nickname,
@@ -3220,6 +3226,7 @@ app.get('/api/admin/users', requireAuth, requireStaff, async (req, res) => {
         w3Balance: Number(u.w3_balance ?? s.world3?.money) || 0,
         w1Chars,
         w2Chars,
+        w3Chars,
         createdAt: u.created_at
       };
     });
@@ -3282,16 +3289,18 @@ app.get('/api/admin/stats', requireAuth, requireStaff, async (req, res) => {
     const onlineNow = activeVisitors.size;
 
     let totalPlayers = 0;
+    let totalVisitors = 0;
     if (usePostgres) {
       const vRes = await pool.query('SELECT COUNT(*)::int AS cnt FROM game_visitors');
       const uRes = await pool.query('SELECT COUNT(*)::int AS cnt FROM users');
-      totalPlayers = Math.max(vRes.rows[0]?.cnt || 0, uRes.rows[0]?.cnt || 0);
+      totalVisitors = vRes.rows[0]?.cnt || 0;
+      totalPlayers = uRes.rows[0]?.cnt || 0;
     } else {
-      const vCnt = Array.isArray(localDb.visitors) ? localDb.visitors.length : 0;
-      totalPlayers = Math.max(vCnt, localDb.users.length);
+      totalVisitors = Array.isArray(localDb.visitors) ? localDb.visitors.length : 0;
+      totalPlayers = Array.isArray(localDb.users) ? localDb.users.length : 0;
     }
 
-    res.json({ totalPlayers, onlineNow });
+    res.json({ totalPlayers, totalVisitors, onlineNow });
   } catch (e) {
     res.status(500).json({ error: 'Ошибка загрузки статистики.' });
   }
