@@ -5,16 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta name="theme-color" content="#111111" />
-  <meta name="application-name" content="Одинцово" />
+  <meta name="application-name" content="KochGame" />
+  <meta name="description" content="KochGame — мобильная игра: персонажи, бизнесы, боссы и три мира." />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
-  <meta name="apple-mobile-web-app-title" content="Одинцово" />
+  <meta name="apple-mobile-web-app-title" content="KochGame" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
-  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
-  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
-  <title>Мобильная игра из Одинцово</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/kochgame-favicon-32.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/kochgame-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/kochgame-apple-touch.png" />
+  <title>KochGame</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
   <script src="https://w.soundcloud.com/player/api.js"></script>
@@ -204,7 +205,7 @@
         <div class="mt-3 rounded-2xl bg-[#2B2B2B] border border-[#444444] p-2.5 space-y-2">
           <div class="flex items-center justify-between gap-2 px-1">
             <div class="flex items-center gap-2 min-w-0">
-              <span id="sc-playlist-title" class="text-xs font-bold text-[#E5E5E5] truncate">Плейлист Одинцово</span>
+              <span id="sc-playlist-title" class="text-xs font-bold text-[#E5E5E5] truncate">KochGame Radio</span>
               <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#3A3A3A] text-[#C2C2C2] shrink-0">Повтор ↻</span>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
@@ -2994,7 +2995,7 @@
 
       if (errBox) errBox.classList.add('hidden');
       if (wrap) wrap.classList.remove('hidden');
-      if (titleEl) titleEl.textContent = 'Плейлист Одинцово';
+      if (titleEl) titleEl.textContent = 'KochGame Radio';
       scReady = false;
 
       // Загружаем прямой Embed URL напрямую в браузере (не зависит от IP сервера Render)
