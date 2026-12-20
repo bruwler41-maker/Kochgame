@@ -6696,6 +6696,71 @@
       );
     }
 
+    function openInstallGuideModal(platform) {
+      const ios = platform ? platform === 'ios' : isIOSDevice();
+      const step = (n, text) => `
+        <div class="flex items-start gap-2.5">
+          <span class="w-6 h-6 rounded-full bg-white text-[#111111] text-[11px] font-extrabold flex items-center justify-center shrink-0">${n}</span>
+          <span class="text-[11px] leading-relaxed text-[#D0D0D0]">${text}</span>
+        </div>
+      `;
+      openModal(`
+        <div class="space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-extrabold text-white">📲 Установка приложения</h3>
+            <button onclick="closeModal()" class="w-8 h-8 rounded-xl bg-[#262626] text-[#A0A0A0] font-bold">✕</button>
+          </div>
+
+          ${isPwaStandalone() ? `
+            <div class="bg-[#142218] border border-[#2D5A3A] rounded-2xl p-3 text-xs text-[#B7E4C7]">
+              ✓ Приложение уже запущено с рабочего стола.
+            </div>
+          ` : `
+            <p class="text-[11px] leading-relaxed text-[#A0A0A0]">
+              Игра установится как отдельное приложение: без адресной строки, со своей иконкой.
+              Нужен интернет — игра работает с тем же сервером, что и сайт.
+            </p>
+          `}
+
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="openInstallGuideModal('ios')" class="py-2.5 rounded-xl text-xs font-extrabold ${ios ? 'btn-primary' : 'btn-soft'}">🍎 iPhone</button>
+            <button onclick="openInstallGuideModal('android')" class="py-2.5 rounded-xl text-xs font-extrabold ${!ios ? 'btn-primary' : 'btn-soft'}">🤖 Android</button>
+          </div>
+
+          ${ios ? `
+            <div class="bg-[#161616] border border-[#2E2E2E] rounded-2xl p-3.5 space-y-3">
+              <div class="text-xs font-extrabold text-white">iPhone / iPad — Safari</div>
+              ${step(1, 'Открой сайт <b class="text-white">kochgame.onrender.com</b> именно в <b class="text-white">Safari</b>.')}
+              ${step(2, 'Нажми кнопку <b class="text-white">«Поделиться»</b> — квадрат со стрелкой вверх.')}
+              ${step(3, 'В списке выбери <b class="text-white">«На экран «Домой»»</b>.')}
+              ${step(4, 'Нажми <b class="text-white">«Добавить»</b> справа сверху.')}
+              ${step(5, 'Запускай игру с появившейся иконки — она откроется как приложение.')}
+              <div class="text-[10px] leading-relaxed text-[#D9B45B] bg-[#211C12] border border-[#4A3A20] rounded-xl p-2.5">
+                Если пункта «На экран «Домой»» нет — прокрути список действий вниз или нажми «Изменить действия».
+              </div>
+            </div>
+          ` : `
+            <div class="bg-[#161616] border border-[#2E2E2E] rounded-2xl p-3.5 space-y-3">
+              <div class="text-xs font-extrabold text-white">Android — Chrome</div>
+              ${step(1, 'Открой сайт <b class="text-white">kochgame.onrender.com</b> в <b class="text-white">Chrome</b>.')}
+              ${step(2, 'Нажми <b class="text-white">⋮</b> в правом верхнем углу.')}
+              ${step(3, 'Выбери <b class="text-white">«Установить приложение»</b> или <b class="text-white">«Добавить на главный экран»</b>.')}
+              ${step(4, 'Подтверди установку.')}
+              ${step(5, 'Запускай игру с иконки на рабочем столе.')}
+              <div class="text-[10px] leading-relaxed text-[#9A9A9A] bg-[#111111] border border-[#2A2A2A] rounded-xl p-2.5">
+                В некоторых браузерах пункт называется «Установить» или «На главный экран».
+              </div>
+            </div>
+          `}
+
+          ${!isPwaStandalone() ? `
+            <button onclick="installPwaApp()" class="w-full py-3 rounded-xl btn-primary text-xs font-extrabold">Попробовать установить</button>
+          ` : ''}
+          <button onclick="closeModal()" class="w-full py-2.5 rounded-xl btn-gray text-xs font-bold">Понятно</button>
+        </div>
+      `);
+    }
+
     function openSettingsModal() {
       const storageStatusText = storageDiag.local
         ? 'LocalStorage + IDB (постоянное ✓)'
@@ -6738,11 +6803,9 @@
             <div class="bg-[#161616] border border-[#2E2E2E] rounded-2xl p-3 space-y-2">
               <div class="text-xs font-extrabold text-white">📲 Установить как приложение</div>
               <div class="text-[11px] text-[#9A9A9A] leading-relaxed">
-                ${isIOSDevice()
-                  ? 'В Safari нажми «Поделиться» → «На экран «Домой»». Игра откроется без адресной строки.'
-                  : 'Открой меню браузера и выбери «Установить приложение» или «Добавить на главный экран».'}
+                Пошаговая инструкция для iPhone и Android — игра откроется без адресной строки.
               </div>
-              <button onclick="installPwaApp()" class="w-full py-2.5 rounded-xl btn-primary text-xs font-extrabold">Установить приложение</button>
+              <button onclick="openInstallGuideModal()" class="w-full py-2.5 rounded-xl btn-primary text-xs font-extrabold">Открыть инструкцию</button>
             </div>
           ` : ''}
 
