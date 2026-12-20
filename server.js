@@ -2747,7 +2747,7 @@ app.get('/api/music/playlist', async (req, res) => {
       return res.json(scPlaylistCache.data);
     }
 
-    let title = 'Плейлист Одинцово';
+    let title = 'KochGame Radio';
     let author = '';
     let embedUrl = fallbackEmbedUrl;
 
@@ -2790,7 +2790,7 @@ app.get('/api/music/playlist', async (req, res) => {
   } catch (e) {
     res.json({
       ok: true,
-      title: 'Плейлист Одинцово',
+      title: 'KochGame Radio',
       author: '',
       resolvedUrl: directUrl,
       originalUrl: directUrl,
@@ -3384,7 +3384,7 @@ app.get('*', (req, res) => {
 });
 
 const server = app.listen(PORT, '0.0.0.0', () => {
-  console.log(`🚀 Сервер «Мобильная игра из Одинцово» запущен на порту ${PORT}`);
+  console.log(`🚀 Сервер «KochGame» запущен на порту ${PORT}`);
 });
 
 initDatabase()
