@@ -4,6 +4,16 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta name="theme-color" content="#111111" />
+  <meta name="application-name" content="Одинцово" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+  <meta name="apple-mobile-web-app-title" content="Одинцово" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
   <title>Мобильная игра из Одинцово</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
@@ -1067,6 +1077,11 @@
     let syncInFlight = false; // защита от гонки sync/claim
     let stateRevision = 0;    // защита от отката состояния старым ответом sync
     let adminDelState = { nickname: '', world: 1, user: null, characters: [], error: '' };
+    let deferredPwaPrompt = null;
+    window.addEventListener('beforeinstallprompt', (event) => {
+      event.preventDefault();
+      deferredPwaPrompt = event;
+    });
     const IDB_NAME = 'odintsovo_save_db';
     const IDB_STORE = 'saves';
     const IDB_KEY = 'main';
@@ -6658,6 +6673,29 @@
       renderCurrentTab();
     }
 
+    function isPwaStandalone() {
+      return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    }
+
+    function isIOSDevice() {
+      return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    }
+
+    async function installPwaApp() {
+      if (deferredPwaPrompt) {
+        deferredPwaPrompt.prompt();
+        try { await deferredPwaPrompt.userChoice; } catch (e) {}
+        deferredPwaPrompt = null;
+        return;
+      }
+      showToast(
+        isIOSDevice()
+          ? 'В Safari нажми «Поделиться» → «На экран «Домой»»'
+          : 'Открой меню браузера → «Установить приложение»',
+        '📲'
+      );
+    }
+
     function openSettingsModal() {
       const storageStatusText = storageDiag.local
         ? 'LocalStorage + IDB (постоянное ✓)'
@@ -6695,6 +6733,18 @@
               </div>
             </div>
           `}
+
+          ${!isPwaStandalone() ? `
+            <div class="bg-[#161616] border border-[#2E2E2E] rounded-2xl p-3 space-y-2">
+              <div class="text-xs font-extrabold text-white">📲 Установить как приложение</div>
+              <div class="text-[11px] text-[#9A9A9A] leading-relaxed">
+                ${isIOSDevice()
+                  ? 'В Safari нажми «Поделиться» → «На экран «Домой»». Игра откроется без адресной строки.'
+                  : 'Открой меню браузера и выбери «Установить приложение» или «Добавить на главный экран».'}
+              </div>
+              <button onclick="installPwaApp()" class="w-full py-2.5 rounded-xl btn-primary text-xs font-extrabold">Установить приложение</button>
+            </div>
+          ` : ''}
 
           <!-- Раздел Промокоды -->
           <div class="bg-[#161616] border border-[#2E2E2E] rounded-2xl p-3 space-y-2">
@@ -7610,6 +7660,12 @@
       window.addEventListener('pagehide', () => { saveGame(true); syncProgressToServer(); });
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'hidden') { saveGame(true); syncProgressToServer(); }
+      });
+    }
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
       });
     }
 
