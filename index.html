@@ -6681,6 +6681,38 @@
       return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     }
 
+    async function updateGameApp() {
+      showToast('Сохраняю прогресс…', '💾');
+      saveGame(true);
+      if (authToken && authUser) {
+        try {
+          await Promise.race([
+            syncProgressToServer(true),
+            new Promise(resolve => setTimeout(resolve, 2500))
+          ]);
+        } catch (e) {}
+      }
+
+      try {
+        if ('serviceWorker' in navigator) {
+          const reg = await navigator.serviceWorker.getRegistration();
+          if (reg) {
+            await reg.update();
+            if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+          }
+        }
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map(key => caches.delete(key)));
+        }
+      } catch (e) {}
+
+      showToast('Обновляю игру…', '🔄');
+      const url = new URL(location.href);
+      url.searchParams.set('update', String(Date.now()));
+      location.replace(url.toString());
+    }
+
     async function installPwaApp() {
       if (deferredPwaPrompt) {
         deferredPwaPrompt.prompt();
@@ -6830,6 +6862,9 @@
           </button>
           <button onclick="saveGame(false); syncProgressToServer();" class="w-full py-3 rounded-xl btn-gray font-extrabold text-xs">
             💾 Сохранить прогресс вручную
+          </button>
+          <button onclick="updateGameApp()" class="w-full py-3 rounded-xl btn-soft font-extrabold text-xs">
+            🔄 Проверить обновления
           </button>
 
           ${authUser ? `
