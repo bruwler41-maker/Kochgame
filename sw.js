@@ -1,8 +1,8 @@
-const CACHE = 'kochgame-shell-v2';
+const CACHE = 'kochgame-shell-v3';
 const SHELL = [
   '/',
   '/index.html',
-  '/manifest.webmanifest',
+  '/manifest.webmanifest?v=3',
   '/icons/kochgame-192.png',
   '/icons/kochgame-512.png',
   '/icons/kochgame-apple-touch.png'
@@ -47,6 +47,21 @@ self.addEventListener('fetch', event => {
           return response;
         })
         .catch(() => caches.match('/index.html').then(cached => cached || caches.match('/')))
+    );
+    return;
+  }
+
+  if (url.pathname === '/manifest.webmanifest') {
+    event.respondWith(
+      fetch(request)
+        .then(response => {
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE).then(cache => cache.put(request, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match(request))
     );
     return;
   }
