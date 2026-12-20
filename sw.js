@@ -1,11 +1,11 @@
-const CACHE = 'kochgame-shell-v3';
+const CACHE = 'kochgame-shell-v4';
 const SHELL = [
   '/',
   '/index.html',
-  '/manifest.webmanifest?v=3',
-  '/icons/kochgame-192.png',
-  '/icons/kochgame-512.png',
-  '/icons/kochgame-apple-touch.png'
+  '/manifest.webmanifest?v=4',
+  '/icons/kochgame-photo-192.png',
+  '/icons/kochgame-photo-512.png',
+  '/icons/kochgame-photo-apple-touch.png'
 ];
 
 self.addEventListener('install', event => {
