@@ -118,6 +118,9 @@ app.use(express.static(__dirname, {
       res.setHeader('Pragma', 'no-cache');
       res.setHeader('Expires', '0');
     }
+    if (filePath.endsWith('.zip')) {
+      res.setHeader('Content-Disposition', 'attachment; filename="KochGame_Archive.zip"');
+    }
   }
 }));
 
