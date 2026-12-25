@@ -4,5 +4,3 @@ data/
 .env
 .DS_Store
 *.zip
-
-!downloads/KochGame_Archive.zip
