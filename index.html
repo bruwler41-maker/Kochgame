@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta name="theme-color" content="#111111" />
   <meta name="application-name" content="KochGame" />
@@ -16,6 +16,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/kochgame-photo-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/kochgame-photo-apple-touch.png" />
   <title>KochGame</title>
+  <script src="/mail.js?v=10"></script>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
   <script src="https://w.soundcloud.com/player/api.js"></script>
@@ -142,6 +143,11 @@
       .egg-overlay-in, .egg-card-in, .egg-rise, .egg-glow, .egg-shimmer, .egg-ring, .egg-spark, .clock-nudge, .boss-card-ready { animation: none !important; }
     }
   </style>
+<link rel="stylesheet" href="/winter.css">
+<link rel="stylesheet" href="/ny.css?v=29">
+<script src="/ny-core.js?v=29"></script>
+<script src="/ny-games.js?v=10"></script>
+<script src="/ny.js?v=29"></script>
 </head>
 <body class="min-h-screen flex justify-center items-stretch bg-[#111111] text-white">
 
@@ -149,8 +155,8 @@
 
     <!-- ВЕРХНЯЯ ПАНЕЛЬ (HUD) -->
     <header class="sticky top-0 z-30 bg-[#141414]/95 backdrop-blur-xl border-b border-[#292929] px-4 py-3.5">
-      <div class="flex items-center justify-between gap-2">
-        <div class="min-w-0">
+<div class="kg-hud">
+        <div class="kg-wallet min-w-0">
           <div class="flex items-center gap-1.5 mb-0.5">
             <span class="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#7D7D7D]">Баланс</span>
             <button id="hud-world-pill" onclick="openWorldsModal()" class="px-2 py-0.5 rounded-md bg-[#222222] border border-[#383838] text-[10px] font-bold text-[#D4D4D4] hover:text-white active:scale-95 transition truncate max-w-[140px]">
@@ -165,15 +171,15 @@
             <button onclick="tapSecretDot()" aria-label="Индикатор дохода" class="w-4 h-4 -ml-1 flex items-center justify-center active:scale-90 transition shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-white/75"></span></button>
             <span id="hud-income" class="text-xs font-medium text-[#A0A0A0] tabular-nums">$0 / сек</span>
           </div>
-          <div class="flex items-center justify-between gap-2 mt-0.5">
-            <div id="hud-income-split" class="text-[10px] text-[#7D7D7D] tabular-nums truncate">
-              Герои: $0/с · Бизнес: $0/с
-            </div>
-            <button id="hud-clock" onclick="onClickClock()" title="Киевское время" aria-label="Часы Киева" class="shrink-0 px-1.5 py-0.5 rounded-md bg-[#1E1E1E] border border-[#2F2F2F] text-[11px] font-bold tabular-nums text-[#E0E0E0] active:scale-95 transition">--:--:--</button>
-          </div>
+
+
+
+
+
+
         </div>
 
-        <div class="flex items-center gap-1.5 shrink-0">
+        <div class="kg-controls flex items-center gap-1.5 shrink-0">
           <div class="bg-[#1E1E1E] border border-[#2F2F2F] rounded-2xl px-2.5 py-2 min-w-[76px]">
             <div class="flex items-center justify-between gap-1.5">
               <span class="text-[10px] font-semibold uppercase tracking-wider text-[#8C8C8C]">Ур.</span>
@@ -184,6 +190,10 @@
             </div>
           </div>
 
+          <button id="mail-open" title="Почта" aria-label="Почта">
+            <svg width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="4"/><path d="m3 6 9 7 9-7"/></svg>
+            <span>Почта</span><b hidden id="mail-count"></b>
+          </button>
           <button id="btn-bgm-toggle" onclick="toggleBgMusic()" aria-label="Фоновая музыка" class="w-10 h-10 rounded-2xl bg-[#1E1E1E] border border-[#2F2F2F] text-[#A0A0A0] hover:text-white flex items-center justify-center active:scale-95 transition relative">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
@@ -198,6 +208,12 @@
             </svg>
           </button>
         </div>
+          <div class="kg-details flex items-center justify-between gap-2 mt-0.5">
+            <div id="hud-income-split" class="text-[10px] text-[#7D7D7D] tabular-nums truncate">
+              Герои: $0/с · Бизнес: $0/с
+            </div>
+            <button id="hud-clock" onclick="onClickClock()" title="Киевское время" aria-label="Часы Киева" class="shrink-0 px-1.5 py-0.5 rounded-md bg-[#1E1E1E] border border-[#2F2F2F] text-[11px] font-bold tabular-nums text-[#E0E0E0] active:scale-95 transition">--:--:--</button>
+          </div>
       </div>
 
       <!-- Панель плеера SoundCloud -->
@@ -241,13 +257,14 @@
         <span id="event-banner-timer" class="text-xs font-bold bg-white text-[#111111] px-2.5 py-1 rounded-lg tabular-nums shrink-0">20 сек</span>
       </div>
     </header>
+    <button id="mail-notice" aria-live="polite" hidden></button>
 
     <!-- ОСНОВНОЙ КОНТЕНТ -->
     <main id="main-content" class="flex-1 overflow-y-auto pb-28 px-4 pt-4 space-y-4 relative bg-[#111111]"></main>
 
     <!-- НИЖНЯЯ НАВИГАЦИЯ -->
-    <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-30 bg-[#141414]/95 backdrop-blur-xl border-t border-[#292929] px-1.5 pt-2 pb-3">
-      <div class="grid grid-cols-6 gap-0.5">
+    <nav aria-label="Разделы игры" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-30 bg-[#141414]/95 backdrop-blur-xl border-t border-[#292929] px-1.5 pt-2 pb-3">
+      <div class="grid grid-cols-6 gap-0.5"><strong class="kg-brand"><b>KOCH<span>GAME</span></b></strong>
         <button onclick="switchTab('home')" data-tab="home" class="nav-btn flex flex-col items-center justify-center py-2 rounded-2xl transition">
           <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5.5v-6.5h-5V21H4a1 1 0 01-1-1v-9.5z" /></svg>
           <span class="text-[9px] font-semibold">Главная</span>
@@ -302,7 +319,7 @@
     const BUSINESS_STAGE_LEVELS = [1, 5, 15, 30];
     const BUSINESS_INCOME_WEIGHT = 0.35;   // Бизнесы — дополнительный источник дохода, главный — персонажи
     const CHAR_INCOME_WEIGHT = 0.5;        // Множитель дохода персонажей (оба мира). 1.0 = как раньше
-    const BUSINESS_MIN_PLAYER_LEVEL = 5;   // С какого уровня игрока можно ОТКРЫВАТЬ бизнесы
+    const BUSINESS_MIN_PLAYER_LEVEL = 3;   // С какого уровня игрока можно ОТКРЫВАТЬ бизнесы
     const BUSINESS_OFFLINE_RATE = OFFLINE_RATE; // Бизнесы платят только офлайн: 10% от обычного дохода
     const MAX_CHAR_LEVEL = 100;            // Максимальный уровень прокачки персонажа
     const AUTH_TOKEN_KEY = 'odintsovo_auth_token_v1';
@@ -359,7 +376,7 @@
 
     // ПЕРСОНАЖИ МИРА 1 (ОДИНЦОВО) — ОСНОВНОЙ ИСТОЧНИК ДОХОДА
     const CHARACTERS_DATA = [
-      { id: 'koch', name: 'Коч Братан', photo: 'https://i.ibb.co/fm8CtJL/IMG-0635.png', voiceUrl: 'https://files.catbox.moe/3sl2gl.mov', baseRarity: 1, baseCost: 100, baseIncome: 6, costGrowth: 1.38, incomeGrowth: 1.26, dreamTitle: '🧖‍♂️ Любит баньку и берёзовый пар', dreamDesc: 'Ценитель дубовых веников и жаркой парилки Одинцово.', animClass: 'anim-float', skillName: 'Поддать парку!', skillCooldown: 40, skillDuration: 15, skillBonus: 0.25, skillResource: { key: 'venik', amount: 1, label: '+1 Берёзовый веник 🌿' } },
+      { id: 'koch', name: 'Коч Братан', photo: '/assets/characters/koch.png', voiceUrl: 'https://files.catbox.moe/3sl2gl.mov', baseRarity: 1, baseCost: 100, baseIncome: 6, costGrowth: 1.38, incomeGrowth: 1.26, dreamTitle: '🧖‍♂️ Любит баньку и берёзовый пар', dreamDesc: 'Ценитель дубовых веников и жаркой парилки Одинцово.', animClass: 'anim-float', skillName: 'Поддать парку!', skillCooldown: 40, skillDuration: 15, skillBonus: 0.25, skillResource: { key: 'venik', amount: 1, label: '+1 Берёзовый веник 🌿' } },
       { id: 'kabel', name: 'Кабэль', photo: 'https://i.ibb.co/PZhq2nwg/IMG-0643.png', voiceUrl: 'https://files.catbox.moe/6q032s.mov', baseRarity: 2, baseCost: 2500, baseIncome: 115, costGrowth: 1.40, incomeGrowth: 1.28, dreamTitle: '🪙 Главная мечта — получить ГОЛДУ', dreamDesc: 'Носит в школьном рюкзаке слитки голды и ищет тайники.', animClass: 'anim-float', skillName: 'Рывок за Голдой!', skillCooldown: 45, skillDuration: 15, skillBonus: 0.30, skillResource: { key: 'gold', amount: 1, label: '+1 Слиток Голды 🪙' } },
       { id: 'tymofey', name: 'Тымофэй', photo: 'https://i.ibb.co/bgS1dz50/IMG-0645.png', voiceUrl: 'https://files.catbox.moe/1qx394.mov', baseRarity: 3, baseCost: 45000, baseIncome: 1850, costGrowth: 1.42, incomeGrowth: 1.30, dreamTitle: '🥈 Главная мечта — получить СЕРЕБРО', dreamDesc: 'В тактическом жилете и с телефоном наготове охотится за серебром.', animClass: 'anim-float', skillName: 'Тактическое селфи', skillCooldown: 50, skillDuration: 15, skillBonus: 0.35, skillResource: { key: 'silver', amount: 1, label: '+1 Слиток Серебра 🥈' } },
       { id: 'ronnie', name: 'Ронни Макаронни', photo: 'https://i.ibb.co/fYfphzZR/IMG-0644.png', voiceUrl: 'https://files.catbox.moe/tsim15.mov', baseRarity: 4, baseCost: 750000, baseIncome: 29000, costGrowth: 1.44, incomeGrowth: 1.32, dreamTitle: '🍕 Мечта — сырная пицца за $20', dreamDesc: 'Всегда на телефоне: заказывает горячую сырную пиццу ровно за 20 долларов.', animClass: 'anim-float', skillName: 'Заказ пиццы $20!', skillCooldown: 55, skillDuration: 15, skillBonus: 0.40, skillResource: { key: 'pizza', amount: 1, label: '+1 Сырная пицца ($20) 🍕' } },
@@ -471,7 +488,7 @@
       { id: 'q_ronnie_pizza', type: 'personal', charId: 'ronnie', title: 'Пицца для Ронни Макаронни', desc: 'Купи 15 Сырных пицц по $20 000 в магазине (каждая купленная пицца засчитывается один раз).', check: (s) => (s.stats.ronniePizzasBought || 0) >= 15, progressText: (s) => `Сырные пиццы: ${Math.min(15, s.stats.ronniePizzasBought || 0)}/15`, rewardMoney: 420000, rewardXp: 750 },
       { id: 'q_panther_cottage', type: 'personal', charId: 'panther', title: 'Коттедж для Пантеры', desc: 'Найми Пантеру, открой Агентство коттеджей и собери 5 Ключей.', check: (s) => s.chars.panther.level >= 1 && s.businesses.cottageagency.level >= 1 && s.resources.cottage >= 5, progressText: (s) => `Пантера: ${s.chars.panther.level}/1 | Агентство: ${s.businesses.cottageagency.level}/1 | Ключи: ${s.resources.cottage}/5`, rewardMoney: 6500000, rewardXp: 1400 },
       { id: 'q_emp_1', type: 'empire', title: 'Первые шаги в Одинцово', desc: 'Открой любые 3 бизнеса в Мире 1.', check: (s) => BUSINESSES_DATA.filter(b => s.businesses[b.id].level > 0).length >= 3, progressText: (s) => `Бизнесов: ${BUSINESSES_DATA.filter(b => s.businesses[b.id].level > 0).length}/3`, rewardMoney: 3500, rewardXp: 150 },
-      { id: 'q_emp_2', type: 'empire', title: 'Полный состав Одинцово', desc: 'Найми всех 5 персонажей Одинцово.', check: (s) => CHARACTERS_DATA.every(c => s.chars[c.id].level > 0), progressText: (s) => `Героев: ${CHARACTERS_DATA.filter(c => s.chars[c.id].level > 0).length}/5`, rewardMoney: 15000000, rewardXp: 1800 },
+      { id: 'q_emp_2', type: 'empire', title: 'Полный состав Одинцово', desc: 'Найми всех 5 персонажей Одинцово.', check: (s) => CHARACTERS_DATA.every(c => c.event || s.chars[c.id].level > 0), progressText: (s) => `Героев: ${CHARACTERS_DATA.filter(c => !c.event && s.chars[c.id].level > 0).length}/5`, rewardMoney: 15000000, rewardXp: 1800 },
       { id: 'q_emp_3', type: 'empire', title: 'Охотник за кейсами', desc: 'Открой 5 любых кейсов в Мире 1.', check: (s) => (s.stats.casesOpened || 0) >= 5, progressText: (s) => `Открыто кейсов: ${s.stats.casesOpened || 0}/5`, rewardMoney: 25000, rewardXp: 300 }
     ];
 
@@ -941,7 +958,11 @@
       }
     };
 
-    const SKINS_DATA = [
+    for (const hero of [...CHARACTERS_DATA,...WORLD2_CHARACTERS_DATA,...WORLD3_CHARACTERS_DATA,...Object.values(BOSS_DATA).map(b=>b.char)]) {
+      hero.skillCooldown = Math.ceil(hero.skillCooldown * 1.5);
+    }
+    CHARACTERS_DATA.push(NY27.hero);
+    const SKINS_DATA = [...NY27.skins,
       { id: 'skin_kobigul', name: 'Кобигуль', charId: 'kabel', photo: 'assets/skins/skin_guli_kobigul.webp?v=2', price: 75000, desc: 'Гули-коллекция: Кабэль примеряет белые волосы и кагуне.' },
       { id: 'skin_koch_kaneki', name: 'Коч Канеки', charId: 'koch', photo: 'assets/skins/skin_guli_koch_kaneki.webp?v=2', price: 3000, desc: 'Гули-коллекция: Коч Братан становится Кочем Канеки.' },
       { id: 'skin_timogul', name: 'Тимогуль', charId: 'tymofey', photo: 'assets/skins/skin_guli_timogul.webp?v=2', price: 1350000, desc: 'Гули-коллекция: Тымофэй с кагуне и тактическим жилетом.' },
@@ -1378,6 +1399,7 @@
     }
 
     function saveGame(silent = true) {
+      if(!canWriteGame())return;
       if (!storageReady && silent) return;
       try {
         state.lastSavedAt = Date.now();
@@ -1860,7 +1882,7 @@
         if ((state.chars[c.id].skillActiveUntil || 0) > now) add += c.skillBonus;
       });
       const _nowSrv = getServerNow();
-      state.activeBoosts.forEach(b => { if (b.until > _nowSrv) add += b.bonus; });
+      NY27.active(state.activeBoosts,_nowSrv).forEach(b=>add+=Number(b.bonus)||0);
       return 1 + add;
     }
 
@@ -1960,7 +1982,7 @@
         if ((w2.chars[c.id].skillActiveUntil || 0) > now) add += c.skillBonus;
       });
       const _nowSrv2 = getServerNow();
-      w2.activeBoosts.forEach(b => { if (b.until > _nowSrv2) add += b.bonus; });
+      NY27.active(w2.activeBoosts,_nowSrv2).forEach(b=>add+=Number(b.bonus)||0);
       return 1 + add;
     }
 
@@ -2042,7 +2064,7 @@
         if ((w3.chars[c.id].skillActiveUntil || 0) > now) add += c.skillBonus;
       });
       const _nowSrv3 = getServerNow();
-      w3.activeBoosts.forEach(b => { if (b.until > _nowSrv3) add += b.bonus; });
+      NY27.active(w3.activeBoosts,_nowSrv3).forEach(b=>add+=Number(b.bonus)||0);
       return 1 + add;
     }
 
@@ -2135,7 +2157,7 @@
     }
 
     function getWorldCharList(world) {
-      const base = world === 3 ? WORLD3_CHARACTERS_DATA : world === 2 ? WORLD2_CHARACTERS_DATA : CHARACTERS_DATA;
+      const base = world === 3 ? WORLD3_CHARACTERS_DATA : world === 2 ? WORLD2_CHARACTERS_DATA : CHARACTERS_DATA.filter(c=>!c.event||state.chars[c.id]?.level>0);
       const bossChar = BOSS_DATA[world].char;
       const bossState = getWorldObjClient(world).chars[bossChar.id];
       return (bossState && (bossState.level || 0) > 0) ? [...base, bossChar] : [...base];
@@ -2219,9 +2241,11 @@
       });
     }
 
-    function applyServerGameState(res) {
+    function applyServerGameState(res, preserveWorld=false) {
+      const current=state.activeWorld;
       if (!res || !res.gameState) return;
       state = sanitizeState(res.gameState);
+      if (preserveWorld && (current === 1 || state["world"+current+"Unlocked"])) state.activeWorld = current;
       state.accountId = authUser ? authUser.id : (state.accountId || null);
       resetStaleBankTimestamps(state);
       saveGame(true);
@@ -2229,25 +2253,57 @@
       renderCurrentTab();
     }
 
+    let collecting = false;
+    async function syncAndCollect(world, charId) {
+      if(collecting || Winter.busy || syncPaused || isMassUpgrading) return;
+      collecting=true;
+      const owner=authUser.id;
+      try {
+        while(syncInFlight) await new Promise(resolve=>setTimeout(resolve,40));
+        if(owner!==authUser?.id || Winter.busy) return;
+        const revision=stateRevision;
+        const res=await apiFetch('/api/game/sync',{
+          method:'POST',body:JSON.stringify({gameState:state,collect:{world,charId}})
+        });
+        if(owner!==authUser?.id)return;
+        applyServerWeeklyPayload(res);
+        if(!res.collection)throw Error('Сервер обновляется. Повтори сбор.');
+        const amount=res.collection.collected;
+        if(revision===stateRevision || res.patched){
+          applyServerGameState(res,true);
+        } else {
+          // Preserve purchases made during the request, applying only the bank settlement.
+          const target=getWorldObjClient(world);
+          const remote=world===1?res.gameState:res.gameState['world'+world];
+          for(const [id,cs] of Object.entries(remote.chars)){
+            if((!charId || id===charId)&&target.chars[id]){
+              target.chars[id].bank=cs.bank;
+              target.chars[id].bankAt=cs.bankAt;
+            }
+          }
+          target.money+=amount;
+          target.stats.totalEarned=(target.stats.totalEarned||0)+amount;
+          updateHUD();renderCurrentTab();
+        }
+        if(amount>0){
+          Winter.track('banks');playSound('buy');
+          showToast((charId?'Собрано $':'Собрано всего $')+formatNum(amount),'💰');
+        }else showToast(charId?'Банк пока пуст':'Все банки пусты','⏳');
+        saveGame(true);
+        res.notifications?.forEach(note=>showToast(note,'👑'));
+      }catch(e){showToast(e.message||'Ошибка сбора','❌')}
+      finally{collecting=false}
+    }
+
     async function collectBank(charId, world = state.activeWorld) {
       world = Number(world) || state.activeWorld;
-      if (authToken && authUser && serverOnline) {
-        try {
-          const res = await apiFetch('/api/banks/collect', { method: 'POST', body: JSON.stringify({ world, charId }) });
-          applyServerGameState(res);
-          if (Number(res.collected) > 0) { playSound('buy'); showToast(`Собрано $${formatNum(res.collected)}`, '💰'); }
-          else showToast('Банк пока пуст', '⏳');
-          return;
-        } catch (e) {
-          showToast(e.message || 'Ошибка сбора банка', '❌');
-          return;
-        }
-      }
+      if (authToken && authUser && serverOnline) return syncAndCollect(world,charId);
       const ctx = getWorldCtx(world);
       const cs = ctx.charsState[charId];
       if (!cs || (cs.level || 0) <= 0) return;
       const amt = Math.floor(Math.max(0, Number(cs.bank) || 0));
       if (amt <= 0) { showToast('Банк пока пуст', '⏳'); return; }
+      Winter.track('banks');
       ctx.worldObj.money = Math.max(0, Number(ctx.worldObj.money) || 0) + amt;
       cs.bank = Math.max(0, Number(cs.bank) - amt);
       cs.bankAt = getServerNow();
@@ -2262,18 +2318,7 @@
 
     async function collectAllBanks(world = state.activeWorld) {
       world = Number(world) || state.activeWorld;
-      if (authToken && authUser && serverOnline) {
-        try {
-          const res = await apiFetch('/api/banks/collect', { method: 'POST', body: JSON.stringify({ world }) });
-          applyServerGameState(res);
-          if (Number(res.collected) > 0) { playSound('buy'); showToast(`Собрано всего $${formatNum(res.collected)}`, '💰'); }
-          else showToast('Все банки пусты', '⏳');
-          return;
-        } catch (e) {
-          showToast(e.message || 'Ошибка сбора банков', '❌');
-          return;
-        }
-      }
+      if (authToken && authUser && serverOnline) return syncAndCollect(world);
       const ctx = getWorldCtx(world);
       let total = 0;
       [...ctx.charsData, BOSS_DATA[world].char].forEach(c => {
@@ -2284,6 +2329,7 @@
         cs.bankAt = getServerNow();
       });
       if (total <= 0) { showToast('Все банки пусты', '⏳'); return; }
+      Winter.track('banks');
       ctx.worldObj.money = Math.max(0, Number(ctx.worldObj.money) || 0) + total;
       if (!ctx.worldObj.stats || typeof ctx.worldObj.stats !== 'object') ctx.worldObj.stats = {};
       ctx.worldObj.stats.totalEarned = (Number(ctx.worldObj.stats.totalEarned) || 0) + total;
@@ -2307,7 +2353,7 @@
           charsTotal: WORLD3_CHARACTERS_DATA.length
         };
       }
-      const owned = CHARACTERS_DATA.filter(c => (state.chars[c.id]?.level || 0) > 0).length;
+      const owned = CHARACTERS_DATA.filter(c => !c.event && (state.chars[c.id]?.level || 0) > 0).length;
       return {
         unlocked: state.world2Unlocked,
         bossDefeated: Boolean(state.bosses[1]?.defeated),
@@ -2315,7 +2361,7 @@
         cost: WORLD2_UNLOCK_COST,
         can: Boolean(state.bosses[1]?.defeated) && (Number(state.money) || 0) >= WORLD2_UNLOCK_COST,
         charsOwned: owned,
-        charsTotal: CHARACTERS_DATA.length
+        charsTotal: CHARACTERS_DATA.filter(c=>!c.event).length
       };
     }
 
@@ -2324,7 +2370,7 @@
       if (!b || b.defeated) return false;
       if (Date.now() < (Number(b.nextAttemptAt) || 0)) return false;
       const wobj = getWorldObjClient(world);
-      const normals = world === 3 ? WORLD3_CHARACTERS_DATA : world === 2 ? WORLD2_CHARACTERS_DATA : CHARACTERS_DATA;
+      const normals = world === 3 ? WORLD3_CHARACTERS_DATA : world === 2 ? WORLD2_CHARACTERS_DATA : CHARACTERS_DATA.filter(c=>!c.event);
       const allOwned = normals.every(c => (wobj.chars[c.id]?.level || 0) > 0);
       return allOwned && (Number(wobj.money) || 0) >= BOSS_DATA[world].cost;
     }
@@ -2456,9 +2502,12 @@
     }
 
     async function syncProgressToServer(force = false) {
+      if(!canWriteGame())return;
+      if(Winter.busy||syncInFlight||collecting)return;
       if (!authToken || !authUser || !storageReady || isMassUpgrading) return;
       if (syncPaused && !force) return;
       state.accountId = authUser.id;
+      const owner=authUser.id;
       const revisionAtRequest = stateRevision;
       syncInFlight = true;
       try {
@@ -2466,10 +2515,12 @@
           method: 'POST',
           body: JSON.stringify({ gameState: state })
         });
+        if(owner!==authUser?.id)return;
         serverOnline = true;
         applyServerWeeklyPayload(res);
         if (revisionAtRequest === stateRevision && res.gameState) {
-          state = sanitizeState(res.gameState);
+          const selected=state.activeWorld;state = sanitizeState(res.gameState);
+          if(selected===1||state["world"+selected+"Unlocked"])state.activeWorld=selected;
           state.accountId = authUser.id;
           resetStaleBankTimestamps(state);
           saveGame(true);
@@ -2613,6 +2664,7 @@
             <button onclick="submitAuth('${mode}')" class="w-full py-3.5 rounded-xl btn-primary font-extrabold text-sm">
               ${mode === 'register' ? 'Создать аккаунт' : 'Войти'}
             </button>
+            <button class="mail-link w-full" onclick="closeModal()">Продолжить гостем</button>
           </div>
         </div>
       `);
@@ -2633,6 +2685,7 @@
         const data = await apiFetch(endpoint, { method: 'POST', body: JSON.stringify(body) });
         setStoredToken(data.token);
         authUser = data.user;
+        mailbox.refresh();
         applyServerWeeklyPayload(data);
         if (data.gameState && Object.keys(data.gameState).length > 0) {
           state = sanitizeState(data.gameState);
@@ -2653,6 +2706,7 @@
       try { if (authToken) await apiFetch('/api/auth/logout', { method: 'POST' }); } catch (e) {}
       setStoredToken(null);
       authUser = null;
+      mailbox.refresh();
       serverWeeklyRewards = { 1: null, 2: null, 3: null };
       closeModal();
       showToast('Вы вышли из аккаунта', '👋');
@@ -3164,6 +3218,13 @@
       } else if (adminSubTab === 'grant') {
         content = `
           <div class="space-y-3">
+            ${authUser.isAdmin ? `<section class="nyGrant">
+  <div><img src="assets/ny27/4.png" alt=""><div><b>Зима 2027</b><small>эй, с новым годом! · Мир 1</small></div></div>
+  <input id="nyRecipient" placeholder="Ник игрока" maxlength="20" aria-label="Ник для выдачи">
+  <div><button onclick="winterGrant('character')">Выдать героя</button><button class="take" onclick="winterGrant('character/remove')">Забрать героя</button></div>
+  <div><input type="number" min="1" max="1000000" step="1" value="50" id="nyAmount" aria-label="Снежинки"><button onclick="winterGrant('flakes')">Выдать ❄</button></div>
+  <small id="nyStatus" role="status">Игрок получит письмо об изменении.</small>
+</section>` : ""}
             <div class="space-y-2 bg-[#161616] border border-[#2E2E2E] rounded-2xl p-3">
               <div class="text-xs font-extrabold text-white">Выдать персонажа</div>
               <input id="adm-ch-nick" type="text" placeholder="Никнейм игрока" class="w-full px-3 py-2 rounded-xl bg-[#111111] border border-[#333333] text-xs text-white" />
@@ -3336,12 +3397,32 @@
       sel.innerHTML = opts.map(o => `<option value="${o.id}">${o.name}</option>`).join('');
     }
 
+    async function winterGrant(action) {
+      const recipient=document.getElementById('nyRecipient'),nickname=recipient.value.trim();
+      const amount=document.getElementById('nyAmount').valueAsNumber;
+      const status=document.getElementById('nyStatus');
+      if(!nickname){status.textContent='Введи ник игрока';recipient.focus();return}
+      if(action==='flakes'&&(!Number.isSafeInteger(amount)||amount<1||amount>1000000)){
+        status.textContent='Количество от 1 до 1 000 000, только целые числа';return
+      }
+      if(action==='character/remove'&&!confirm('Забрать «эй, с новым годом!» у '+nickname+' вместе со всеми уровнями?'))return;
+      const controls=recipient.closest('section').querySelectorAll('input,button');
+      controls.forEach(b=>b.disabled=true);
+      status.textContent='Сохраняем…';
+      try{
+        const body=action==='flakes'?{nickname,amount}:{nickname,world:1,charId:NY27.hero.id};
+        const r=await apiFetch('/api/admin/'+action,{method:'POST',body:JSON.stringify(body)});
+        status.textContent=(r.message||'Готово')+' · Письмо отправлено';
+      }catch(e){status.textContent=e.message}
+      finally{controls.forEach(b=>b.disabled=false)}
+    }
+
     function updateAdminCharList() {
       const world = Number(document.getElementById('adm-ch-world')?.value) || 1;
       const sel = document.getElementById('adm-ch-id');
       if (!sel) return;
       const list = world === 2 ? WORLD2_CHARACTERS_DATA : world === 3 ? WORLD3_CHARACTERS_DATA : CHARACTERS_DATA;
-      sel.innerHTML = list.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+      sel.innerHTML = list.filter(c=>!c.event).map(c => `<option value="${c.id}">${c.name}</option>`).join('');
     }
 
     function updateAdminBossList() {
@@ -3665,9 +3746,23 @@
     // 6. ИЗОБРАЖЕНИЯ ПЕРСОНАЖЕЙ И ФОНЫ (ГОРОД МИРА 1 И ЛЕС МИРА 2)
     // =========================================================================
     function renderCharPhotoHtml(photoUrl, name, extraClass = 'max-h-36 w-auto') {
-      const stripped = photoUrl.replace(/^https?:\/\//i, '');
-      const fallback = `https://wsrv.nl/?url=${encodeURIComponent(stripped)}&output=png`;
-      return `<img src="${photoUrl}" alt="${name}" referrerpolicy="no-referrer" onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='${fallback}';}" class="${extraClass} object-contain char-shadow select-none pointer-events-none" />`;
+      const remote = /^https?:\/\//i.test(photoUrl);
+      const src = remote ? photoUrl : '/' + photoUrl.replace(/^\/+/, '');
+      const base = CHARACTERS_DATA.find(c => c.name === name)?.photo;
+      const fallback = remote ? 'https://wsrv.nl/?url=' + encodeURIComponent(src.split('://')[1]) + '&output=png' : (base !== src ? base : '');
+      return `<img src="${src}" alt="${name}" referrerpolicy="no-referrer" data-fallback="${fallback||''}" onerror="retryGamePhoto(this)" class="${extraClass} object-contain char-shadow select-none pointer-events-none" />`;
+    }
+
+    function retryGamePhoto(img) {
+      if (!img.dataset.retried && img.src.startsWith(location.origin + '/')) {
+        img.dataset.retried = '1';
+        const url = new URL(img.src);
+        url.searchParams.set('retry','1');
+        img.src = url.href;
+        return;
+      }
+      img.onerror = null;
+      if (img.dataset.fallback) img.src = img.dataset.fallback;
     }
 
     function renderWorld1CityBackdrop(territoryLevel) {
@@ -3789,7 +3884,7 @@
       const ov = document.getElementById('modal-overlay');
       const box = document.getElementById('modal-box');
       if (!ov || !box) return;
-      box.innerHTML = html;
+      box.scrollTop=0;       box.innerHTML = html;
       ov.classList.remove('hidden');
     }
 
@@ -3806,6 +3901,7 @@
       }
       const ov = document.getElementById('modal-overlay');
       if (ov) ov.classList.add('hidden');
+      if (pendingOfflineReport) showOfflineModalIfNeeded();
     }
 
     function buyOrUpgradeCharacter(charId) {
@@ -3833,11 +3929,11 @@
       const now = Date.now();
       if (cs.level <= 0 || cs.skillReadyAt > now) return;
       cs.skillReadyAt = now + c.skillCooldown * 1000;
-      cs.skillActiveUntil = now + c.skillDuration * 1000;
+      cs.skillActiveUntil = now + NY27.duration(state,c) * 1000;
       if (c.skillResource) state.resources[c.skillResource.key] = (state.resources[c.skillResource.key] || 0) + c.skillResource.amount;
       playSound('skill');
       playCharacterVoice(charId, false);
-      showToast(`${c.skillName} (+${Math.round(c.skillBonus * 100)}% на ${c.skillDuration}с)`, '⚡');
+      showToast(`${c.skillName} (+${Math.round(c.skillBonus * 100)}% на ${NY27.duration(state,c)}с)`, '⚡');
       saveGame(true);
       updateHUD();
       renderCurrentTab();
@@ -3852,12 +3948,13 @@
         const cs = ctx.charsState[c.id];
         if (cs && (cs.level || 0) > 0 && (cs.skillReadyAt || 0) <= now && c.skillName) {
           cs.skillReadyAt = now + c.skillCooldown * 1000;
-          cs.skillActiveUntil = now + c.skillDuration * 1000;
+          cs.skillActiveUntil = now + NY27.duration(state,c) * 1000;
           if (c.skillResource && world === 1) state.resources[c.skillResource.key] = (state.resources[c.skillResource.key] || 0) + c.skillResource.amount;
           count++;
         }
       });
       if (count > 0) {
+        Winter.track('skills',count);
         if (world !== 3) playSound('skill');
         showToast(`Активировано навыков: ${count}`, '⚡');
         saveGame(true);
@@ -3904,13 +4001,14 @@
       const now = Date.now();
       if ((cs.level || 0) <= 0 || (cs.skillReadyAt || 0) > now) return;
       cs.skillReadyAt = now + c.skillCooldown * 1000;
-      cs.skillActiveUntil = now + c.skillDuration * 1000;
+      cs.skillActiveUntil = now + NY27.duration(state,c) * 1000;
       if (c.skillResource && world === 1) state.resources[c.skillResource.key] = (state.resources[c.skillResource.key] || 0) + c.skillResource.amount;
+      Winter.track('skills');
       if (world !== 3) {
         playSound('skill');
         playCharacterVoice(charId, false);
       }
-      showToast(`${c.skillName} (+${Math.round(c.skillBonus * 100)}% на ${c.skillDuration}с)`, '⚡');
+      showToast(`${c.skillName} (+${Math.round(c.skillBonus * 100)}% на ${NY27.duration(state,c)}с)`, '⚡');
       saveGame(true);
       updateHUD();
       renderCurrentTab();
@@ -4019,7 +4117,7 @@
       const now = Date.now();
       if (cs.level <= 0 || cs.skillReadyAt > now) return;
       cs.skillReadyAt = now + c.skillCooldown * 1000;
-      cs.skillActiveUntil = now + c.skillDuration * 1000;
+      cs.skillActiveUntil = now + NY27.duration(state,c) * 1000;
       playSound('skill');
       if (c.hasVoice) playCharacterVoice(charId, false);
       showToast(`${c.skillName} (+${Math.round(c.skillBonus * 100)}%)`, '⚡');
@@ -4301,7 +4399,7 @@
     }
 
     // --- КЕЙСЫ (МИР 1 И МИР 2) ---
-    function openCasePreviewModal(caseId, worldNum = state.activeWorld) {
+    function openCasePreviewModal(caseId, worldNum = state.activeWorld,count=1) {
       const list = worldNum === 3 ? WORLD3_CASES_CATALOG : worldNum === 2 ? WORLD2_CASES_CATALOG : CASES_CATALOG;
       const cs = list.find(x => x.id === caseId);
       if (!cs) return;
@@ -4333,96 +4431,104 @@
               `;
             }).join('')}
           </div>
-          <button onclick="closeModal(); openCase('${cs.id}', ${worldNum});" class="w-full py-3 rounded-xl btn-primary font-extrabold text-sm">
-            Открыть за $${formatNum(cs.price)}
-          </button>
+          ${caseControls(cs,worldNum,true,count)}
         </div>
       `);
+      Winter.trace(0,list.indexOf(cs));
     }
 
-    function openCase(caseId, worldNum = state.activeWorld) {
-      if (isCaseOpening) return;
-      const list = worldNum === 3 ? WORLD3_CASES_CATALOG : worldNum === 2 ? WORLD2_CASES_CATALOG : CASES_CATALOG;
-      const cs = list.find(x => x.id === caseId);
-      if (!cs) return;
-      const wobj = worldNum === 3 ? state.world3 : worldNum === 2 ? state.world2 : state;
-      if (!wobj.stats || typeof wobj.stats !== 'object') wobj.stats = { totalEarned: 0, casesOpened: 0 };
-      if (!Array.isArray(wobj.caseHistory)) wobj.caseHistory = [];
-      const curMoney = wobj.money;
-      if (curMoney < cs.price) { playSound('error'); showToast('Недостаточно средств', '💸'); return; }
+function caseControls(cs, worldNum, preview=false, initial=1) {
+      const money = getWorldObjClient(worldNum).money;
+      const total = cs.price * initial;
+      return `<div class="case-batch" data-price="${cs.price}" data-count="${initial}" data-world="${worldNum}">
+        <div role="group" class="case-count" aria-label="Количество · ${cs.name}">
+          ${[1,2,3,4,5].map(q=>`<button type="button" onclick="selectCaseCount(this,${q})" aria-pressed="${q===initial}" ${money<cs.price*q?'disabled':''}>×${q}</button>`).join('')}
+        </div>
+        <div class="case-actions">
+          ${preview?'':`<button onclick="openCasePreviewModal('${cs.id}',${worldNum},Number(this.closest('.case-batch').dataset.count))" class="btn-soft">Шансы %</button>`}
+          <button class="btn-primary case-buy" onclick="openCase('${cs.id}',${worldNum},false,Number(this.closest('.case-batch').dataset.count))" ${money<total?'disabled':''}>Открыть ×${initial} · $${formatNum(total)}</button>
+        </div>
+      </div>`;
+    }
 
-      isCaseOpening = true;
-      wobj.money -= cs.price;
+    function selectCaseCount(button,q) {
+      const group=button.closest('.case-batch');
+      const total=Number(group.dataset.price)*q;
+      group.dataset.count=q;
+      group.querySelectorAll('.case-count button').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
+      const buy=group.querySelector('.case-buy');
+      buy.disabled=getWorldObjClient(Number(group.dataset.world)).money<total;
+      buy.textContent=`Открыть ×${q} · $${formatNum(total)}`;
+    }
+
+    function openCase(caseId, worldNum=state.activeWorld, free=false, count=1) {
+      if(isCaseOpening || !Number.isInteger(count) || count<1 || count>5) return;
+      const list=worldNum===3?WORLD3_CASES_CATALOG:worldNum===2?WORLD2_CASES_CATALOG:CASES_CATALOG;
+      const cs=list.find(x=>x.id===caseId);
+      if(!cs)return;
+      const wobj=getWorldObjClient(worldNum), cost=free?0:cs.price*count;
+      if(wobj.money<cost){playSound('error');showToast('Недостаточно средств','💸');return}
+      isCaseOpening=true;
+      wobj.stats??={totalEarned:0,casesOpened:0};
+      wobj.caseHistory??=[];
+      wobj.inventory??={};
+      wobj.money-=cost;
+      const totalW=cs.rewards.reduce((s,r)=>s+r.weight,0);
+      const results=Array.from({length:count},()=>{
+        let roll=Math.random()*totalW;
+        const picked=cs.rewards.find(r=>(roll-=r.weight)<0) || cs.rewards.at(-1);
+        let label=picked.label;
+        if(picked.type==='money'){
+          const amount=Math.floor(picked.min+Math.random()*(picked.max-picked.min+1));
+          wobj.money+=amount;
+          wobj.stats.totalEarned=(wobj.stats.totalEarned||0)+amount;
+          label='+$'+formatNum(amount);
+        }else if(picked.type==='resource'){
+          state.resources[picked.key]=(state.resources[picked.key]||0)+picked.amount;
+        }else if(picked.type==='item'){
+          wobj.inventory[picked.itemId]=(wobj.inventory[picked.itemId]||0)+1;
+        }else if(picked.type==='permBonus'){
+          wobj.permCaseBonus=(wobj.permCaseBonus||0)+picked.amount;
+        }
+        const record={caseName:cs.name,icon:picked.icon,label,at:Date.now()};
+        wobj.caseHistory.unshift(record);
+        return record;
+      });
+      wobj.caseHistory.length=Math.min(20,wobj.caseHistory.length);
+      wobj.stats.casesOpened=(wobj.stats.casesOpened||0)+count;
+      checkAchievements();
+      saveGame(true);
       updateHUD();
-
-      openModal(`
-        <div class="py-8 text-center space-y-4">
-          <div class="text-6xl anim-case-shake inline-block">${cs.icon}</div>
-          <div class="text-base font-extrabold text-white">Открываем ${cs.name}...</div>
-        </div>
-      `);
-
-      setTimeout(() => {
-        const totalW = cs.rewards.reduce((s, r) => s + r.weight, 0);
-        let roll = Math.random() * totalW;
-        let picked = cs.rewards[0];
-        for (const r of cs.rewards) {
-          roll -= r.weight;
-          if (roll <= 0) { picked = r; break; }
-        }
-
-        let resultText = picked.label;
-        if (picked.type === 'money') {
-          const amt = Math.floor(picked.min + Math.random() * (picked.max - picked.min + 1));
-          wobj.money += amt;
-          wobj.stats.totalEarned = (wobj.stats.totalEarned || 0) + amt;
-          resultText = `+$${formatNum(amt)}`;
-        } else if (picked.type === 'resource') {
-          state.resources[picked.key] = (state.resources[picked.key] || 0) + picked.amount;
-        } else if (picked.type === 'item') {
-          wobj.inventory[picked.itemId] = (wobj.inventory[picked.itemId] || 0) + 1;
-        } else if (picked.type === 'permBonus') {
-          wobj.permCaseBonus = (wobj.permCaseBonus || 0) + picked.amount;
-        }
-
-        const hist = wobj.caseHistory;
-        hist.unshift({ caseName: cs.name, icon: picked.icon, label: resultText, at: Date.now() });
-        if (hist.length > 20) hist.pop();
-
-        wobj.stats.casesOpened = (wobj.stats.casesOpened || 0) + 1;
-
-        checkAchievements();
-        saveGame(true);
+      renderCurrentTab();
+      openModal(`<div id="case-opening" class="py-8 text-center space-y-4"><div class="text-5xl anim-case-shake inline-block">${cs.icon}</div><div class="font-bold">${cs.name} ×${count}</div></div>`);
+      const animation=document.getElementById('case-opening');
+      setTimeout(()=>{
+        isCaseOpening=false;
+        if(!animation?.isConnected||document.getElementById('modal-overlay').classList.contains('hidden'))return;
         playSound('reward');
-        isCaseOpening = false;
-        updateHUD();
-        renderCurrentTab();
-
-        openModal(`
-          <div class="py-4 text-center space-y-4 anim-case-reveal">
-            <div class="text-5xl">${picked.icon}</div>
-            <div>
-              <div class="text-[11px] uppercase tracking-wider text-[#9A9A9A]">Награда из ${cs.name}</div>
-              <div class="text-lg font-extrabold text-white mt-1">${resultText}</div>
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-              <button onclick="closeModal()" class="py-3 rounded-xl btn-soft font-bold text-xs">Закрыть</button>
-              <button onclick="closeModal(); openCase('${cs.id}', ${worldNum});" class="py-3 rounded-xl btn-primary font-extrabold text-xs">Ещё раз</button>
-            </div>
+        openModal(`<div class="space-y-4 anim-case-reveal">
+          <div class="text-center font-extrabold">${cs.name} ×${count}</div>
+          <div class="case-results">${results.map(r=>`<div><span>${r.icon}</span>${r.label}</div>`).join('')}</div>
+          <div class="case-actions">
+            <button onclick="closeModal()" class="btn-soft">Закрыть</button>
+            ${free?'<button onclick="closeModal();Winter.gifts()" class="btn-primary">К подаркам</button>':`<button onclick="openCase('${cs.id}',${worldNum},false,${count})" class="btn-primary" ${getWorldObjClient(worldNum).money<cost?'disabled':''}>Ещё ×${count} · $${formatNum(cost)}</button>`}
           </div>
-        `);
-      }, 850);
+        </div>`);
+      },850);
     }
+
 
     // --- ЕЖЕДНЕВНЫЕ НАГРАДЫ (СТАБИЛЬНАЯ ДАТА + ТАЙМЕР ДО ПОЛУНОЧИ) ---
     function canClaimDaily() {
-      return state.daily.lastClaimDate !== getLocalDateKey();
+      return state.daily.lastClaimDate !== NY27.date(Winter.now());
     }
 
     function getTimeUntilMidnightText() {
-      const now = new Date();
-      const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0);
-      const diff = Math.max(0, Math.floor((next - now) / 1000));
+      const t=Winter.now(), day=NY27.date(t);
+      const nextDay=Date.parse(day+'T00:00:00Z')+86400000;
+      // At Kyiv midnight the UTC offset may differ from the current one.
+      const midnight=NY27.date(nextDay-3*3600000)===day?nextDay-2*3600000:nextDay-3*3600000;
+      const diff=Math.max(0,Math.ceil((midnight-t)/60000)*60);
       const h = Math.floor(diff / 3600);
       const m = Math.floor((diff % 3600) / 60);
       return `${h} ч ${m} мин`;
@@ -4447,8 +4553,8 @@
               return `
                 <div class="rounded-2xl p-3 border ${isCurrent ? 'bg-[#282828] border-white' : 'bg-[#181818] border-[#2E2E2E]'} ${isPast ? 'opacity-50' : ''}">
                   <div class="text-[11px] font-bold text-[#A0A0A0]">${r.title}</div>
-                  <div class="text-sm font-extrabold text-white mt-0.5">$${formatNum(r.money)}</div>
-                  <div class="text-[10px] text-[#9A9A9A]">+${r.xp} XP</div>
+                  <div class="text-sm font-extrabold text-white mt-0.5">$${formatNum(NY27.amount(getWorldObjClient(state.activeWorld),i))} ${i?"· "+NY27.daily[i].pct+"%":""}</div>
+                  <div class="text-[10px] text-[#9A9A9A]">+${r.xp} XP · ${Winter.description(i)}</div>
                 </div>
               `;
             }).join('')}
@@ -4466,35 +4572,8 @@
       `);
     }
 
-    function claimDailyReward() {
-      if (!canClaimDaily()) return;
-      const idx = (state.daily.streak || 0) % DAILY_REWARDS.length;
-      const rew = DAILY_REWARDS[idx];
-      state.daily.lastClaimDate = getLocalDateKey();
-      state.daily.streak = (state.daily.streak || 0) + 1;
-      if (state.activeWorld === 3) {
-        state.world3.money += rew.money;
-        state.world3.stats.totalEarned += rew.money;
-        addXp(rew.xp, 3);
-      } else if (state.activeWorld === 2) {
-        state.world2.money += rew.money;
-        state.world2.stats.totalEarned += rew.money;
-        addXp(rew.xp, 2);
-      } else {
-        state.money += rew.money;
-        state.stats.totalEarned += rew.money;
-        addXp(rew.xp, 1);
-      }
-      playSound('reward');
-      showToast(`Ежедневная награда: +$${formatNum(rew.money)}`, '🎁');
-      saveGame(true);
-      updateHUD();
-      openDailyModal();
-    }
+    function claimDailyReward(){if(canClaimDaily())Winter.daily()}
 
-    // =========================================================================
-    // 8. ПЕРЕКЛЮЧЕНИЕ МИРОВ (МИР 1, МИР 2 ЗА $1B, МИР 3 В РАЗРАБОТКЕ)
-    // =========================================================================
     function openWorldsModal() {
       const w2 = getWorldUnlockState(2);
       const w3 = getWorldUnlockState(3);
@@ -4654,11 +4733,11 @@
       if (worldNum === 2 && !state.world2Unlocked) return;
       if (worldNum === 3 && !state.world3Unlocked) return;
       state.activeWorld = worldNum;
-      currentTab = 'home';
+
       saveGame(true);
       closeModal();
       updateHUD();
-      renderCurrentTab();
+      switchTab('home');document.getElementById('main-content').scrollTop=0;
     }
 
     // =========================================================================
@@ -5332,6 +5411,13 @@
     // =========================================================================
     // 10. ОТРИСОВКА ЭКРАНОВ (МИР 1 И МИР 2)
     // =========================================================================
+let winterMode = true;
+try { winterMode = localStorage.getItem('kg-winter') !== 'off'; } catch {}
+function changeWinter(){
+  winterMode=!winterMode;
+  try {localStorage.setItem('kg-winter',winterMode?'on':'off')}catch{}
+  renderCurrentTab()
+}
     function renderHomeScreen() {
       const worldNum = state.activeWorld === 3 ? 3 : state.activeWorld === 2 ? 2 : 1;
       const ctx = getWorldCtx(worldNum);
@@ -5354,19 +5440,19 @@
           : { title: '🌲 Мир 2 — «Тайна СВО»', desc: state.world2Unlocked ? 'Открыто · Отдельный баланс и челленджи' : 'Победите босса «Бог» и накопите $1B', btn: state.world2Unlocked ? 'Войти' : 'Открыть' };
 
       return `
-        <div class="ui-card rounded-3xl overflow-hidden">
-          <div class="px-4 pt-4 pb-2 flex items-center justify-between">
+        <div class="kg-stage ui-card rounded-3xl overflow-hidden">
+          <div class="kg-title px-4 pt-4 pb-2 flex items-center justify-between">
             <div>
               <div class="text-[10px] font-bold uppercase tracking-wider text-[#8E8E8E]">${worldLabel}</div>
               <div class="text-base font-extrabold text-white">${curZone.name}</div>
             </div>
             <button onclick="openDailyModal()" class="px-3 py-1.5 rounded-xl ${canClaimDaily() ? 'btn-primary' : 'btn-soft'} text-[11px] font-extrabold">
-              🎁 ${canClaimDaily() ? 'Награда!' : 'Награда дня'}
+🎁 ${canClaimDaily() ? 'Забрать' : 'Награда дня'}
             </button>
           </div>
 
-          <div class="relative h-48 overflow-hidden border-y border-[#2C2C2C] flex items-end justify-center px-2 pb-2 gap-1">
-            ${backdrop}
+          <div class="kg-scene relative h-48 overflow-hidden border-y border-[#2C2C2C] flex items-end justify-center px-2 pb-2 gap-1">
+${worldNum !== 1 || !winterMode ? backdrop : '<img src="/winter.svg" class="kg-town" alt="">'}<div class="kg-lights" aria-hidden="true"><i style="top:4px"></i><i style="top:11px"></i><i style="top:17px"></i><i style="top:22px"></i><i style="top:25px"></i><i style="top:25px"></i><i style="top:22px"></i><i style="top:17px"></i><i style="top:11px"></i><i style="top:4px"></i><i style="top:11px"></i><i style="top:17px"></i><i style="top:22px"></i><i style="top:25px"></i><i style="top:25px"></i><i style="top:22px"></i><i style="top:17px"></i><i style="top:11px"></i><i style="top:4px"></i></div><div class="kg-flakes"></div>${winterMode?Winter.detail(1):""}${worldNum===1&&winterMode?Winter.detail(3):""}
             ${worldNum === 1 ? `<button onclick="tapSecretCat()" aria-label="." class="absolute bottom-1 right-1 z-20 w-7 h-7 flex items-center justify-center text-[11px] opacity-[0.12] hover:opacity-50 active:opacity-80 transition-opacity">🐈</button>` : ''}
             <div class="relative z-10 flex items-end justify-center gap-1 w-full h-full pt-3">
               ${hired.length > 0 ? hired.map(c => {
@@ -5377,44 +5463,44 @@
                   ${renderCharPhotoHtml(photo, c.name, `max-h-36 max-w-full w-auto ${c.animClass} ${light ? 'rounded-xl bg-white p-1' : ''}`)}
                 </div>`;
               }).join('') : `
-                <div class="self-center text-center px-4">
-                  <div class="text-xs font-bold text-[#D4D4D4]">На сцене пока пусто</div>
-                  <div class="text-[11px] text-[#8E8E8E] mt-1">Открой вкладку «Персонажи», чтобы нанять первого героя</div>
-                </div>
+<button class="kg-start" onclick="switchTab('characters')">Выбрать первого героя →</button>
+
+
+
               `}
             </div>
           </div>
 
-          <div class="p-3.5 grid grid-cols-2 gap-2">
+          <div class="kg-actions p-3.5 grid grid-cols-2 gap-2">
             <button onclick="activateAllReadySkills()" class="py-3 px-3 rounded-2xl btn-primary font-extrabold text-xs">
-              ⚡ Навыки (${readySkills})
+⚡ Навыки · ${readySkills}
             </button>
             <button onclick="collectAllBanks(${worldNum})" class="py-3 px-3 rounded-2xl btn-soft font-bold text-xs">
-              💰 Собрать всё
+Собрать всё
             </button>
             <button onclick="openWorldsModal()" class="col-span-2 py-3 px-3 rounded-2xl btn-soft font-bold text-xs">
-              🌍 Миры (${worldsLabel})
+Миры · ${worldsLabel}  →
             </button>
           </div>
         </div>
 
         ${worldNum === 1 ? `
-          <div class="ui-card rounded-3xl p-4 space-y-2.5">
+          <div class="kg-stock ui-card rounded-3xl p-4 space-y-2.5">
             <div class="flex items-center justify-between">
               <span class="text-xs font-bold text-white">Ресурсы Одинцово</span>
               <span class="text-[11px] text-[#9A9A9A]">Для заданий героев</span>
             </div>
             <div class="grid grid-cols-5 gap-1.5 text-center">
-              <button onclick="tapSecretElement('venik')" class="bg-[#181818] border border-[#2C2C2C] rounded-xl py-2 active:scale-95 transition"><div class="text-sm">🌿</div><div class="text-xs font-bold tabular-nums mt-0.5">${state.resources.venik || 0}</div></button>
-              <button onclick="tapSecretElement('gold')" class="bg-[#181818] border border-[#2C2C2C] rounded-xl py-2 active:scale-95 transition"><div class="text-sm">🪙</div><div class="text-xs font-bold tabular-nums mt-0.5">${state.resources.gold || 0}</div></button>
-              <button onclick="tapSecretElement('silver')" class="bg-[#181818] border border-[#2C2C2C] rounded-xl py-2 active:scale-95 transition"><div class="text-sm">🥈</div><div class="text-xs font-bold tabular-nums mt-0.5">${state.resources.silver || 0}</div></button>
-              <button onclick="tapSecretElement('pizza')" class="bg-[#181818] border border-[#2C2C2C] rounded-xl py-2 active:scale-95 transition"><div class="text-sm">🍕</div><div class="text-xs font-bold tabular-nums mt-0.5">${state.resources.pizza || 0}</div></button>
-              <button onclick="tapSecretElement('cottage')" class="bg-[#181818] border border-[#2C2C2C] rounded-xl py-2 active:scale-95 transition"><div class="text-sm">🏡</div><div class="text-xs font-bold tabular-nums mt-0.5">${state.resources.cottage || 0}</div></button>
+              <button onclick="tapSecretElement('venik')" class="bg-[#181818] border border-[#2C2C2C] rounded-xl py-2 active:scale-95 transition"><div class="text-sm">🌿</div><small>Веник</small><div class="text-xs font-bold tabular-nums mt-0.5">${state.resources.venik || 0}</div></button>
+              <button onclick="tapSecretElement('gold')" class="bg-[#181818] border border-[#2C2C2C] rounded-xl py-2 active:scale-95 transition"><div class="text-sm">🪙</div><small>Голда</small><div class="text-xs font-bold tabular-nums mt-0.5">${state.resources.gold || 0}</div></button>
+              <button onclick="tapSecretElement('silver')" class="bg-[#181818] border border-[#2C2C2C] rounded-xl py-2 active:scale-95 transition"><div class="text-sm">🥈</div><small>Серебро</small><div class="text-xs font-bold tabular-nums mt-0.5">${state.resources.silver || 0}</div></button>
+              <button onclick="tapSecretElement('pizza')" class="bg-[#181818] border border-[#2C2C2C] rounded-xl py-2 active:scale-95 transition"><div class="text-sm">🍕</div><small>Пицца</small><div class="text-xs font-bold tabular-nums mt-0.5">${state.resources.pizza || 0}</div></button>
+              <button onclick="tapSecretElement('cottage')" class="bg-[#181818] border border-[#2C2C2C] rounded-xl py-2 active:scale-95 transition"><div class="text-sm">🏡</div><small>Коттедж</small><div class="text-xs font-bold tabular-nums mt-0.5">${state.resources.cottage || 0}</div></button>
             </div>
           </div>
         ` : ''}
 
-        <button onclick="openWorldsModal()" class="w-full ui-card rounded-3xl p-4 flex items-center justify-between gap-3 text-left active:scale-[0.99] transition">
+        <button onclick="openWorldsModal()" class="kg-next w-full ui-card rounded-3xl p-4 flex items-center justify-between gap-3 text-left active:scale-[0.99] transition">
           <div class="min-w-0">
             <div class="text-sm font-extrabold text-white">${nextWorldBlock.title}</div>
             <div class="text-[11px] text-[#9A9A9A] mt-0.5">${nextWorldBlock.desc}</div>
@@ -5436,15 +5522,15 @@
       return `
         <div class="flex items-end justify-between gap-2">
           <div>
-            <h2 class="text-2xl font-extrabold text-white tracking-tight">Персонажи</h2>
+            <h2 class="text-2xl font-extrabold text-white tracking-tight">Герои</h2>
             <p class="text-xs text-[#9A9A9A] mt-0.5">${subtitle}</p>
           </div>
           <button onclick="collectAllBanks(${worldNum})" class="px-3 py-2 rounded-xl btn-primary text-xs font-extrabold shrink-0">💰 Собрать всё</button>
         </div>
-        <div class="space-y-4">
+        <div class="kg-cards space-y-4">
           ${list.map(c => {
             const cs = charsState[c.id] || { level: 0, rarity: c.baseRarity, skillReadyAt: 0, skillActiveUntil: 0, bank: 0, bankAt: now };
-            const rarity = CHAR_RARITIES[cs.rarity] || CHAR_RARITIES[c.baseRarity] || CHAR_RARITIES[0];
+            const rarity = c.event ? {...CHAR_RARITIES[4],name:'Ивентовый',icon:'❄',color:'#f6cf89'} : CHAR_RARITIES[cs.rarity] || CHAR_RARITIES[c.baseRarity] || CHAR_RARITIES[0];
             const isBoss = Boolean(c.isBoss);
             const isMaxed = (cs.level || 0) >= MAX_CHAR_LEVEL;
             const cost = getCharCostForWorld(worldNum, c.id);
@@ -5468,7 +5554,7 @@
                   </button>`;
             const skillBlock = (!isBoss && (cs.level || 0) > 0 && c.skillName) ? `
                   <button onclick="activateCharacterSkillWorld(${worldNum}, '${c.id}')" ${skillLeft > 0 ? 'disabled' : ''} class="w-full py-2.5 px-4 rounded-xl btn-soft font-semibold text-xs flex items-center justify-between">
-                    <span>${c.skillName}</span>
+                    <span>${c.skillName}${c.id===NY27.hero.id?' · '+NY27.duration(state,c)+' с':''}</span>
                     <span class="tabular-nums text-[#C8C8C8]">${skillLeft > 0 ? `${skillLeft} сек` : `+${Math.round(c.skillBonus * 100)}%`}</span>
                   </button>` : '';
             const bankBlock = (cs.level || 0) > 0 ? `
@@ -5502,7 +5588,7 @@
                     <span class="text-xs font-bold text-[#E0E0E0] tabular-nums">${(cs.level || 0) > 0 ? `$${formatNum(inc)} / сек` : `+$${formatNum(c.baseIncome * getCharRarityMult(cs, c) * CHAR_INCOME_WEIGHT * (worldNum === 3 ? WORLD3_INCOME_MULT : 1))} / сек`}</span>
                   </div>
                   <p class="text-xs text-[#9A9A9A] mt-0.5">${c.dreamTitle}</p>
-                  <p class="text-[11px] text-[#7D7D7D] mt-0.5">${c.dreamDesc}</p>
+                  <p class="text-[11px] text-[#7D7D7D] mt-0.5">${c.id===NY27.hero.id?'Доход героев +55% · '+NY27.duration(state,c)+' из 20 с':c.dreamDesc}</p>
                 </div>
                 ${bankBlock}
                 <div class="space-y-2">
@@ -5537,7 +5623,7 @@
           </div>
           <span class="text-xs font-semibold text-[#D4D4D4] bg-[#202020] border border-[#303030] px-3 py-1.5 rounded-xl tabular-nums">${opened} / ${list.length}</span>
         </div>
-        <div class="space-y-4">
+        <div class="kg-cards space-y-4">
           ${list.map(b => {
             const bs = bizState[b.id] || { level: 0, upgrades: [] };
             const owner = charsList.find(c => c.id === b.ownerId);
@@ -5554,7 +5640,7 @@
             return `
               <div class="ui-card rounded-3xl p-4 space-y-3">
                 <div class="flex items-start justify-between gap-3">
-                  <div class="flex items-center gap-3 min-w-0">
+                  <div ${worldNum===1&&Winter.available(5)?`role="button" tabindex="0" onclick="Winter.trace(5,'${b.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();if(!event.repeat)this.click()}"`:""} class="flex items-center gap-3 min-w-0">
                     <div class="w-12 h-12 rounded-2xl bg-[#181818] border ${stIdx >= 2 ? 'border-white/50' : 'border-[#303030]'} flex items-center justify-center text-2xl shrink-0 relative">
                       ${b.icon}
                       ${stIdx > 0 ? `<span class="absolute -top-1.5 -right-1.5 px-1.5 py-0.5 rounded-md bg-white text-[#111111] text-[9px] font-black">Э${stIdx + 1}</span>` : ''}
@@ -6202,7 +6288,7 @@
       const boss = BOSS_DATA[world];
       const b = state.bosses[world] || {};
       const wobj = getWorldObjClient(world);
-      const normals = world === 3 ? WORLD3_CHARACTERS_DATA : world === 2 ? WORLD2_CHARACTERS_DATA : CHARACTERS_DATA;
+      const normals = world === 3 ? WORLD3_CHARACTERS_DATA : world === 2 ? WORLD2_CHARACTERS_DATA : CHARACTERS_DATA.filter(c=>!c.event);
       const owned = normals.filter(c => (wobj.chars[c.id]?.level || 0) > 0).length;
       const allOwned = owned >= normals.length;
       const now = Date.now();
@@ -6410,7 +6496,7 @@
     function renderSkinsShop() {
       return `
         <div class="space-y-3">
-          <div class="text-[11px] font-bold uppercase tracking-wider text-[#8E8E8E]">Коллекция «Гули» + скин босса</div>
+          <div class="text-[11px] font-bold uppercase tracking-wider text-[#8E8E8E]">Зимние скины · Коллекция «Гули» · Скин босса</div>
           ${SKINS_DATA.map(s => {
             const owned = state.skins.owned.includes(s.id);
             const equipped = state.skins.equipped[s.charId] === s.id;
@@ -6428,12 +6514,12 @@
                     <div class="text-sm font-extrabold text-white">${s.name}</div>
                     <div class="text-[11px] text-[#9A9A9A]">${char ? char.name : ''}${s.requiresBoss ? ' · босс' : ''}</div>
                     <div class="text-[11px] text-[#7D7D7D] mt-1">${s.desc}</div>
-                    <div class="mt-1 text-[10px] ${owned ? 'text-[#D4D4D4]' : 'text-[#8E8E8E]'}">${owned ? (equipped ? 'Надет' : 'Куплен') : `Цена: $${formatNum(s.price)}`}</div>
+                    <div class="mt-1 text-[10px] ${owned ? 'text-[#D4D4D4]' : 'text-[#8E8E8E]'}">${owned ? (equipped ? 'Надет' : 'Куплен') : s.event?'Только в зимнем колесе': `Цена: $${formatNum(s.price)}`}</div>
                   </div>
                 </div>
                 ${owned
                   ? `<button onclick="equipSkin('${s.id}')" class="w-full py-2.5 rounded-xl ${equipped ? 'btn-soft' : 'btn-primary'} text-xs font-extrabold">${equipped ? 'Снять скин' : 'Надеть скин'}</button>`
-                  : `<button onclick="buySkin('${s.id}')" ${!canBuy ? 'disabled' : ''} class="w-full py-2.5 rounded-xl btn-primary text-xs font-extrabold">${!charOwned ? 'Сначала наймите персонажа' : (!bossOk ? 'Сначала победите босса' : `Купить · $${formatNum(s.price)}`)}</button>`}
+                  : s.event ? '<div class="text-center text-xs">❄ Зима 2027</div>' : `<button onclick="buySkin('${s.id}')" ${!canBuy ? 'disabled' : ''} class="w-full py-2.5 rounded-xl btn-primary text-xs font-extrabold">${!charOwned ? 'Сначала наймите персонажа' : (!bossOk ? 'Сначала победите босса' : `Купить · $${formatNum(s.price)}`)}</button>`}
               </div>`;
           }).join('')}
         </div>
@@ -6489,12 +6575,7 @@
                       </div>
                     </div>
                   </div>
-                  <div class="grid grid-cols-3 gap-2">
-                    <button onclick="openCasePreviewModal('${cs.id}', ${worldNum})" class="py-2.5 rounded-xl btn-soft text-xs font-bold">Шансы %</button>
-                    <button onclick="openCase('${cs.id}', ${worldNum})" ${money < cs.price ? 'disabled' : ''} class="col-span-2 py-2.5 rounded-xl btn-primary text-xs font-extrabold">
-                      Открыть · $${formatNum(cs.price)}
-                    </button>
-                  </div>
+                  ${caseControls(cs,worldNum)}
                 </div>
               `;
             }).join('')}
@@ -6564,7 +6645,7 @@
                   </div>
                   <div class="flex items-center gap-1.5 shrink-0">
                     ${it.type === 'consumable' ? `
-                      <button onclick="useOrSellItem('${it.id}', 'use', ${worldNum})" class="px-2.5 py-1.5 rounded-xl btn-primary text-xs font-extrabold">Исп.</button>
+                      <button onclick="useOrSellItem('${it.id}', 'use', ${worldNum})" class="px-2.5 py-1.5 rounded-xl btn-primary text-xs font-extrabold" data-boost-id="${it.id}">Исп.</button>
                     ` : ''}
                     <button onclick="useOrSellItem('${it.id}', 'sell', ${worldNum})" class="px-2.5 py-1.5 rounded-xl btn-soft text-xs font-bold">$${formatNum(it.sellPrice)}</button>
                   </div>
@@ -6577,6 +6658,7 @@
     }
 
     async function buySkin(skinId) {
+      if (NY27.skins.some(x=>x.id===skinId)) return;
       const skin = SKINS_DATA.find(s => s.id === skinId);
       if (!skin) return;
       if (authToken && authUser && serverOnline) {
@@ -6604,18 +6686,22 @@
       showToast(`Куплен скин: ${skin.name}`, '🎨');
     }
 
-    async function equipSkin(skinId) {
+    async function equipSkin(skinId, wearOnly = false) {
       const skin = SKINS_DATA.find(s => s.id === skinId);
       if (!skin) return;
       const isEquipped = state.skins.equipped[skin.charId] === skinId;
+      if (wearOnly && (isEquipped || !state.skins.owned.includes(skinId))) return;
       if (authToken && authUser && serverOnline) {
+        const owner = authUser.id;
         try {
           const payload = isEquipped ? { charId: skin.charId, skinId: null } : { charId: skin.charId, skinId };
           const res = await apiFetch('/api/skins/equip', { method: 'POST', body: JSON.stringify(payload) });
-          applyServerGameState(res);
+          if (owner !== authUser?.id) return;
+          applyServerGameState(res, true);
           showToast(isEquipped ? 'Скин снят' : `Надет скин: ${skin.name}`, '🎨');
           return;
         } catch (e) {
+          if (wearOnly) throw e;
           showToast(e.message || 'Ошибка экипировки скина', '❌');
           return;
         }
@@ -6656,9 +6742,10 @@
       if (!it || (bag[itemId] || 0) <= 0) return;
 
       if (action === 'use' && it.type === 'consumable') {
+        if(NY27.active(wobj.activeBoosts,getServerNow()).some(b=>b.id===it.id))return showToast('Предмет уже действует','⏳');
         bag[itemId] -= 1;
         if (bag[itemId] <= 0) delete bag[itemId];
-        const boostObj = { id: it.id, name: it.name, bonus: it.boostBonus, until: Date.now() + it.boostDuration * 1000 };
+        const boostObj = { id: it.id, name: it.name, bonus: it.boostBonus, until: getServerNow() + it.boostDuration * 1000 };
         wobj.activeBoosts.push(boostObj);
         playSound('skill');
         showToast(`Активировано: ${it.name}`, it.icon);
@@ -6858,7 +6945,7 @@
             </button>
           ` : ''}
 
-          <button onclick="state.soundEnabled=!state.soundEnabled; saveGame(true); openSettingsModal();" class="w-full py-3 px-4 rounded-xl btn-soft flex justify-between text-xs font-bold">
+          <button id="kg-sound-choice" onclick="state.soundEnabled=!state.soundEnabled; saveGame(true); openSettingsModal();" class="w-full py-3 px-4 rounded-xl btn-soft flex justify-between text-xs font-bold">
             <span>Звуки и голоса</span><span>${state.soundEnabled ? 'Вкл 🔊' : 'Выкл 🔇'}</span>
           </button>
           <button onclick="saveGame(false); syncProgressToServer();" class="w-full py-3 rounded-xl btn-gray font-extrabold text-xs">
@@ -6887,6 +6974,7 @@
           </div>
         </div>
       `);
+      Winter.holdSound(document.getElementById('kg-sound-choice'));
     }
 
     // =========================================================================
@@ -6958,9 +7046,11 @@
     }
 
     function switchTab(tab) {
+if(currentTab!==tab)document.getElementById('main-content').scrollTop=0;
       currentTab = tab;
       document.querySelectorAll('.nav-btn').forEach(btn => {
         const active = btn.dataset.tab === tab;
+if(active)btn.setAttribute('aria-current','page');else btn.removeAttribute('aria-current');
         btn.classList.toggle('text-white', active);
         btn.classList.toggle('bg-[#222222]', active);
         btn.classList.toggle('text-[#7D7D7D]', !active);
@@ -6979,7 +7069,8 @@
       else if (currentTab === 'quests') html = renderQuestsScreen();
       else if (currentTab === 'shop') html = renderShopScreen();
       else if (currentTab === 'leaderboard') html = renderLeaderboardScreen();
-      main.innerHTML = `<div class="tab-animate space-y-4">${html}</div>`;
+main.dataset.view=currentTab;main.classList.toggle("kg-plain",!winterMode);
+      main.innerHTML = `${currentTab==="home" ? `<div class="kg-row"><b>KOCH<span>GAME</span></b><button aria-pressed="${winterMode}" onclick="changeWinter()">❄ Новогодний декор · ${winterMode?"вкл":"выкл"}</button></div>` : ""}<div class="tab-animate space-y-4">${html}</div>`;
     }
 
     // =========================================================================
@@ -7068,7 +7159,7 @@
         showToast(`Следующая попытка через ${formatCooldown(Number(b.nextAttemptAt) - Date.now())}`, '⏳');
         return;
       }
-      const normals = world === 3 ? WORLD3_CHARACTERS_DATA : world === 2 ? WORLD2_CHARACTERS_DATA : CHARACTERS_DATA;
+      const normals = world === 3 ? WORLD3_CHARACTERS_DATA : world === 2 ? WORLD2_CHARACTERS_DATA : CHARACTERS_DATA.filter(c=>!c.event);
       if (!normals.every(c => (wobj.chars[c.id]?.level || 0) > 0)) {
         showToast('Сначала соберите всех обычных персонажей мира', '🔒');
         return;
@@ -7731,6 +7822,54 @@
     // ИНИЦИАЛИЗАЦИЯ
     let appInitialized = false;
     async function initApp() {
+      const key='kochgame:writer';
+      let dialog;
+      function waitForGame(){
+        if(dialog)return;
+        dialog=document.createElement('dialog');
+        dialog.style.cssText='background:#182933;color:#fff;border:1px solid #526968;border-radius:20px;padding:24px;max-width:min(360px,85vw);margin:auto;line-height:1.5';
+        dialog.innerHTML='<b style="color:#ffda98">Игра уже открыта</b><p>Закрой другую вкладку KochGame. Здесь игра продолжится автоматически.</p>';
+        dialog.oncancel=e=>e.preventDefault();
+        document.body.append(dialog);
+        dialog.showModal();
+      }
+      window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+      if(navigator.locks){
+        const timer=setTimeout(waitForGame,200);
+        return navigator.locks.request(key,async()=>{
+          clearTimeout(timer);
+          dialog?.remove();
+          const hidden=new Promise(resolve=>window.addEventListener('pagehide',resolve,{once:true}));
+          canWriteGame=()=>true;
+          await startSingleGame();
+          await hidden;
+          canWriteGame=()=>false;
+        });
+      }
+      // HTTP on a LAN may lack Web Locks. Check ownership before every write.
+      const token=Date.now()+'-'+Math.random();
+      const owner=()=>JSON.parse(localStorage.getItem(key)||'{}');
+      const mine=()=>owner().token===token;
+      const renew=()=>localStorage.setItem(key,JSON.stringify({token,until:Date.now()+15000}));
+      function acquire(){
+        if(owner().until>Date.now()&&!mine()){
+          waitForGame();
+          return setTimeout(acquire,1500);
+        }
+        renew();
+        setTimeout(()=>{
+          if(!mine())return acquire();
+          dialog?.remove();
+          canWriteGame=mine;
+          window.addEventListener('storage',e=>{if(e.key===key&&!mine())location.reload()});
+          setInterval(()=>mine()?renew():location.reload(),3000);
+          startSingleGame();
+        },120);
+      }
+      acquire();
+    }
+    let canWriteGame=()=>false;
+    async function startSingleGame() {
       if (appInitialized) return;
       appInitialized = true;
 
@@ -7751,7 +7890,8 @@
       initBgMusic();
       updateHUD();
       switchTab('home');
-      showOfflineModalIfNeeded();
+      mailbox.start();
+      Winter.start();
       setInterval(gameTick, 200);
 
       // Надёжное сохранение при закрытии, перезагрузке или сворачивании на телефоне

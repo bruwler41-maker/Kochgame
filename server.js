@@ -6,6 +6,9 @@ const path = require('path');
 const fs = require('fs');
 const { Pool } = require('pg');
 const GAME_DATA = require('./game-data');
+const NY27=require('./ny-core');
+GAME_DATA.WORLD_CHARACTERS[1].push(NY27.hero);
+GAME_DATA.SKINS.push(...NY27.skins);
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -92,12 +95,7 @@ const EASTER_EGGS = {
 };
 const CLOCK_EGG_KEYS = new Set(['clock_match', 'clock_sequence', 'clock_perfect', 'clock_midnight']);
 
-// Тестовый хук: позволяет проверить часовые пасхалки, не меняя системное время сервера.
-// Работает ТОЛЬКО при EGG_TEST_MODE=1 (в продакшене переменная не задаётся).
-let eggTimeOverrideMs = null;
-function getEggNowMs() {
-  return Number.isFinite(eggTimeOverrideMs) ? eggTimeOverrideMs : Date.now();
-}
+function getEggNowMs() { return Date.now(); }
 
 const VALID_W1_RESOURCES = ['venik', 'gold', 'silver', 'pizza', 'cottage'];
 const VALID_W1_ITEMS = [
@@ -111,7 +109,10 @@ const VALID_W2_ITEMS = [
 ];
 
 app.use(express.json({ limit: '1.5mb' }));
-app.use(express.static(__dirname, {
+const publicFiles = new Set(['/', '/index.html', '/manifest.webmanifest', '/sw.js',
+  '/winter.css', '/winter.svg', '/ny.css', '/ny-core.js', '/ny-games.js', '/ny.js', '/mail.js']);
+const publicMedia = /^\/(?:assets|icons)\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.(?:webp|png|jpg|jpeg|svg|m4a|mp3|ogg|wav)$/;
+const serveGameFile = express.static(__dirname, {
   setHeaders: (res, filePath) => {
     if (filePath.endsWith('.html') || filePath.endsWith('.webmanifest') || filePath.endsWith('sw.js')) {
       res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
@@ -119,7 +120,12 @@ app.use(express.static(__dirname, {
       res.setHeader('Expires', '0');
     }
   }
-}));
+});
+app.use((req,res,next)=>{
+  if (publicFiles.has(req.path) || publicMedia.test(req.path)) return serveGameFile(req,res,next);
+  if (req.path === '/healthz' || req.path.startsWith('/api/')) return next();
+  return res.status(404).end();
+});
 
 let dbReady = false;
 app.get('/healthz', (req, res) => {
@@ -348,6 +354,7 @@ async function initDatabase() {
     console.log('⚠️ DATABASE_URL не задан — используется локальное хранилище data/db.json');
   }
 
+  await initMail();
   await ensureAdminAccount();
   await ensureWeeklyRewardsFinalized();
 }
@@ -609,7 +616,9 @@ function applyPatchToState(rawState, patch) {
     };
   }
 
-  if (patch.type === 'money') {
+  if (patch.type === 'flakes') {
+    NY27.data(s).flakes += patch.amount;
+  } else if (patch.type === 'money') {
     const amt = Number(patch.amount) || 0;
     if (patch.world === 2) {
       s.world2.money = Math.max(0, (Number(s.world2.money) || 0) + amt);
@@ -623,11 +632,13 @@ function applyPatchToState(rawState, patch) {
     const target = patch.world === 2 ? s.world2 : patch.world === 3 ? s.world3 : s;
     const defRarity = patch.world === 2 ? 0 : 1;
     if (!target.chars[cid]) target.chars[cid] = { level: 0, rarity: defRarity, skillReadyAt: 0, skillActiveUntil: 0, bank: 0, bankAt: Date.now() };
+    if(cid===NY27.hero.id)target.chars[cid].rarityMult=NY27.hero.rarityMult;
     if (Number.isFinite(Number(patch.rarity))) target.chars[cid].rarity = Number(patch.rarity);
     if (!s.charTombstones || typeof s.charTombstones !== 'object') s.charTombstones = {};
     if (!s.charPurchases || typeof s.charPurchases !== 'object') s.charPurchases = {};
-    s.charTombstones[charTombstoneKey(patch.world, cid)] = 0;
-    s.charPurchases[charTombstoneKey(patch.world, cid)] = Date.now();
+    const key = charTombstoneKey(patch.world, cid);
+    s.charPurchases[key] = Math.max(Date.now(), (Number(s.charTombstones[key]) || 0) + 1);
+    s.charTombstones[key] = 0;
     if ((target.chars[cid].level || 0) <= 0) target.chars[cid].level = 1;
   } else if (patch.type === 'boss') {
     const world = [1, 2, 3].includes(Number(patch.world)) ? Number(patch.world) : 1;
@@ -771,7 +782,7 @@ function getTemporaryMultiplier(s, world, nowMs) {
     if (cs && (Number(cs.skillActiveUntil) || 0) > nowMs) add += Number(c.skillBonus) || 0;
   });
   const boosts = world === 1 ? (s.activeBoosts || []) : (w.activeBoosts || []);
-  (Array.isArray(boosts) ? boosts : []).forEach(b => {
+  NY27.active(boosts,nowMs).forEach(b => {
     if ((Number(b.until) || 0) > nowMs) add += Number(b.bonus) || 0;
   });
   return 1 + add;
@@ -926,8 +937,40 @@ function enforceCharTombstones(prevState, newState) {
   newState.charTombstones = nextT;
 }
 
-function mergeProgressFromPrev(prevState, newState, incoming) {
+// Only new guest imports use this cap. Existing account grants stay on the server.
+function validateGuestEvent(state, now) {
+  const n = state.ny27;
+  if (!n) return;
+  if (typeof n !== 'object' || Array.isArray(n) || !n.days || !n.gifts || !Array.isArray(n.eggs)) {
+    delete state.ny27;
+    return;
+  }
+  const uniqueIds = (list, count) => [...new Set((Array.isArray(list) ? list : [])
+    .filter(id => Number.isInteger(id) && id >= 0 && id < count))];
+  const day = NY27.number(now);
+  n.eggs = day < 0 ? [] : uniqueIds(n.eggs, NY27.eggs.length);
+  n.welcomeClaimed = day >= 0 && n.welcomeClaimed === true;
+  let earned = n.eggs.length * 100 + (n.welcomeClaimed ? 50 : 0);
+  for (let i = 0; i < 14 && i <= day; i++) {
+    earned += uniqueIds(n.days[i]?.tasks, 3).length * 50;
+  }
+  n.spins = Math.min(Math.floor(earned / 50), Number.isSafeInteger(n.spins) && n.spins > 0 ? n.spins : 0);
+  n.flakes = Math.min(earned - 50 * n.spins, Number.isSafeInteger(n.flakes) && n.flakes > 0 ? n.flakes : 0);
+}
+
+function mergeProgressFromPrev(prevState, newState, incoming, pending=[]) {
   if (!prevState || !newState) return;
+  const prev=NY27.data(prevState), next=NY27.data(newState);
+  const day=NY27.number(Date.now());
+  if(day>=0&&day<14){
+    const a=NY27.shift(prevState,day),b=NY27.shift(newState,day);
+    for(const key of ['seconds','skills','banks'])a[key]=Math.max(a[key],Math.min(2000,Number(b[key])||0));
+  }
+  prev.releaseGuideSeen = prev.releaseGuideSeen === true || next.releaseGuideSeen === true;
+  newState.ny27=prev;
+  // Incoming already contains the grants. Only restore them when using the stored event ledger.
+  if(newState.ny27===prev)for(const patch of pending||[])if(patch.type==='flakes')prev.flakes+=patch.amount;
+  if(prevState.daily?.lastClaimDate)newState.daily=prevState.daily;
   if (!hasMeaningfulProgress(newState) && hasMeaningfulProgress(prevState)) {
     newState.money = Math.max(0, Number(prevState.money) || 0);
     if (newState.world2 && prevState.world2) newState.world2.money = Math.max(0, Number(prevState.world2.money) || 0);
@@ -1109,7 +1152,7 @@ function mergeProgressFromPrev(prevState, newState, incoming) {
 }
 
 function reapplyRemoveCharPatches(s, patches, nowMs) {
-  (patches || []).forEach(p => {
+  (patches || []).forEach((p,index) => {
     if (!p) return;
     if (p.type === 'remove_boss') {
       const world = [1, 2, 3].includes(Number(p.world)) ? Number(p.world) : 1;
@@ -1142,6 +1185,7 @@ function reapplyRemoveCharPatches(s, patches, nowMs) {
       return;
     }
     if (p.type !== 'remove_char') return;
+    if(patches.slice(index+1).some(x=>x.type==='char'&&x.world===p.world&&x.charId===p.charId))return;
     if (!s.charTombstones || typeof s.charTombstones !== 'object') s.charTombstones = {};
     s.charTombstones[charTombstoneKey(p.world, p.charId)] = nowMs;
     const target = p.world === 2 ? s.world2 : p.world === 3 ? s.world3 : s;
@@ -1189,7 +1233,7 @@ function collectBanks(s, world, charId, nowMs, weeklyMult = 1) {
 function allNormalCharsOwned(s, world) {
   const w = getWorldObj(s, world);
   if (!w) return false;
-  const list = (GAME_DATA.WORLD_CHARACTERS[world] || []).filter(c => !c.isBoss);
+  const list = (GAME_DATA.WORLD_CHARACTERS[world] || []).filter(c => !c.isBoss&&!c.event);
   return list.length > 0 && list.every(c => (Number(w.chars?.[c.id]?.level) || 0) > 0);
 }
 
@@ -1680,6 +1724,7 @@ app.post('/api/auth/register', async (req, res) => {
     const lower = cleanNick.toLowerCase();
     const pwHash = hashPassword(password);
     const safeState = ensureStateSkeleton(initialState);
+    validateGuestEvent(safeState, Date.now());
     resetBankClocks(safeState, Date.now());
     const bal = extractBalances(safeState);
 
@@ -1855,6 +1900,19 @@ app.post('/api/game/sync', requireAuth, async (req, res) => {
 
     const weekly = await getAndActivateUserWeeklyRewards(req.user.id);
     const nowMs = Date.now();
+    let collection;
+    const settleBanks = (state) => {
+      accrueAllBanks(state, nowMs, weekly);
+      const request = req.body.collect;
+      if (!request) return;
+      const world = requireWorld(request.world);
+      const charId = request.charId ?? null;
+      if (world !== 1 && !state['world'+world+'Unlocked']) throw httpError(403, 'Мир закрыт.');
+      if (charId !== null && !GAME_DATA.WORLD_CHARACTERS[world].some(c => c.id === charId)) {
+        throw httpError(400, 'Неизвестный персонаж.');
+      }
+      collection = collectBanks(state, world, charId, nowMs, worldWeeklyMult(weekly,world));
+    };
     let finalState = incoming;
     let notes = [];
     if (usePostgres) {
@@ -1868,10 +1926,10 @@ app.post('/api/game/sync', requireAuth, async (req, res) => {
         finalState = applied.state;
         notes = applied.notes;
         const hasReset = patches.some(p => p && p.type === 'reset_all');
-        if (!hasReset) mergeProgressFromPrev(prevState, finalState, incoming);
+        if (!hasReset) mergeProgressFromPrev(prevState, finalState, incoming, patches);
         reapplyRemoveCharPatches(finalState, patches, nowMs);
         mergeServerBanks(prevState, finalState, nowMs);
-        accrueAllBanks(finalState, nowMs, weekly);
+        settleBanks(finalState);
         const bal = extractBalances(finalState);
         await client.query(
           `UPDATE users SET game_state = $1::jsonb, pending_patches = '[]'::jsonb, w1_balance = $2, w2_balance = $3, w3_balance = $4, updated_at = NOW() WHERE id = $5`,
@@ -1891,10 +1949,10 @@ app.post('/api/game/sync', requireAuth, async (req, res) => {
       finalState = applied.state;
       notes = applied.notes;
       const hasReset = (u.pending_patches || []).some(p => p && p.type === 'reset_all');
-      if (!hasReset) mergeProgressFromPrev(prevState, finalState, incoming);
+      if (!hasReset) mergeProgressFromPrev(prevState, finalState, incoming, u.pending_patches);
       reapplyRemoveCharPatches(finalState, u.pending_patches, nowMs);
       mergeServerBanks(prevState, finalState, nowMs);
-      accrueAllBanks(finalState, nowMs, weekly);
+      settleBanks(finalState);
       const bal = extractBalances(finalState);
       u.game_state = finalState;
       u.pending_patches = [];
@@ -1912,6 +1970,7 @@ app.post('/api/game/sync', requireAuth, async (req, res) => {
     res.json({
       ok: true,
       patched: notes.length > 0,
+      collection,
       gameState: finalState,
       notifications: allNotes,
       weeklyRewards: weekly.active,
@@ -1919,7 +1978,7 @@ app.post('/api/game/sync', requireAuth, async (req, res) => {
     });
   } catch (e) {
     console.error('Sync error:', e);
-    res.status(500).json({ error: 'Ошибка синхронизации.' });
+    res.status(e.status || 500).json({error:e.status?e.message:'Ошибка синхронизации.'});
   }
 });
 
@@ -1984,6 +2043,17 @@ function requireWorld(world) {
   return world;
 }
 
+app.post('/api/ny27',requireAuth,async(req,res)=>{
+  try{
+    const a=req.body||{};const world=requireWorld(Number(a.world));
+    const {state,result}=await mutateUserGameState(req.user.id,async(s,ctx)=>{
+      const r=NY27.apply(s,{...a,world},ctx.nowMs,()=>crypto.randomInt(1000000)/1000000);
+      if(r.xp)applyXpServer(getWorldObj(s,world),r.xp,world);
+      return r;
+    });
+    res.json({gameState:state,result,serverNow:Date.now()});
+  }catch(e){res.status(400).json({error:e.message})}
+});
 app.post('/api/banks/collect', requireAuth, async (req, res) => {
   try {
     const world = requireWorld(Number(req.body?.world) || 1);
@@ -2109,7 +2179,7 @@ app.post('/api/skins/buy', requireAuth, async (req, res) => {
     const skinId = String(req.body?.skinId || '');
     const { state, result, notes } = await mutateUserGameState(req.user.id, async (s) => {
       const skin = GAME_DATA.SKINS.find(x => x.id === skinId);
-      if (!skin) throw httpError(404, 'Скин не найден.');
+      if (!skin||skin.event) throw httpError(404, 'Скин недоступен для покупки.');
       if (!s.skins || typeof s.skins !== 'object') s.skins = createSkinsDefault();
       if (s.skins.owned.includes(skinId)) throw httpError(400, 'Скин уже куплен.');
       if ((Number(s.chars?.[skin.charId]?.level) || 0) <= 0) throw httpError(400, 'Сначала наймите персонажа для этого скина.');
@@ -2153,7 +2223,7 @@ app.post('/api/skins/equip', requireAuth, async (req, res) => {
 
 // Последовательная массовая прокачка всех купленных персонажей игрока (атомарно на сервере)
 function applyXpServer(targetObj, amount, worldNum) {
-  const growth = worldNum === 2 ? 1.34 : 1.42;
+  const growth = worldNum === 3 ? 1.45 : worldNum === 2 ? 1.34 : 1.42;
   targetObj.xp = Math.max(0, Number(targetObj.xp) || 0) + amount;
   targetObj.playerLevel = Math.max(1, Math.floor(Number(targetObj.playerLevel) || 1));
   let guard = 0;
@@ -2172,7 +2242,7 @@ function applyXpServer(targetObj, amount, worldNum) {
 function runServerMassUpgrade(rawState, worldNum) {
   const s = ensureStateSkeleton(rawState);
   const isW2 = worldNum === 2;
-  const configs = isW2 ? W2_CHAR_CONFIGS : W1_CHAR_CONFIGS;
+  const configs = isW2 ? W2_CHAR_CONFIGS : [...W1_CHAR_CONFIGS,NY27.hero];
   const worldObj = isW2 ? s.world2 : s;
   const charsObj = worldObj.chars;
 
@@ -2510,13 +2580,6 @@ app.get('/api/time', (req, res) => {
   });
 });
 
-if (process.env.EGG_TEST_MODE === '1') {
-  app.post('/api/easter-eggs/_test/time', (req, res) => {
-    const ms = Number(req.body?.serverNowMs);
-    eggTimeOverrideMs = Number.isFinite(ms) ? ms : null;
-    res.json({ ok: true, override: eggTimeOverrideMs });
-  });
-}
 
 // Коллекция найденных пасхалок текущего аккаунта
 app.get('/api/easter-eggs', requireAuth, async (req, res) => {
@@ -2915,7 +2978,28 @@ app.delete('/api/admin/promos/:id', requireAuth, requireStaff, async (req, res) 
 });
 
 // Общий помощник для транзакционного патча целевого игрока
-async function applyAdminPatchToUser(targetNickname, patch, validatorFn) {
+function notifyChange(actor,target,body,client) {
+  const role=actor.role==='admin'?'admin':'moderator';
+  if(role==='moderator')body=body.replace(/^Администратор/,'Модератор');
+  const style={bold:true,color:role==='admin'?'gold':'white'};
+  if(client)return client.query('INSERT INTO player_mail(recipient,sender,nickname,role,body,style) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
+    [target.id,actor.id,actor.nickname,role,body,JSON.stringify(style)]);
+  const mail=localDb.mail??=[];
+  mail.push({id:(mail.at(-1)?.id||0)+1,recipient:target.id,sender:actor.id,nickname:actor.nickname,role,body,style,sent:new Date().toISOString(),seen:false});
+}
+
+app.post('/api/admin/flakes',requireAuth,requireAdmin,async(req,res)=>{
+  try{
+    const {nickname,amount}=req.body||{};
+    if(!Number.isSafeInteger(amount)||amount<1||amount>1000000)return res.status(400).json({error:'Введи целое число от 1 до 1 000 000.'});
+    const result=await applyAdminPatchToUser(req.user,nickname,{type:'flakes',amount,note:'Администратор начислил снежинки: +'+amount+' ❄'});
+    if(result.error)return res.status(result.status).json({error:result.error});
+    await addAdminLog(req.user.nickname,result.target.nickname,'GIVE_FLAKES','+'+amount+' ❄');
+    res.json({ok:true,message:result.target.nickname+' · +'+amount+' ❄'});
+  }catch(e){res.status(500).json({error:'Ошибка начисления снежинок.'})}
+});
+
+async function applyAdminPatchToUser(actor,targetNickname, patch, validatorFn) {
   const lower = typeof targetNickname === 'string' ? targetNickname.trim().toLowerCase() : '';
   if (!lower) return { error: 'Укажите никнейм игрока.', status: 400 };
 
@@ -2941,6 +3025,7 @@ async function applyAdminPatchToUser(targetNickname, patch, validatorFn) {
         `UPDATE users SET pending_patches = $1::jsonb, w1_balance = $2, w2_balance = $3, w3_balance = $4, updated_at = NOW() WHERE id = $5`,
         [JSON.stringify(nextPatches), bal.w1, bal.w2, bal.w3, target.id]
       );
+      await notifyChange(actor,target,patch.note,client);
       await client.query('COMMIT');
       return { target, bal };
     } catch (err) {
@@ -2964,6 +3049,7 @@ async function applyAdminPatchToUser(targetNickname, patch, validatorFn) {
     target.w1_balance = bal.w1;
     target.w2_balance = bal.w2;
     target.w3_balance = bal.w3;
+    notifyChange(actor,target,patch.note);
     saveLocalDb();
     return { target, bal };
   }
@@ -2981,7 +3067,7 @@ app.post('/api/admin/currency', requireAuth, requireStaff, async (req, res) => {
       ? `Администратор снял $${num} (Мир ${w})`
       : `Администратор начислил +$${num} (Мир ${w})`;
 
-    const result = await applyAdminPatchToUser(nickname, { type: 'money', world: w, amount: signed, note });
+    const result = await applyAdminPatchToUser(req.user,nickname, { type: 'money', world: w, amount: signed, note });
     if (result.error) return res.status(result.status).json({ error: result.error });
 
     await addAdminLog(req.user.nickname, result.target.nickname, mode === 'take' ? 'TAKE_CURRENCY' : 'GIVE_CURRENCY', `${mode === 'take' ? 'Снято' : 'Выдано'} $${num} в Мир ${w}`);
@@ -3002,14 +3088,14 @@ app.post('/api/admin/character', requireAuth, requireStaff, async (req, res) => 
   try {
     const { nickname, world, charId } = req.body || {};
     const w = [1, 2, 3].includes(Number(world)) ? Number(world) : 1;
-    const configs = w === 2 ? W2_CHAR_CONFIGS : w === 3 ? W3_CHAR_CONFIGS : W1_CHAR_CONFIGS;
+    const configs = w === 2 ? W2_CHAR_CONFIGS : w === 3 ? W3_CHAR_CONFIGS : req.user.role==='admin' ? [...W1_CHAR_CONFIGS,NY27.hero] : W1_CHAR_CONFIGS;
     const valid = configs.map(c => c.id);
     if (!valid.includes(charId)) return res.status(400).json({ error: 'Выбран несуществующий персонаж.' });
     const charCfg = configs.find(c => c.id === charId);
 
-    const result = await applyAdminPatchToUser(
+    const result = await applyAdminPatchToUser(req.user,
       nickname,
-      { type: 'char', world: w, charId, rarity: charCfg?.rarity, note: `Администратор выдал персонажа (${charId}, Мир ${w})` },
+      { type: 'char', world: w, charId, rarity: charCfg?.rarity, note: `Администратор выдал персонажа «${charCfg.name}» (Мир ${w})` },
       (s) => {
         const owned = w === 2 ? (s.world2?.chars?.[charId]?.level || 0) : w === 3 ? (s.world3?.chars?.[charId]?.level || 0) : (s.chars?.[charId]?.level || 0);
         if (owned > 0) return 'У этого игрока уже есть данный персонаж.';
@@ -3034,9 +3120,9 @@ app.post('/api/admin/boss', requireAuth, requireStaff, async (req, res) => {
     const boss = GAME_DATA.WORLD_BOSSES[w];
     if (!boss) return res.status(400).json({ error: 'Выбран несуществующий босс.' });
 
-    const result = await applyAdminPatchToUser(
+    const result = await applyAdminPatchToUser(req.user,
       nickname,
-      { type: 'boss', world: w, note: `Администратор выдал босса (${boss.id}, Мир ${w})` },
+      { type: 'boss', world: w, note: `Администратор выдал босса (${boss.name}, Мир ${w})` },
       (s) => {
         if (s.bosses?.[w]?.defeated) return 'Этот босс уже выдан игроку.';
         return null;
@@ -3059,9 +3145,9 @@ app.post('/api/admin/boss/remove', requireAuth, requireStaff, async (req, res) =
     const boss = GAME_DATA.WORLD_BOSSES[w];
     if (!boss) return res.status(400).json({ error: 'Выбран несуществующий босс.' });
 
-    const result = await applyAdminPatchToUser(
+    const result = await applyAdminPatchToUser(req.user,
       nickname,
-      { type: 'remove_boss', world: w, note: `Администратор забрал босса (${boss.id}, Мир ${w})` },
+      { type: 'remove_boss', world: w, note: `Администратор забрал босса (${boss.name}, Мир ${w})` },
       (s) => {
         if (!s.bosses?.[w]?.defeated) return 'У этого игрока нет данного босса.';
         return null;
@@ -3085,9 +3171,9 @@ app.post('/api/admin/boss/reset', requireAuth, requireStaff, async (req, res) =>
     const boss = GAME_DATA.WORLD_BOSSES[w];
     if (!boss) return res.status(400).json({ error: 'Выбран несуществующий босс.' });
 
-    const result = await applyAdminPatchToUser(
+    const result = await applyAdminPatchToUser(req.user,
       nickname,
-      { type: 'reset_boss_timer', world: w, note: `Администратор сбросил таймер босса (${boss.id}, Мир ${w})` }
+      { type: 'reset_boss_timer', world: w, note: `Администратор сбросил таймер босса (${boss.name}, Мир ${w})` }
     );
     if (result.error) return res.status(result.status).json({ error: result.error });
 
@@ -3117,7 +3203,7 @@ app.get('/api/admin/user-characters', requireAuth, requireStaff, async (req, res
     if (!target) return res.status(404).json({ error: 'Игрок с таким никнеймом не найден. Введите точный логин.' });
 
     const merged = applyAllPatches(target.game_state, target.pending_patches).state;
-    const configs = world === 2 ? W2_CHAR_CONFIGS : world === 3 ? W3_CHAR_CONFIGS : W1_CHAR_CONFIGS;
+    const configs = world === 2 ? W2_CHAR_CONFIGS : world === 3 ? W3_CHAR_CONFIGS : req.user.role==='admin' ? [...W1_CHAR_CONFIGS,NY27.hero] : W1_CHAR_CONFIGS;
     const charsObj = world === 2 ? (merged.world2?.chars || {}) : world === 3 ? (merged.world3?.chars || {}) : (merged.chars || {});
     const owned = configs
       .filter(c => (charsObj[c.id]?.level || 0) > 0)
@@ -3138,12 +3224,12 @@ app.post('/api/admin/character/remove', requireAuth, requireStaff, async (req, r
   try {
     const { nickname, world, charId } = req.body || {};
     const w = [1, 2, 3].includes(Number(world)) ? Number(world) : 1;
-    const configs = w === 2 ? W2_CHAR_CONFIGS : w === 3 ? W3_CHAR_CONFIGS : W1_CHAR_CONFIGS;
+    const configs = w === 2 ? W2_CHAR_CONFIGS : w === 3 ? W3_CHAR_CONFIGS : req.user.role==='admin' ? [...W1_CHAR_CONFIGS,NY27.hero] : W1_CHAR_CONFIGS;
     const charCfg = configs.find(c => c.id === charId);
     if (!charCfg) return res.status(400).json({ error: 'Выбран несуществующий персонаж.' });
 
     const worldName = w === 2 ? 'Тайна СВО' : w === 3 ? 'Брейново' : 'Одинцово';
-    const result = await applyAdminPatchToUser(
+    const result = await applyAdminPatchToUser(req.user,
       nickname,
       { type: 'remove_char', world: w, charId, note: `Администратор удалил персонажа «${charCfg.name}» (${worldName})` },
       (s) => {
@@ -3185,7 +3271,7 @@ app.post('/api/admin/item', requireAuth, requireStaff, async (req, res) => {
     }
 
     const patchType = rewardType === 'resource' ? 'resource' : 'item';
-    const result = await applyAdminPatchToUser(nickname, {
+    const result = await applyAdminPatchToUser(req.user,nickname, {
       type: patchType,
       world: w,
       itemId,
@@ -3205,7 +3291,7 @@ app.post('/api/admin/item', requireAuth, requireStaff, async (req, res) => {
 app.post('/api/admin/reset-player', requireAuth, requireStaff, async (req, res) => {
   try {
     const { nickname } = req.body || {};
-    const result = await applyAdminPatchToUser(nickname, {
+    const result = await applyAdminPatchToUser(req.user,nickname, {
       type: 'reset_all',
       note: 'Администратор сбросил весь прогресс аккаунта'
     });
@@ -3232,6 +3318,7 @@ app.post('/api/admin/moderator', requireAuth, requireAdmin, async (req, res) => 
     if (mode !== 'give' && mode !== 'take') return res.status(400).json({ error: 'Неверный режим операции.' });
 
     const newRole = mode === 'give' ? 'moderator' : 'user';
+    const notice=mode==='give'?'Администратор назначил тебя модератором.':'Администратор снял с тебя роль модератора.';
     let targetNick = '';
 
     if (usePostgres) {
@@ -3239,13 +3326,16 @@ app.post('/api/admin/moderator', requireAuth, requireAdmin, async (req, res) => 
       const target = r.rows[0];
       if (!target) return res.status(404).json({ error: 'Игрок с таким никнеймом не найден.' });
       if (target.role === 'admin') return res.status(400).json({ error: 'Нельзя изменить роль администратора.' });
-      await pool.query('UPDATE users SET role = $1, updated_at = NOW() WHERE id = $2', [newRole, target.id]);
+      await pool.query(`WITH changed AS (UPDATE users SET role=$1,updated_at=NOW() WHERE id=$2 AND role<>'admin' RETURNING id)
+        INSERT INTO player_mail(recipient,sender,nickname,role,body,style)
+        SELECT id,$3,$4,'admin',$5,'{"bold":true,"color":"gold"}'::jsonb FROM changed`,[newRole,target.id,req.user.id,req.user.nickname,notice]);
       targetNick = target.nickname;
     } else {
       const target = localDb.users.find(u => u.nickname_lower === lower);
       if (!target) return res.status(404).json({ error: 'Игрок с таким никнеймом не найден.' });
       if (target.role === 'admin') return res.status(400).json({ error: 'Нельзя изменить роль администратора.' });
       target.role = newRole;
+      notifyChange(req.user,target,notice);
       target.updated_at = new Date().toISOString();
       saveLocalDb();
       targetNick = target.nickname;
@@ -3376,6 +3466,10 @@ app.get('/api/admin/stats', requireAuth, requireStaff, async (req, res) => {
   } catch (e) {
     res.status(500).json({ error: 'Ошибка загрузки статистики.' });
   }
+});
+
+const initMail = require('./mail-server')(app, {
+  requireAuth, checkRateLimit, saveLocalDb, db: () => ({pool, local:localDb})
 });
 
 // Отдача главной страницы игры
