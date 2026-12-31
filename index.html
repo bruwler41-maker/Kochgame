@@ -147,7 +147,12 @@
 <link rel="stylesheet" href="/ny.css?v=29">
 <script src="/ny-core.js?v=29"></script>
 <script src="/ny-games.js?v=10"></script>
-<script src="/ny.js?v=29"></script>
+<script src="/ny.js?v=31"></script>
+<style>
+button,a,[role="button"]{touch-action:manipulation}
+#app-shell button:enabled:active,.ny button:enabled:active{transition:none;filter:brightness(1.16);transform:scale(.98)}
+button[aria-busy="true"]{cursor:progress;opacity:.8}
+</style>
 </head>
 <body class="min-h-screen flex justify-center items-stretch bg-[#111111] text-white">
 
@@ -1096,6 +1101,7 @@
     let adminCache = { promos: [], users: [], logs: [], stats: { totalPlayers: 0, onlineNow: 0 } };
     let isMassUpgrading = false;
     let syncPaused = false;   // блокирует фоновые сохранения во время выдачи пасхалки
+    let syncDone = Promise.resolve();
     let syncInFlight = false; // защита от гонки sync/claim
     let stateRevision = 0;    // защита от отката состояния старым ответом sync
     let adminDelState = { nickname: '', world: 1, user: null, characters: [], error: '' };
@@ -1390,7 +1396,7 @@
         Object.keys(raw.easterEggs).forEach(k => {
           const rec = raw.easterEggs[k];
           if (EASTER_EGG_CATALOG[k]) {
-            merged.easterEggs[k] = { foundAt: rec && rec.foundAt ? rec.foundAt : null, rarity: (rec && rec.rarity) || EASTER_EGG_CATALOG[k].rarity };
+            merged.easterEggs[k] = { occurrenceKey: rec?.occurrenceKey || null, foundAt: rec && rec.foundAt ? rec.foundAt : null, rarity: (rec && rec.rarity) || EASTER_EGG_CATALOG[k].rarity };
           }
         });
       }
@@ -1526,12 +1532,12 @@
     function getServerNow() { return Date.now() + serverTimeOffsetMs; }
 
     // Киевское время через Intl (автоматически учитывает летнее/зимнее время).
-    function getKyivParts(dateObj) {
-      const fmt = new Intl.DateTimeFormat('en-GB', {
+    const clockFormat = new Intl.DateTimeFormat('en-GB', {
         timeZone: KYIV_TZ, hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit'
       });
+    function getKyivParts(dateObj) {
       const parts = {};
-      for (const p of fmt.formatToParts(dateObj)) if (p.type !== 'literal') parts[p.type] = p.value;
+      for (const p of clockFormat.formatToParts(dateObj)) if (p.type !== 'literal') parts[p.type] = p.value;
       return { h: Number(parts.hour) % 24, m: Number(parts.minute), s: Number(parts.second) };
     }
 
@@ -1551,7 +1557,7 @@
     function updateClockDisplay() {
       const el = document.getElementById('hud-clock');
       const timeText = formatKyivClock(new Date(getServerNow()));
-      if (el) el.textContent = timeText;
+      setTextIfChanged(el, timeText);
       const modalTime = document.getElementById('clock-modal-time');
       if (modalTime) {
         modalTime.textContent = timeText;
@@ -1560,10 +1566,21 @@
     }
 
     function getClockEggState() {
-      const key = getRecentKyivClockEggKey();
-      const meta = key ? EASTER_EGG_CATALOG[key] : null;
-      const alreadyFound = Boolean(key && state.easterEggs && state.easterEggs[key]);
-      return { key, meta, alreadyFound };
+      const now = getServerNow();
+      // Match the server's three-second grace period and the original Kyiv time.
+      for (let offset = 0; offset <= 3; offset++) {
+        const t = now - offset * 1000;
+        const parts = getKyivParts(new Date(t));
+        const key = getKyivClockEggKey(parts);
+        if (!key) continue;
+        const meta = EASTER_EGG_CATALOG[key];
+        const date = NY27.date(t);
+        const occurrence = meta.limit === 'monthly'
+          ? 'month:' + date.slice(0, 7)
+          : 'at:' + date + 'T' + [parts.h,parts.m,parts.s].map(pad2).join(':');
+        return {key, meta, alreadyFound: state.easterEggs?.[key]?.occurrenceKey === occurrence};
+      }
+      return {};
     }
 
     function updateClockModalState() {
@@ -1571,6 +1588,7 @@
       const btn = document.getElementById('clock-egg-btn');
       if (!status || !btn) return;
       const { key, meta, alreadyFound } = getClockEggState();
+      btn.disabled = !!alreadyFound;
       if (!meta) {
         status.innerHTML = '<span class="text-[#A0A0A0]">Сейчас совпадения нет. Пасхалки открываются в 00:00:00, 11:22:33, 12:34:56 и когда часы, минуты и секунды совпадают.</span>';
         btn.textContent = '🎁 Пасхалка';
@@ -1579,9 +1597,9 @@
         return;
       }
       status.innerHTML = alreadyFound
-        ? `<span class="text-[#A0A0A0]">Уже в коллекции: <b class="text-white">${meta.name}</b></span>`
+        ? `<span class="text-[#A0A0A0]">${meta.limit === 'monthly' ? 'Награда за этот месяц получена' : 'Награда за это совпадение получена'} · <b class="text-white">${meta.name}</b></span>`
         : `<span class="text-white">Доступна пасхалка: <b>${meta.icon} ${meta.name}</b></span>`;
-      btn.textContent = alreadyFound ? '🗝️ Пасхалка уже найдена' : `🎁 Забрать пасхалку`;
+      btn.textContent = alreadyFound ? '✓ Награда получена' : `🎁 Забрать пасхалку`;
       btn.dataset.eggKey = key;
       btn.classList.toggle('opacity-50', alreadyFound);
     }
@@ -1616,7 +1634,7 @@
         return;
       }
       if (alreadyFound) {
-        showToast(meta.limit === 'monthly' ? 'В этом месяце награда уже получена' : 'Этот секрет уже в твоей коллекции', '🗝️');
+        showToast(meta.limit === 'monthly' ? 'В этом месяце награда уже получена' : 'За это совпадение награда уже получена', '🗝️');
         return;
       }
       closeModal();
@@ -1637,17 +1655,10 @@
     function applyEggListToState(list) {
       if (!Array.isArray(list)) return;
       const map = {};
-      list.forEach(e => { if (e && e.key) map[e.key] = { foundAt: e.foundAt || null, rarity: e.rarity || 'common' }; });
+      list.forEach(e => { if (e && e.key) map[e.key] = { occurrenceKey: e.occurrenceKey || null, foundAt: e.foundAt || null, rarity: e.rarity || 'common' }; });
       state.easterEggs = map;
     }
 
-    function getRecentKyivClockEggKey() {
-      for (let offset = 0; offset <= 3; offset++) {
-        const key = getKyivClockEggKey(getKyivParts(new Date(getServerNow() - offset * 1000)));
-        if (key) return key;
-      }
-      return null;
-    }
 
     function onClickClock() {
       openClockModal();
@@ -1662,7 +1673,7 @@
       try {
         // Сначала дожидаемся текущего сохранения и фиксируем прогресс на сервере,
         // затем получаем награду от серверного состояния — так награда не теряется.
-        while (syncInFlight) await new Promise(r => setTimeout(r, 40));
+        if(syncInFlight) await syncDone;
         await syncProgressToServer(true);
         const res = await apiFetch('/api/easter-eggs/claim', {
           method: 'POST',
@@ -1680,7 +1691,7 @@
           saveGame(true);
         }
         if (res.alreadyFound) {
-          showToast(eggMeta.limit === 'monthly' ? 'В этом месяце награда уже получена' : 'Этот секрет уже в вашей коллекции', '🗝️');
+          showToast(eggMeta.limit === 'monthly' ? 'В этом месяце награда уже получена' : eggMeta.limit === 'repeat' ? 'За это совпадение награда уже получена' : 'Этот секрет уже в вашей коллекции', '🗝️');
           return;
         }
         playSound('reward');
@@ -2224,7 +2235,7 @@
         if (!Number.isFinite(Number(cs.bank))) cs.bank = 0;
         if (!Number.isFinite(Number(cs.bankAt)) || Number(cs.bankAt) <= 0) cs.bankAt = getServerNow();
         const rate = getCharIncomeForWorld(world, c.id) * mult;
-        const limit = getCharBankLimit(world, c.id);
+        const limit = Math.max(100, rate * (c.bankSeconds || 600));
         if (Number(cs.bank) < limit) cs.bank = Math.min(limit, Number(cs.bank) + rate * dt);
         cs.bankAt = getServerNow();
       });
@@ -2257,9 +2268,16 @@
     async function syncAndCollect(world, charId) {
       if(collecting || Winter.busy || syncPaused || isMassUpgrading) return;
       collecting=true;
+      const pending = [...document.querySelectorAll('#main-content button[onclick^="collect"]')]
+        .filter(b=>charId ? b.getAttribute('onclick').startsWith("collectBank('"+charId+"'") : b.getAttribute('onclick').startsWith('collectAllBanks('))
+        .map(button=>({button,label:button.textContent}));
+      for(const {button} of pending){
+        button.setAttribute('aria-busy','true');
+        button.textContent='Собираем…';
+      }
       const owner=authUser.id;
       try {
-        while(syncInFlight) await new Promise(resolve=>setTimeout(resolve,40));
+        if(syncInFlight) await syncDone;
         if(owner!==authUser?.id || Winter.busy) return;
         const revision=stateRevision;
         const res=await apiFetch('/api/game/sync',{
@@ -2292,7 +2310,13 @@
         saveGame(true);
         res.notifications?.forEach(note=>showToast(note,'👑'));
       }catch(e){showToast(e.message||'Ошибка сбора','❌')}
-      finally{collecting=false}
+      finally{
+        collecting=false;
+        for(const {button,label} of pending)if(button.isConnected){
+          button.removeAttribute('aria-busy');
+          button.textContent=label;
+        }
+      }
     }
 
     async function collectBank(charId, world = state.activeWorld) {
@@ -2509,6 +2533,8 @@
       state.accountId = authUser.id;
       const owner=authUser.id;
       const revisionAtRequest = stateRevision;
+      let finishSync;
+      syncDone = new Promise(resolve=>{finishSync=resolve});
       syncInFlight = true;
       try {
         const res = await apiFetch('/api/game/sync', {
@@ -2525,7 +2551,7 @@
           resetStaleBankTimestamps(state);
           saveGame(true);
           updateHUD();
-          renderCurrentTab();
+          renderCurrentTab(true);
         }
         if (Array.isArray(res.notifications)) {
           res.notifications.forEach(n => showToast(n, '👑'));
@@ -2533,6 +2559,7 @@
       } catch (e) {
       } finally {
         syncInFlight = false;
+        finishSync();
       }
     }
 
@@ -5472,7 +5499,7 @@ ${worldNum !== 1 || !winterMode ? backdrop : '<img src="/winter.svg" class="kg-t
           </div>
 
           <div class="kg-actions p-3.5 grid grid-cols-2 gap-2">
-            <button onclick="activateAllReadySkills()" class="py-3 px-3 rounded-2xl btn-primary font-extrabold text-xs">
+            <button id="ready-skills" onclick="activateAllReadySkills()" class="py-3 px-3 rounded-2xl btn-primary font-extrabold text-xs">
 ⚡ Навыки · ${readySkills}
             </button>
             <button onclick="collectAllBanks(${worldNum})" class="py-3 px-3 rounded-2xl btn-soft font-bold text-xs">
@@ -5553,14 +5580,14 @@ ${worldNum !== 1 || !winterMode ? backdrop : '<img src="/winter.svg" class="kg-t
                     <span class="tabular-nums font-extrabold">${isMaxed ? `Ур. ${MAX_CHAR_LEVEL}` : `$${formatNum(cost)}`}</span>
                   </button>`;
             const skillBlock = (!isBoss && (cs.level || 0) > 0 && c.skillName) ? `
-                  <button onclick="activateCharacterSkillWorld(${worldNum}, '${c.id}')" ${skillLeft > 0 ? 'disabled' : ''} class="w-full py-2.5 px-4 rounded-xl btn-soft font-semibold text-xs flex items-center justify-between">
+                  <button data-ready-skill="${c.id}" onclick="activateCharacterSkillWorld(${worldNum}, '${c.id}')" ${skillLeft > 0 ? 'disabled' : ''} class="w-full py-2.5 px-4 rounded-xl btn-soft font-semibold text-xs flex items-center justify-between">
                     <span>${c.skillName}${c.id===NY27.hero.id?' · '+NY27.duration(state,c)+' с':''}</span>
                     <span class="tabular-nums text-[#C8C8C8]">${skillLeft > 0 ? `${skillLeft} сек` : `+${Math.round(c.skillBonus * 100)}%`}</span>
                   </button>` : '';
             const bankBlock = (cs.level || 0) > 0 ? `
               <div class="bg-[#181818] border border-[#2C2C2C] rounded-2xl p-3 space-y-2">
-                <div class="flex justify-between text-[11px]"><span class="text-[#9A9A9A]">Банк персонажа</span><span class="text-white font-bold tabular-nums">$${formatNum(bank)} / $${formatNum(limit)}</span></div>
-                <div class="h-2 rounded-full bg-[#2E2E2E] overflow-hidden"><div class="h-full bg-white transition-all" style="width:${bankPct}%"></div></div>
+                <div class="flex justify-between text-[11px]"><span class="text-[#9A9A9A]">Банк персонажа</span><span data-bank-value="${c.id}" class="text-white font-bold tabular-nums">$${formatNum(bank)} / $${formatNum(limit)}</span></div>
+                <div class="h-2 rounded-full bg-[#2E2E2E] overflow-hidden"><div class="h-full bg-white transition-all" data-bank-fill="${c.id}" style="width:${bankPct}%"></div></div>
                 <div class="flex items-center justify-between gap-2">
                   <span class="text-[11px] text-[#9A9A9A] tabular-nums">$${formatNum(rate)}/сек</span>
                   <button onclick="collectBank('${c.id}', ${worldNum})" class="px-3 py-1.5 rounded-xl btn-primary text-[11px] font-extrabold">Собрать</button>
@@ -6980,6 +7007,10 @@ ${worldNum !== 1 || !winterMode ? backdrop : '<img src="/winter.svg" class="kg-t
     // =========================================================================
     // 11. ОБНОВЛЕНИЕ HUD, НАВИГАЦИЯ И ИГРОВОЙ ЦИКЛ
     // =========================================================================
+    function setTextIfChanged(node, value) {
+      if(node && node.textContent!==value) node.textContent=value;
+    }
+
     function updateHUD() {
       const worldNum = state.activeWorld === 3 ? 3 : state.activeWorld === 2 ? 2 : 1;
       const isW2 = worldNum === 2;
@@ -6987,7 +7018,7 @@ ${worldNum !== 1 || !winterMode ? backdrop : '<img src="/winter.svg" class="kg-t
       const wobj = getWorldObjClient(worldNum);
       const money = wobj.money;
       const inc = isW3 ? getW3TotalIncomePerSec() : isW2 ? getW2TotalIncomePerSec() : getW1TotalIncomePerSec();
-      const charInc = isW3 ? getW3CharTotalIncomePerSec() : isW2 ? getW2CharTotalIncomePerSec() : getW1CharTotalIncomePerSec();
+      const charInc = inc;
       const bizInc = isW3 ? getW3BizOfflinePerSec() : isW2 ? getW2BizOfflinePerSec() : getW1BizOfflinePerSec();
       const lvl = wobj.playerLevel;
       const xp = wobj.xp;
@@ -7005,13 +7036,13 @@ ${worldNum !== 1 || !winterMode ? backdrop : '<img src="/winter.svg" class="kg-t
       const elBadge = document.getElementById('quest-badge');
       const elBanner = document.getElementById('active-event-banner');
 
-      if (elMoney) elMoney.textContent = `$${formatNum(money)}`;
-      if (elInc) elInc.textContent = `$${formatNum(inc)} / сек`;
-      if (elSplit) elSplit.textContent = `Герои: $${formatNum(charInc)}/с · Бизнес (офлайн): $${formatNum(bizInc)}/с`;
-      if (elLvl) elLvl.textContent = String(lvl);
+      setTextIfChanged(elMoney, `$${formatNum(money)}`);
+      setTextIfChanged(elInc, `$${formatNum(inc)} / сек`);
+      setTextIfChanged(elSplit, `Герои: $${formatNum(charInc)}/с · Бизнес (офлайн): $${formatNum(bizInc)}/с`);
+      setTextIfChanged(elLvl, String(lvl));
       if (elXp) elXp.style.width = `${Math.min(100, Math.max(4, Math.floor((xp / getXpNeeded(lvl, worldNum)) * 100)))}%`;
-      if (elWorld) elWorld.textContent = isW3 ? '🧠 Мир 3' : isW2 ? '🌲 Мир 2' : '🌍 Мир 1';
-      if (elTab4) elTab4.textContent = isW3 ? 'Босс' : isW2 ? 'Челленджи' : 'Задания';
+      setTextIfChanged(elWorld, isW3 ? '🧠 Мир 3' : isW2 ? '🌲 Мир 2' : '🌍 Мир 1');
+      setTextIfChanged(elTab4, isW3 ? 'Босс' : isW2 ? 'Челленджи' : 'Задания');
       if (elMult) {
         if (mult > 1.01) { elMult.classList.remove('hidden'); elMult.textContent = `x${mult.toFixed(2)}`; }
         else elMult.classList.add('hidden');
@@ -7023,10 +7054,10 @@ ${worldNum !== 1 || !winterMode ? backdrop : '<img src="/winter.svg" class="kg-t
           const bTitle = document.getElementById('event-banner-title');
           const bDesc = document.getElementById('event-banner-desc');
           const bTimer = document.getElementById('event-banner-timer');
-          if (bIcon) bIcon.textContent = '🏆';
-          if (bTitle) bTitle.textContent = `Топ-${weeklyRew.rank} недели · Множитель ×${weeklyRew.multiplier}`;
-          if (bDesc) bDesc.textContent = `Действует на героев и бизнесы (Мир ${worldNum})`;
-          if (bTimer) bTimer.textContent = formatRemainingHours(weeklyRew.remainingSec);
+          setTextIfChanged(bIcon, '🏆');
+          setTextIfChanged(bTitle, `Топ-${weeklyRew.rank} недели · Множитель ×${weeklyRew.multiplier}`);
+          setTextIfChanged(bDesc, `Действует на героев и бизнесы (Мир ${worldNum})`);
+          setTextIfChanged(bTimer, formatRemainingHours(weeklyRew.remainingSec));
         } else {
           elBanner.classList.add('hidden');
         }
@@ -7059,7 +7090,30 @@ if(active)btn.setAttribute('aria-current','page');else btn.removeAttribute('aria
       if (tab === 'leaderboard') fetchLeaderboard(leaderboardWorld);
     }
 
-    function renderCurrentTab() {
+    // Reuse controls across passive refreshes so pointerdown and click hit the same node.
+    function refreshChildren(parent, source) {
+      const nodes = Array.from(source.childNodes);
+      for(let i=0;i<nodes.length;i++){
+        const node=parent.childNodes[i], next=nodes[i];
+        if(!node){parent.appendChild(next);continue}
+        if(node.isEqualNode(next))continue;
+        if(node.nodeName!==next.nodeName || node.nodeType!==next.nodeType){
+          node.replaceWith(next);continue;
+        }
+        if(node.nodeType!==1){node.nodeValue=next.nodeValue;continue}
+        if(node.matches('input,textarea,select') && node===document.activeElement)continue;
+        if(node.hasAttribute('aria-busy'))continue;
+        if(node.tagName==='BUTTON' && node.getAttribute('onclick')!==next.getAttribute('onclick')){
+          node.replaceWith(next);continue;
+        }
+        for(const attr of Array.from(node.attributes))if(!next.hasAttribute(attr.name))node.removeAttribute(attr.name);
+        for(const attr of next.attributes)if(node.getAttribute(attr.name)!==attr.value)node.setAttribute(attr.name,attr.value);
+        refreshChildren(node,next);
+      }
+      while(parent.childNodes.length>nodes.length)parent.lastChild.remove();
+    }
+
+    function renderCurrentTab(passive=false) {
       const main = document.getElementById('main-content');
       if (!main) return;
       let html = '';
@@ -7070,7 +7124,12 @@ if(active)btn.setAttribute('aria-current','page');else btn.removeAttribute('aria
       else if (currentTab === 'shop') html = renderShopScreen();
       else if (currentTab === 'leaderboard') html = renderLeaderboardScreen();
 main.dataset.view=currentTab;main.classList.toggle("kg-plain",!winterMode);
-      main.innerHTML = `${currentTab==="home" ? `<div class="kg-row"><b>KOCH<span>GAME</span></b><button aria-pressed="${winterMode}" onclick="changeWinter()">❄ Новогодний декор · ${winterMode?"вкл":"выкл"}</button></div>` : ""}<div class="tab-animate space-y-4">${html}</div>`;
+      const markup = `${currentTab==="home" ? `<div class="kg-row"><b>KOCH<span>GAME</span></b><button aria-pressed="${winterMode}" onclick="changeWinter()">❄ Новогодний декор · ${winterMode?"вкл":"выкл"}</button></div>` : ""}<div class="tab-animate space-y-4">${html}</div>`;
+      if(passive===true && main.childElementCount) {
+        const template=document.createElement('template');
+        template.innerHTML=markup;
+        refreshChildren(main,template.content);
+      } else main.innerHTML=markup;
     }
 
     // =========================================================================
@@ -7784,6 +7843,34 @@ main.dataset.view=currentTab;main.classList.toggle("kg-plain",!winterMode);
 
     // Главный тик (5 раз в секунду)
     let tickCounter = 0;
+    function refreshHeroControls(updateBanks) {
+      if(currentTab!=='characters' && currentTab!=='home')return;
+      const world=state.activeWorld, chars=getWorldObjClient(world).chars, now=Date.now();
+      if(currentTab==='home'){
+        const ready=getWorldCharList(world).filter(c=>!c.isBoss && chars[c.id]?.level>0 && !(chars[c.id].skillReadyAt>now));
+        setTextIfChanged(document.getElementById('ready-skills'),'⚡ Навыки · '+ready.length);
+        return;
+      }
+      for(const button of document.querySelectorAll('#main-content [data-ready-skill]')){
+        const id=button.dataset.readySkill, cs=chars[id];
+        if(!cs?.level)continue;
+        const left=Math.max(0,Math.ceil(((cs.skillReadyAt||0)-now)/1000));
+        if(!left&&!button.disabled)continue;
+        if(button.disabled!==!!left)button.disabled=!!left;
+        setTextIfChanged(button.lastElementChild,left?left+' сек':'+'+Math.round(getCharDataForWorld(world,id).skillBonus*100)+'%');
+      }
+      if(!updateBanks)return;
+      for(const label of document.querySelectorAll('#main-content [data-bank-value]')){
+        const id=label.dataset.bankValue, bank=Math.max(0,Number(chars[id]?.bank)||0);
+        const limit=getCharBankLimit(world,id);
+        setTextIfChanged(label,'$'+formatNum(bank)+' / $'+formatNum(limit));
+      }
+      for(const fill of document.querySelectorAll('#main-content [data-bank-fill]')){
+        const id=fill.dataset.bankFill;
+        fill.style.width=Math.min(100,100*(chars[id]?.bank||0)/getCharBankLimit(world,id))+'%';
+      }
+    }
+
     function gameTick() {
       const dt = 0.2;
 
@@ -7812,10 +7899,11 @@ main.dataset.view=currentTab;main.classList.toggle("kg-plain",!winterMode);
 
       updateHUD();
       tickCounter++;
+      if(!document.hidden)refreshHeroControls(tickCounter % 5===0);
       if (tickCounter % 10 === 0) saveGame(true); // Локальное сохранение каждые 2 сек
       if (tickCounter % 30 === 0) syncProgressToServer(); // Синхронизация с сервером каждые 6 сек
       if (tickCounter % 5 === 0 && currentTab === 'quests' && state.activeWorld !== 1) {
-        renderCurrentTab(); // Обновляем таймеры челленджей/боссов каждую секунду
+        renderCurrentTab(true); // Обновляем таймеры челленджей/боссов каждую секунду
       }
     }
 

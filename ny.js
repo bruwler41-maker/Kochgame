@@ -110,14 +110,16 @@ const hints=[
   try{
    let result;
    if(user){
-    for(let i=0;syncInFlight&&i<50;i++)await new Promise(r=>setTimeout(r,100));
-    if(syncInFlight)throw Error('Повтори после синхронизации');
-    const sync=await apiFetch('/api/game/sync',{method:'POST',body:JSON.stringify({gameState:state})});
+    if(syncInFlight)await syncDone;
     if(user!==authUser?.id)throw Error('Аккаунт изменился');
-    if(sync.gameState?.ny27?.spins>n().spins){applyServerGameState(sync,true);throw Error('Прогресс обновлён. Открой событие снова.')}
-    const res=await apiFetch('/api/ny27',{method:'POST',body:JSON.stringify(a)});
+    const res=await apiFetch('/api/game/sync',{method:'POST',body:JSON.stringify({gameState:state,eventAction:a})});
     if(user!==authUser?.id)throw Error('Аккаунт изменился');
-    applyServerGameState(res,true);result=res.result;
+    applyServerWeeklyPayload(res);
+    applyServerGameState(res,true);
+    bar();
+    res.notifications?.forEach(note=>showToast(note,'👑'));
+    if(!res.eventResult)throw Error(res.eventError||'Обнови страницу и повтори действие');
+    return res.eventResult;
    }else{
     result=C.apply(state,a,a.op==='boost'?getServerNow():now());if(result.xp)addXp(result.xp,w)
    }
@@ -259,48 +261,98 @@ const hints=[
     <div>${cash?`<small>${x.text}</small><strong>+$${formatNum(x.pay)}</strong>`:`<strong>${x.text}</strong><small>В подарках</small>`}</div>
    </div>`
  }
- function result(r,animate=false){
-  const rolls=r.rolls||[r],total=rolls.length;
-  const cards=rolls.map((x,i)=>`<section class="roll" aria-label="Вращение ${i+1} из ${total}">
+ function wheelPanel(total, pending){
+  const title=pending?'Вращаем…':total===1?'Твой выигрыш':'Твои выигрыши';
+  const cards=Array.from({length:total},(_,i)=>`<section class="roll" aria-label="Вращение ${i+1} из ${total}">
    <div class="roll-sky">${wheel()}</div>
-   <div class="stack payout" aria-live="polite">${[x,x.extra].filter(Boolean).map(wheelReward).join('')}</div>
+   <div class="stack payout" aria-live="polite"></div>
   </section>`).join('');
-  view(total===1?'Твой выигрыш':'Твои выигрыши',`
-   ${heroGreeting(rolls)}
+  view(title,`
    <div class="winter-board">${winterScene()}<div class="rolls" data-size="${total}">${cards}</div></div>
    <div class="win-actions">${btn(winterIcon('wheel')+'К колесу','home','primary')}${btn(winterIcon('gift')+'Подарки','gifts')}</div>`);
   const panel=layer.querySelector('.panel');
   panel.classList.add('winter-results');
   if(total>1)panel.classList.add('multi');
   panel.querySelector('.head').innerHTML=`<span class="bauble">${winterIcon('snow')}</span>
-   <h2>${total===1?'Твой выигрыш':'Твои выигрыши'}</h2>
+   <h2>${title}</h2>
    <b class="win-count">×${total}</b>
    <div class="flake-count" title="Осталось снежинок">${winterIcon('snow')}${n().flakes.toLocaleString('ru-RU')}</div>
    <button class="round" data-act="close" aria-label="Закрыть">✕</button>`;
 
-  const moving=animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const timers=[];
-  busy=moving;
-  stop=()=>{timers.forEach(clearTimeout);busy=false};
-  const wheels=panel.querySelectorAll('.roll');
-  if(moving){
-   panel.classList.add('spinning');
-   panel.getBoundingClientRect();
+
+  const wheels=Array.from(panel.querySelectorAll('.roll'), card=>{
+   const disc=card.querySelector('.disc');
+   const labels=Array.from(disc.querySelectorAll('span'));
+   return {card,disc,labels};
+  });
+  const moving=pending&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const animations=[],timers=[];
+  stop=()=>{animations.forEach(a=>a.cancel());timers.forEach(clearTimeout);busy=false};
+  if(pending)panel.classList.add('spinning');
+  const period=500;
+  function rotate(el,start,end){
+   const frames=[start,end].map(deg=>({transform:'rotate('+deg+'deg)'}));
+   const animation=el.animate(frames,{duration:period,iterations:Infinity});
+   animations.push(animation);
+   return animation;
   }
-  wheels.forEach((card,i)=>{
-   const disc=card.querySelector('.disc'),angle=1800-rolls[i].sector*60;
-   const ms=moving?3000+i*130:0;
-   disc.style.transitionDuration=ms+'ms';
-   disc.style.transform='rotate('+angle+'deg)';
-   disc.querySelectorAll('span').forEach((label,j)=>{
-    label.style.transitionDuration=ms+'ms';
-    label.style.transform='rotate('+(-angle-j*60)+'deg)';
+  if(moving)for(const w of wheels){
+   w.motion=rotate(w.disc,0,360);
+   w.labels.forEach((el,i)=>rotate(el,-60*i,-60*i-360));
+  }
+  return function finish(r){
+   const rolls=r.rolls||[r];
+   if(rolls.length!==total)throw Error('Открой последний выигрыш');
+   const title=total===1?'Твой выигрыш':'Твои выигрыши';
+   layer.setAttribute('aria-label',title);
+   panel.querySelector('h2').textContent=title;
+   panel.querySelector('.flake-count').innerHTML=winterIcon('snow')+n().flakes.toLocaleString('ru-RU');
+   panel.querySelector('.winter-board').insertAdjacentHTML('beforebegin',heroGreeting(rolls));
+   busy=moving;
+   const angle=moving?(wheels[0].motion.currentTime||0)%period*360/period:0;
+   animations.forEach(a=>a.cancel());
+   function position(w,deg,ms){
+    function set(el,value){
+     el.style.transition=ms?'transform '+ms+'ms cubic-bezier(.333,.667,.667,1)':'none';
+     el.style.transform='rotate('+value+'deg)';
+    }
+    set(w.disc,deg);
+    w.labels.forEach((el,i)=>set(el,-deg-60*i));
+   }
+   wheels.forEach(w=>position(w,angle,0));
+   if(moving)panel.getBoundingClientRect();
+   function reveal(){
+    wheels.forEach(({card},i)=>{
+     const x=rolls[i];
+     card.querySelector('.payout').innerHTML=[x,x.extra].filter(Boolean).map(wheelReward).join('');
+    });
+    panel.classList.remove('spinning');
+    busy=false;
+   }
+   let longest=0;
+   wheels.forEach((w,i)=>{
+    const target=-60*rolls[i].sector;
+    const distance=720+((target-angle)%360+360)%360;
+    const ms=moving?distance*period/180+i*100:0;
+    position(w,moving?angle+distance:target,ms);
+    longest=Math.max(longest,ms);
+    if(moving)timers.push(setTimeout(()=>w.card.classList.add('landed'),ms));
    });
-   if(moving)timers.push(setTimeout(()=>{
-    card.classList.add('landed');
-    if(i===total-1){busy=false;panel.classList.remove('spinning')}
-   },ms+60))
-  })
+   if(moving)timers.push(setTimeout(reveal,longest+50));else reveal();
+  };
+ }
+ function result(r){wheelPanel(r.rolls?.length||1,false)(r)}
+ async function spin(){
+  if(busy||collecting)throw Error('Подожди секунду');
+  const count=quantity;
+  const finish=wheelPanel(count,true),current=layer;
+  try{
+   const reward=await act({op:'spin',spin:n().spins,count});
+   if(current===layer&&current.isConnected)finish(reward);
+  }catch(error){
+   if(current===layer)home();
+   throw error;
+  }
  }
 
  function gifts(){
@@ -375,11 +427,7 @@ const hints=[
    if(key==='voice')playCharacterVoice('hey27',true);
    if(key==='box'&&!isCaseOpening){const w=world(),id=boxes()[i].id;const count=Number($('giftQty'+i).value);await act({op:'box',index:i,count});close();openCase(id,w,true,count)}
    if(key==='boost'){await act({op:'boost',index:i});gifts();showToast('Усилитель активирован','❄')}
-   if(key==='spin'){
-    const current=layer;
-    const r=await act({op:'spin',spin:n().spins,count:quantity});
-    if(current===layer&&current?.isConnected)result(r,true)
-   }
+   if(key==='spin')await spin();
    if(key==='play'||key==='egg'){
     const date=d(),egg=key==='egg',game=egg?7+i:+C.missions[date][i];
     view(egg?C.eggs[i]:C.names[game],'<div id="nyGame" class="stack"></div>',true,true,egg);

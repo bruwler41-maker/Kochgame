@@ -1424,8 +1424,26 @@ function getServerWeekInfo(nowDate = new Date()) {
 
 // Автоматическое подведение итогов завершившейся недели (раздельно для Миров 1, 2 и 3)
 // Правило разрешения ничьей: больший баланс -> более ранняя дата регистрации -> меньший ID
+let finalizedWeek = null;
+let finalizingWeek = null;
 async function ensureWeeklyRewardsFinalized() {
   const { previousWeekKey } = getServerWeekInfo();
+  if (previousWeekKey === finalizedWeek) return;
+  if (finalizingWeek) {
+    await finalizingWeek;
+    if (previousWeekKey === finalizedWeek) return;
+  }
+  const work = finalizeWeek(previousWeekKey);
+  finalizingWeek = work;
+  try {
+    if (await work) finalizedWeek = previousWeekKey;
+  } finally {
+    if (finalizingWeek === work) finalizingWeek = null;
+  }
+}
+
+async function finalizeWeek(previousWeekKey) {
+  let complete = true;
 
   for (const world of [1, 2, 3]) {
     if (usePostgres) {
@@ -1464,6 +1482,7 @@ async function ensureWeeklyRewardsFinalized() {
         await client.query('COMMIT');
       } catch (err) {
         await client.query('ROLLBACK');
+        complete = false;
         console.error(`Weekly finalize error (W${world}):`, err);
       } finally {
         client.release();
@@ -1500,6 +1519,7 @@ async function ensureWeeklyRewardsFinalized() {
       saveLocalDb();
     }
   }
+  return complete;
 }
 
 // Активация (один раз!) и получение активных еженедельных наград игрока по серверному времени
@@ -1510,6 +1530,12 @@ async function getAndActivateUserWeeklyRewards(userId) {
   const newlyActivated = [];
 
   if (usePostgres) {
+    // Most players have no weekly bonus. No transaction or row locks are needed for them.
+    const rewards = await pool.query(
+      'SELECT 1 FROM weekly_rewards WHERE user_id = $1 AND (expires_at IS NULL OR expires_at > NOW()) LIMIT 1',
+      [userId]
+    );
+    if (!rewards.rows.length) return { active, newlyActivated, serverNow: nowMs };
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
@@ -1900,9 +1926,26 @@ app.post('/api/game/sync', requireAuth, async (req, res) => {
 
     const weekly = await getAndActivateUserWeeklyRewards(req.user.id);
     const nowMs = Date.now();
-    let collection;
+    let collection, eventResult, eventError;
+    const action = req.body.eventAction;
+    const clientSpins = incoming.ny27?.spins || 0;
+    if (action && req.body.collect) throw httpError(400, 'Выбери одно действие.');
     const settleBanks = (state) => {
       accrueAllBanks(state, nowMs, weekly);
+      if (action) {
+        // Apply against the merged server ledger while the account row is locked.
+        if (state.ny27?.spins > clientSpins || notes.length) {
+          eventError = 'Прогресс обновлён. Повтори действие.';
+          return;
+        }
+        try {
+          eventResult = applyWinterAction(state, action, nowMs);
+        } catch (err) {
+          if (err.status !== 400) throw err;
+          eventError = err.message;
+        }
+        return;
+      }
       const request = req.body.collect;
       if (!request) return;
       const world = requireWorld(request.world);
@@ -1970,7 +2013,7 @@ app.post('/api/game/sync', requireAuth, async (req, res) => {
     res.json({
       ok: true,
       patched: notes.length > 0,
-      collection,
+      collection, eventResult, eventError,
       gameState: finalState,
       notifications: allNotes,
       weeklyRewards: weekly.active,
@@ -2043,14 +2086,20 @@ function requireWorld(world) {
   return world;
 }
 
+function applyWinterAction(state, action, nowMs) {
+  const world = requireWorld(Number(action.world));
+  let result;
+  try {
+    result = NY27.apply(state, {...action,world}, nowMs, ()=>crypto.randomInt(1000000)/1000000);
+  } catch (err) { throw httpError(400,err.message); }
+  if (result.xp) applyXpServer(getWorldObj(state,world),result.xp,world);
+  return result;
+}
+
+// Keep the previous endpoint for clients with cached scripts.
 app.post('/api/ny27',requireAuth,async(req,res)=>{
   try{
-    const a=req.body||{};const world=requireWorld(Number(a.world));
-    const {state,result}=await mutateUserGameState(req.user.id,async(s,ctx)=>{
-      const r=NY27.apply(s,{...a,world},ctx.nowMs,()=>crypto.randomInt(1000000)/1000000);
-      if(r.xp)applyXpServer(getWorldObj(s,world),r.xp,world);
-      return r;
-    });
+    const {state,result}=await mutateUserGameState(req.user.id,(s,ctx)=>applyWinterAction(s,req.body||{},ctx.nowMs));
     res.json({gameState:state,result,serverNow:Date.now()});
   }catch(e){res.status(400).json({error:e.message})}
 });
