@@ -1,12 +1,12 @@
-const CACHE = 'kochgame-ny27-v31';
+const CACHE = 'kochgame-ny27-v32';
 const SHELL = [
   '/assets/characters/koch.png',
   ...[0,1,2,3,4].map(i => '/assets/ny27/' + i + '.png'),
-  '/ny.css?v=29','/ny-core.js?v=29','/ny-games.js?v=10','/ny.js?v=31','/assets/ny27/5.png',
+  '/ny.css?v=29','/ny-core.js?v=29','/ny-games.js?v=32','/ny.js?v=31','/assets/ny27/5.png',
   '/',
   '/index.html',
   '/winter.css',
-  '/mail.js?v=10',
+  '/mail.js?v=32',
   '/winter.svg',
   '/manifest.webmanifest?v=4',
   '/icons/kochgame-photo-192.png',

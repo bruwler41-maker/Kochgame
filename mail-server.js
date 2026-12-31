@@ -64,16 +64,17 @@ module.exports = function installMail(app, { requireAuth, db, checkRateLimit, sa
   });
   route('post','',async ({user,body},res,{pool,local})=>{
     const admin=user.role==='admin', all=body.all===true;
+    const staff=admin || user.role==='moderator';
     const message=typeof body.text==='string'?body.text.trim():'';
     const nick=typeof body.nickname==='string'?body.nickname.trim().toLowerCase():'';
     const reply=body.replyTo;
-    if(all&&!admin)return res.status(403).json({error:'Рассылка доступна только администратору.'});
+    if(all&&!staff)return res.status(403).json({error:'Рассылка доступна только администраторам и модераторам.'});
     if(!message||message.length>2000||message.includes('\0'))return res.status(400).json({error:'В письме должно быть от 1 до 2000 символов.'});
     if(reply!=null&&(!Number.isInteger(reply)||reply<1||reply>2147483647||all))return res.status(400).json({error:'Неверный ответ.'});
     if(!all&&!reply&&(!nick||nick.length>20))return res.status(400).json({error:'Введи ник получателя.'});
     if(!checkRateLimit('mail:'+user.id,admin?60:12,60000).allowed)return res.status(429).json({error:'Слишком много писем. Подожди минуту.'});
     const s=body.style||{};
-    const style=admin?{bold:s.bold===true,italic:s.italic===true,large:s.large===true,
+    const style=staff?{bold:s.bold===true,italic:s.italic===true,large:s.large===true,
       color:['gold','mint','blue','white'].includes(s.color)?s.color:'white'}:{};
     const role=admin?'admin':user.role==='moderator'?'moderator':'user';
     let count;

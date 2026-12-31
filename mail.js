@@ -75,7 +75,7 @@ const mailbox=(()=>{
   async function read(m,pages){
     panel('Письмо',`<div class="mail-sender">${from(m)}<p>${role(m)}</p><time>${date(m)}</time></div>
       <article id="mail-body">${esc(m.body)}</article><button class="mail-main" id="mail-answer">Ответить</button>`,()=>inbox(pages));
-    format(byId('mail-body'),m.role==='admin'?m.style:{});
+    format(byId('mail-body'),['admin','moderator'].includes(m.role)?m.style:{});
     byId('mail-answer').onclick=()=>compose(m,pages);
     if(!m.seen)try{
       await apiFetch('/api/mail/'+m.id+'/read',{method:'POST'});
@@ -83,11 +83,11 @@ const mailbox=(()=>{
     }catch{showToast('Не удалось отметить письмо прочитанным','✉');}
   }
   function compose(reply,pages){
-    const admin=authUser?.isAdmin;
+    const staff=authUser?.isAdmin || authUser?.isModerator;
     panel(reply?'Ответить':'Новое письмо',`<form id="mail-form">
-      ${admin&&!reply?'<label><input type="checkbox" id="mail-all"> Всем игрокам</label>':''}
+      ${staff&&!reply?'<label><input type="checkbox" id="mail-all"> Всем игрокам</label>':''}
       <label id="mail-target">Кому<input id="mail-nick" type="text" placeholder="Ник игрока" maxlength="20" required autocomplete="off" value="${esc(reply?.nickname)}" ${reply?'readonly':''}></label>
-      ${admin?`<div class="mail-tools">
+      ${staff?`<div class="mail-tools">
         <label><input type="checkbox" id="mail-bold"> <b>Жирный</b></label>
         <label><input type="checkbox" id="mail-italic"> <i>Курсив</i></label>
         <label><input type="checkbox" id="mail-large"> Крупный</label>
@@ -99,7 +99,7 @@ const mailbox=(()=>{
     const unseal=byId('ny-unseal');
     if(!authUser){send.disabled=true;send.textContent='Для отправки войди в аккаунт'}
     unseal.onclick=()=>{if(!reply&&!all()&&!nick.value.trim()&&Winter.draft(body.value))Winter.discover(2)};
-    const style=()=>admin?{bold:byId('mail-bold').checked,italic:byId('mail-italic').checked,large:byId('mail-large').checked,color:byId('mail-color').value}:{};
+    const style=()=>staff?{bold:byId('mail-bold').checked,italic:byId('mail-italic').checked,large:byId('mail-large').checked,color:byId('mail-color').value}:{};
     const all=()=>!!byId('mail-all')?.checked;
     form.oninput=()=>{
       byId('mail-target').hidden=nick.disabled=all();

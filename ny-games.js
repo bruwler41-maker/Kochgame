@@ -207,9 +207,16 @@ function catTrail(){
   }
   function blizzard(){
     let target=-1,ready=false,turn=0;
+    // SVG keeps the gold visible even on systems that render snowflakes as color emoji.
+    const arms=Array.from({length:6},(_,i)=>'<path transform="rotate('+i*60+' 16 16)" d="M16 16V3M11.8 6.5 16 10.7 20.2 6.5"/>').join('');
+    const icon=(shape,color)=>'<svg aria-hidden="true" viewBox="0 0 32 32" style="display:block;width:58%;height:58%;margin:auto;pointer-events:none;color:'+color+'">'+shape+'</svg>';
+    const snow='<g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">'+arms+'</g>';
+    const gold=icon(snow,'#ffcb54'),white=icon(snow,'#dae6ed');
+    const star=icon('<path fill="currentColor" d="M16 1 Q18 14 31 16 Q18 18 16 31 Q14 18 1 16 Q14 14 16 1Z"/>','#ffcb54');
     const cells=board(20,5,(i,b)=>{
       if(!ready)return;
       ready=false;
+      b.setAttribute('aria-label',i===target?'Поймано':'Мимо');
       if(i===target){
         b.textContent='✓';
         if(++points===6)return done()
@@ -226,8 +233,10 @@ function catTrail(){
       target=(prev+1+rand(19))%20;
       const lure=(target+1+rand(19))%20;
       cells.forEach((b,i)=>{
-        b.textContent=i===lure?'✦':'❄';
-        b.style.color=i===target||i===lure?'#ffcd6c':'#dae6ed'
+        const label=i===target?'Золотая снежинка':i===lure?'Звезда':'Белая снежинка';
+        if(b.getAttribute('aria-label')===label && b.firstElementChild)return;
+        b.setAttribute('aria-label',label);
+        b.innerHTML=i===target?gold:i===lure?star:white;
       });
       ready=true;report();after(flip,1100-turn*35)
     }
